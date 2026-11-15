@@ -4,8 +4,13 @@
   "files": [
     {
       "path": "README.md",
-      "bytes": 12237,
-      "sha256": "fe9f3b22f0d5010ce49aaee5cfca6584f4f6661b7066a4657ee02454716d1a0f"
+      "bytes": 12542,
+      "sha256": "1be6c308d54d3821f2cd23299153b3c1b34b39bd4546f6594f2ae395cdf1b2f3"
+    },
+    {
+      "path": "AGENTS.md",
+      "bytes": 2502,
+      "sha256": "4345a2b124bd62d9ad3a1d6025ea993576227a3b20fe18f31e25368c837c8653"
     },
     {
       "path": "LICENSE",
@@ -99,8 +104,8 @@
     },
     {
       "path": "docs/CODEX.md",
-      "bytes": 12312,
-      "sha256": "ccf0929d74debd576ff8f99983b7a04d97e3f4f8fa71c7989e6132f7b8142f95"
+      "bytes": 12800,
+      "sha256": "807201ee6766adea3c7155db5ad79e6608ce4c1442d91807a1cdf6351cee0be0"
     },
     {
       "path": "docs/QA_NOTES.md",

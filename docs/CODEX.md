@@ -78,7 +78,16 @@ Official references: [Codex MCP configuration](https://developers.openai.com/cod
 
 ### Project instructions
 
-The one-time setup uses the workflow in `integrations/AGENTS.fragment.md`; `codex-block` prints the same text from a normal package installation.
+Read [AGENTS.md](../AGENTS.md) for the agent workflow. The root file supplies these
+instructions for work in the TaskMem checkout. To use memory in another project,
+add the block to that project's `AGENTS.md`, preserving its existing instructions,
+and configure the MCP server for that project's database and namespace.
+
+The same block is mirrored in
+[integrations/AGENTS.fragment.md](../integrations/AGENTS.fragment.md) and packaged
+as `taskmem/codex_instructions.md`; `codex-block` prints it from a normal package
+installation. Registering the server and installing the project instructions are
+the two parts of the one-time setup.
 
 `codex-block` prints text and modifies no file. The fragment directs the agent to manage startup context, relevant retrieval, durable decisions, keyed fact revisions, and pending summaries. It preserves the current user/developer authority and does not forbid subagents. Shared events can use a stable per-event `idempotency_key` to avoid duplicate writes.
 

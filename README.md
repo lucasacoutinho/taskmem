@@ -2,6 +2,10 @@
 
 **Agent-managed local memory for Codex and other coding agents.**
 
+**Agent instructions: [AGENTS.md](AGENTS.md).** This block tells Codex when to
+read, write, and summarize memory. To use TaskMem in another project, add the block
+to that project's `AGENTS.md` and register the MCP server as described below.
+
 Set up TaskMem once, then work with Codex normally. The project instructions tell
 Codex to read relevant memory, record durable results, and maintain summaries as
 part of the task. You do not need to type `wake`, `note`, or `nap` during everyday
@@ -41,8 +45,9 @@ The explicit registration flag installs the MCP extra and adds the server to Cod
 The installer leaves shell startup files unchanged and refuses to replace an
 existing installation directory or server name.
 
-Print the agent workflow, then copy it into the target project's `AGENTS.md` once,
-preserving that file's existing instructions:
+Read [AGENTS.md](AGENTS.md), or print the same agent workflow from the installed
+package. Add the block to the target project's `AGENTS.md` once, preserving that
+file's existing instructions:
 
 ```sh
 "$HOME/.local/share/taskmem/venv/bin/taskmem" codex-block
