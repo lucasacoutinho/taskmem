@@ -1,0 +1,60 @@
+\section{An evidence-preserving prototype memory}
+\label{sec:prototype-design}
+
+The preceding results suggest a hybrid mechanism with four different responsibilities: exact typed state for declared discrete tasks, prototype views for smooth aggregate queries and routing, a bank of temporal statistics, and retained source evidence for unresolved questions. The proposal concerns an external memory service or an inference system under the designer's control. It does not establish a change to the internal memory of an existing hosted model.
+
+\subsection{Two clocks and a frozen source snapshot}
+
+An optimization step and the arrival of a new real-world event are different operations. Let $m$ index clustering minibatches and $\tau_i$ be the event timestamp. The optimizer may use an assignment-decay schedule $\alpha_m$, while the intended retention model assigns source $i$ the weight
+\[
+w_i(t)=u_i\kappa(t-\tau_i),\qquad u_i\geq0.
+\]
+Replaying a record changes the optimizer's state; it does not create another source event or make its timestamp more recent. A retention kernel is a relevance or estimation choice, not a rule that an old assertion becomes false.
+
+E-means is a candidate optimizer for periodically constructing routing prototypes from causally available, frozen source snapshots. Weighted or continuously changing data require additional validation. Its empirical parameter laws and speedups do not establish a semantic retention rule~\cite{emeans2026,emeansblog2026}. Before applying the prototype error certificate, materialize statistics for the actual source partition and the intended weights. Distinguish those statistics from the EMA statistics of repeated optimizer assignments. If the chosen centers are not the resulting exact means, include their first-order residual in the certificate.
+
+\subsection{Source-backed routing with a deterministic metric certificate}
+
+Let $\mathcal A_t$ be the admitted archive, with stable source identifiers and fixed feature vectors. A routing group has members $X_j$, representative $c_j$, source references, and any typed fields or witness links required for direct access. The exact residual evidence consists of source records and distinctions omitted by the prototype representation. A numerical vector residual can assist indexing but does not substitute for source text, event identity, or temporal relations.
+
+Maintain a conservative enclosing radius
+\[
+r_j\geq\max_{z\in X_j}\|z-c_j\|.
+\]
+For a query vector $q$, the triangle inequality gives
+\begin{equation}
+\operatorname{LB}_j(q)=\max\{0,\|q-c_j\|-r_j\}
+\leq\min_{z\in X_j}\|q-z\|.
+\label{eq:routing-lower-bound}
+\end{equation}
+Scan groups in increasing lower-bound order and evaluate source distances exactly. Once every unscanned lower bound exceeds the current $k$th smallest evaluated distance, the returned records are the exact $k$ nearest vectors in $\mathcal A_t$. Complete membership coverage, valid radii, a fixed metric, and appropriate tie handling are necessary. The proof is direct: no unscanned member can improve the current top $k$.
+
+If membership remains unchanged while the center moves, the update
+$r'_j=r_j+\|c'_j-c_j\|$ remains conservative. New members require enlarging the radius or recomputing it. Loose radii may force extensive scanning; a finite read cap may interrupt the procedure before certification. This is a correctness certificate for the selected metric, not a guarantee that its nearest records contain every fact required by a language task. E-means itself also evaluates inverted-file metric recall in Appendix~L~\cite{emeans2026}; agent evidence sufficiency remains a separate endpoint.
+
+\subsection{Adaptive refinement of aggregate certificates}
+
+The aggregate prototype bound also supports a restricted refinement rule. Suppose cluster $j$ has normalized mass $\pi_j$ and within-cluster mean squared distortion $D_j$, and query $f$ is $L_j$-Lipschitz on that cluster and its representative. If a set $\mathcal R$ of clusters is read exactly, replacing their prototype approximations by the exact weighted contributions leaves the deterministic certificate
+\begin{equation}
+|\mu_f-\widehat\mu_f^{\mathcal R}|
+\leq\sum_{j\notin\mathcal R}\pi_jL_j\sqrt{D_j}.
+\label{eq:selective-prototype-refinement}
+\end{equation}
+This follows by applying the clusterwise Lipschitz and Cauchy--Schwarz bounds only to unread groups. It quantifies which reads reduce this upper bound per unit cost. The statement concerns additive aggregate tasks under fixed source weights; it does not remove the evidence complementarities established earlier for general questions. Relational questions still need jointly useful witnesses or sequential planning.
+
+\subsection{Mechanism specification and evaluation}
+
+At an update boundary, the proposed mechanism admits identified source events, updates exact task state and temporal statistics, and marks affected views for refresh. Within a refresh epoch, it fits candidate prototypes, establishes consistent source memberships and moments, and records the maintenance cost. A change in encoder invalidates old feature-space certificates unless its effect is bounded or the affected sources are re-embedded. A split is certified by actual source partitions or exact subcluster moments; centroid perturbation alone is a proposal for future reassignment.
+
+At read time, query routing selects exact fields, aggregate views, or source groups. Exact identifiers and corrections have direct lookup paths. Aggregate queries may stop when their error certificate meets a specified tolerance. Other queries retrieve original evidence, including relational bundles, and are evaluated by their actual task loss. Protected anchors preserve explicitly required distinctions, while their storage and retrieval costs remain part of the resource budget.
+
+The empirical hypothesis is that faster codebook maintenance and more informative representations can improve answer quality within the same total storage, maintenance, and response-time budgets. It should be tested through separate comparisons: e-means versus a baseline optimizer for the same index; one retention scale versus several at equal state capacity; prototype-only versus source-backed views; and mass-based allocation versus certified split/merge proposals at equal total work. Plan generation, radius maintenance, exact lookup, re-embedding, and source reads must all be charged.
+
+Evaluate rare exact facts, old-topic returns, corrections, temporal state, and multi-hop questions using only information available before each query. Report task correctness and source coverage as primary endpoints. Quantization distortion, metric recall, update latency, and certificate tightness explain the results. Lower geometric distortion or a smaller theoretical upper bound alone is not a measured improvement in arbitrary factual recall.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/memory_families.pdf}
+\caption{Analytical illustration of temporal families. A sixteen-mode positive exponential bank is constructed by Gauss--Legendre quadrature of $1/(a+1)=\int_0^1\rho^a\,d\rho$. It closely matches inverse-age retention over an initial range, while its relative error grows at older ages. The finite bank is neither an exact infinite-horizon realization nor a claimed optimal approximation. The curves are mathematical functions, not agent-memory benchmark results. Reproduction parameters and plotting code are included in the source package.}
+\label{fig:memory-families}
+\end{figure}

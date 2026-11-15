@@ -1,0 +1,26 @@
+{
+  "version": "0.3",
+  "date_utc": "2026-11-15",
+  "kind": "mathematical foundations, temporal families, and proposed prototype/evidence mechanism",
+  "empirical_agent_memory_performance_claims": false,
+  "pdf": {
+    "pages": 22,
+    "overfull_boxes": 0,
+    "unresolved_references": false,
+    "replacement_characters": 0,
+    "all_pages_rendered_and_visually_reviewed": true
+  },
+  "review": {
+    "foundations": "Previously reviewed exact task quotients, information bounds, error propagation, refinement, and finite catalogue optimization retained.",
+    "temporal_classification": "Finite Hankel rank theorem scoped to real-coordinate LTI state with post-update output; inverse-age rank proof and finite-horizon approximation distinction included.",
+    "prototype_certificates": "Exact source moments distinguished from optimizer replay; Lipschitz, smoothness, centroid cancellation, and query-family assumptions explicit.",
+    "reallocation": "Fixed-weight, disjoint split/merge identity; tighter certificate distinguished from realized error and wall-clock improvement.",
+    "statistics": "Fixed query, deterministic weights, independence, and drift assumptions explicit; adaptive-query deterministic bounds distinguished.",
+    "routing": "Exact metric top-k certificate requires complete membership and conservative bounds; semantic completeness not claimed."
+  },
+  "illustration": {
+    "type": "analytical temporal kernels and quadrature error",
+    "empirical_benchmark": false
+  },
+  "scope": "Classical constructions are attributed; the proposed hybrid has not been evaluated for conversational memory."
+}

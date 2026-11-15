@@ -1,0 +1,25 @@
+{
+  "name": "taskmem",
+  "enabled": true,
+  "disabled_reason": null,
+  "transport": {
+    "type": "stdio",
+    "command": "/workspace/scratch/0707ca713c54/tmp/taskmem-codex-smoke/venv/bin/python",
+    "args": [
+      "-m",
+      "taskmem",
+      "--db",
+      "/workspace/scratch/0707ca713c54/tmp/taskmem-codex-smoke/smoke.sqlite3",
+      "--namespace",
+      "codex-smoke",
+      "mcp"
+    ],
+    "env": null,
+    "env_vars": [],
+    "cwd": null
+  },
+  "enabled_tools": null,
+  "disabled_tools": null,
+  "startup_timeout_sec": null,
+  "tool_timeout_sec": null
+}

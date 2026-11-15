@@ -1,0 +1,253 @@
+\section{Memory families as choices of temporal and content coordinates}
+\label{sec:memory-families}
+
+The preceding specification admits several overlapping families of realizations. A temporal basis determines how events at different ages contribute to state. A content projection determines which distinctions inside each event survive. An access policy determines which retained distinctions become available for a particular query. These are separate design choices: a prototype can have several temporal accumulators, a temporal basis can track relational statistics, and either can retain links to exact evidence.
+
+For example, with fixed features $z_i=\phi(x_i)\in\mathbb R^d$, consider coordinates
+\begin{equation}
+M_{rj}(t)=\sum_{i\leq t}\kappa_r(t,i)\psi_j(z_i).
+\label{eq:family-coordinates}
+\end{equation}
+The functions $\kappa_r$ select temporal behavior; the functions $\psi_j$ select content. Counts, feature sums, and assigned-cluster moments are particular content coordinates. A bank of decay rates supplies several temporal coordinates. Equation~\eqref{eq:family-coordinates} defines statistics, not an efficient implementation: whether they admit inexpensive causal updates is a further question.
+
+Projection memories make this separation explicit. HiPPO formulates online memory through polynomial approximation under a chosen measure over past time~\cite{hippo2020}. Fuzzy temporal memory studies how limited resources can trade temporal precision against represented timescale~\cite{shankar2013}. These supply useful temporal constructions; they do not by themselves specify the factual distinctions required by an arbitrary language task. Conversely, a good content representation does not determine whether it should represent a current estimate, a finite window, or an enduring historical fact.
+
+The e-means clustering method maintains exponentially updated sums and counts and derives centroids from their ratio. Its optimization uses repeated minibatches, an annealed step, and cluster-management procedures on a static dataset~\cite{emeans2026}. We use this sufficient-statistic structure as motivation for a separate memory family below. Its clustering results are not evidence of a memory-system improvement.
+
+Two parameters must remain distinct. An optimizer step $\alpha$ controls how an algorithm moves toward a fitted representation. An event-age kernel $\kappa$ specifies the historical quantity that the representation should preserve. Equating optimization iterations with elapsed event time changes the meaning of the stored statistic. A memory contract must identify its clock, source population, and weighting rule before a decay coefficient has a semantic interpretation.
+
+These families answer different questions about the same record. A temporal projection can preserve when a signal changed while smoothing its exact values. A content prototype can preserve common feature-space structure while discarding a rare discrete attribute. A relational view can preserve an exact join key while omitting most descriptive content. None dominates the others without a task family and a resource model. Combining coordinates is useful when their preserved distinctions complement one another; it also increases state, update, and read costs. The task-sufficiency framework makes that combination a design problem rather than a competition between representation names.
+
+\section{Which temporal kernels admit finite linear state?}
+\label{sec:kernel-realization}
+
+Consider a scalar input stream $u_t$ and an age kernel $\kappa:\mathbb N_0\to\mathbb R$. The desired output is
+\begin{equation}
+y_t=\sum_{i=1}^t\kappa(t-i)u_i.
+\label{eq:kernel-output}
+\end{equation}
+We restrict attention to fixed linear time-invariant updates with the explicit \emph{post-update} convention
+\begin{equation}
+m_0=0,\qquad m_t=Am_{t-1}+bu_t,\qquad y_t=c^\top m_t,
+\label{eq:kernel-realization}
+\end{equation}
+where $m_t\in\mathbb R^r$. The current input contributes through the updated state. Granting a separate direct-feedthrough term changes the indexing of the minimal-order Hankel matrix; it is not the convention used here. Classical realization theory provides the relevant characterization~\cite{hokalman1966,realization2000}.
+
+\begin{theorem}[Finite linear temporal memory]
+Define $\mathcal H_{ij}=\kappa(i+j)$ for $i,j\geq0$, with infinite-matrix rank defined as the supremum of finite submatrix ranks. A finite-dimensional realization~\eqref{eq:kernel-realization} exists if and only if $\mathcal H$ has finite rank. Its minimum real state dimension is $\operatorname{rank}\mathcal H$.
+\end{theorem}
+\begin{proof}
+A realization has $\kappa(j)=c^\top A^jb$. Consequently
+\[
+\mathcal H_{ij}=(c^\top A^i)(A^jb),
+\]
+so every finite section factors through $\mathbb R^r$ and has rank at most $r$.
+Conversely, let $h_j=(\kappa(j),\kappa(j+1),\ldots)$ be column $j$ and suppose their span has dimension $r$. Left shift maps $h_j$ to $h_{j+1}$ and preserves this span. Represent that linear shift by $A$, represent $h_0$ by $b$, and let $c^\top$ evaluate the first sequence coordinate. Then $\kappa(j)=c^\top A^jb$, which gives the required recurrence. The factorization proves minimality.
+\end{proof}
+
+The state dimension counts exact real coordinates. It does not bound encoded bits, arithmetic precision, numerical stability, or the work needed for dense matrix updates. Nor does the theorem characterize nonlinear or time-varying memories. In particular, a time-dependent projection construction need not satisfy its fixed-kernel assumptions.
+
+The precision distinction is substantive. For binary inputs, the recurrence $s_t=\tfrac12s_{t-1}+u_t$ places earlier inputs in successively smaller binary digits. Given the sequence length, one exact real coordinate can therefore encode all those bits. Its required precision grows with the history. Fixed machine precision removes sufficiently old distinctions, whereas the exact-real theorem does not. A physical capacity claim must specify the encoding and numerical error contract in addition to the number of state coordinates.
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}p{37mm}p{45mm}X@{}}
+\toprule
+Temporal family & Kernel & Minimum dimension here\\
+\midrule
+Single decay & $\rho^j$, $0\leq\rho<1$ & One\\
+Distinct decay bank & $\sum_{a=1}^r\beta_a\rho_a^j$ & $r$ for distinct $\rho_a$ and nonzero $\beta_a$\\
+Finite window & $\mathbf1\{0\leq j<w\}$ & $w$\\
+Inverse age & $1/(j+1)$ & Infinite\\
+\bottomrule
+\end{tabularx}
+\caption{Exact dimensions for the specified post-update linear model. Infinite dimension excludes exact realization in this family, not finite-horizon approximation or other computational models.}
+\label{tab:temporal-families}
+\end{table}
+
+For a rank-one kernel with $\kappa(0)>0$, its two-by-two minors imply
+\[
+\kappa(i+j)=\frac{\kappa(i)\kappa(j)}{\kappa(0)},
+\qquad \kappa(j)=\kappa(0)\rho^j.
+\]
+Thus geometric decay is forced by a one-coordinate linear realization with a nonzero current-input response. In continuous time, positive continuous retention satisfying $d(0)=1$ and $d(s+t)=d(s)d(t)$ is exponential: $\log d$ is continuous and additive. Nonincreasing retention gives $d(t)=e^{-\lambda t}$ with $\lambda\geq0$. These are conditional uniqueness results, not reasons that every useful memory should forget exponentially.
+
+Distinct exponential modes give a Vandermonde factorization of the Hankel matrix and attain the stated rank. Finite linear memory is broader than distinct exponentials: $\kappa(j)=(j+1)\rho^j$, for $\rho\ne0$, has rank two and a Jordan-block realization. Signed or oscillatory modes are possible as well; they do not automatically define positive averaging weights. A finite window has a nonsingular anti-triangular $w$-by-$w$ Hankel section and a shift-register realization.
+
+For inverse age, every leading $n$-by-$n$ section is positive definite because
+\begin{equation}
+v^\top\mathcal H_n v
+=\int_0^1\left(\sum_{i=0}^{n-1}v_i x^i\right)^2dx>0
+\quad(v\ne0).
+\label{eq:hilbert-proof}
+\end{equation}
+Its rank is therefore unbounded. The identity
+\[
+\frac1{j+1}=\int_0^1\rho^j\,d\rho
+\]
+also expresses inverse-age retention as a continuum of decays. A finite positive quadrature suggests a bank of exponential approximations, but its kernel error and the resulting query error require bounds over the intended horizon. It does not become exact merely because the bank spans several timescales.
+
+Normalization makes that distinction testable. On a finite horizon, let $\kappa_i,\widetilde\kappa_i\geq0$ have positive total masses, and normalize them to probabilities $p_i,\widetilde p_i$. For a score in $[0,1]$, replacing the kernel changes its weighted average by at most $\TV(p,\widetilde p)$. If $K=\sum_i\kappa_i$, $\widetilde K=\sum_i\widetilde\kappa_i$, and $E_\kappa=\sum_i|\kappa_i-\widetilde\kappa_i|$, the triangle inequality gives
+\[
+\TV(p,\widetilde p)\leq\min\{1,E_\kappa/K\}.
+\]
+Indeed, compare both distributions through $\widetilde\kappa_i/K$; the two resulting $L^1$ terms are $|K-\widetilde K|/K$ and $E_\kappa/K$. This provides a sufficient finite-horizon criterion for replacing a desired kernel by a positive decay bank. A small pointwise error alone is insufficient if its accumulated mass is uncontrolled.
+
+\section{A composable family of decayed content moments}
+\label{sec:moment-family}
+
+Fix a feature map $\phi$ and a label function $a(x)\in\{1,\ldots,k\}$ independent of the incoming memory state. For event $i$, form a vector $b_i$ containing, in its assigned cluster, a count contribution $1$, the feature $z_i=\phi(x_i)$, and the squared norm $\|z_i\|^2$; other cluster contributions are zero. With constant retention $0\leq\rho\leq1$ and admission weight $\eta>0$, maintain
+\begin{equation}
+\xi_t=\rho\xi_{t-1}+\eta b_t,\qquad \xi_0=0.
+\label{eq:moment-update}
+\end{equation}
+The state contains weighted counts, sums, and squared norms with event weights $\eta\rho^{t-i}$. A nonzero initial state must be accounted for as prior mass if the same empirical interpretation is intended. Empty clusters contribute no centroid until their mass is positive.
+
+\begin{proposition}[Affine chunk composition]
+A chunk $u$ of length $|u|$ acts on an incoming moment state as
+\[
+F_u(\xi)=A_u\xi+B_u,\qquad A_u=\rho^{|u|}.
+\]
+Its representation $(A_u,B_u)$ composes chronologically by
+\begin{equation}
+(A_u,B_u)\otimes(A_v,B_v)
+=(A_vA_u,A_vB_u+B_v).
+\label{eq:affine-moments}
+\end{equation}
+This operation is associative with identity $(1,0)$.
+\end{proposition}
+\begin{proof}
+Substitute $F_u(\xi)$ into $F_v$. The resulting coefficients are exactly~\eqref{eq:affine-moments}; associativity and identity follow from composition of affine maps.
+\end{proof}
+
+This is an exact mergeable memory mechanism, although its represented statistic may be insufficient for a particular task. Composition preserves order and is generally not commutative. Event timestamps can replace event counts when the retention law and reference times are explicit. Predetermined per-step coefficients also compose, but a chunk then needs a known schedule and starting-clock contract; arbitrary relocation of the same chunk can change its operator.
+
+With $r$ temporal modes, $k$ fixed labels, and $d$-dimensional features, storing these three moment types uses $rk(d+2)$ real coordinates before metadata. Positive mixtures of modes can be combined into the corresponding cluster masses and moments for a chosen kernel. This shows how temporal and content capacity interact explicitly. It does not include the feature encoder, assignment computation, numerical precision, or any retained source archive. Those remain part of the complete mechanism's resource bill.
+
+The fixed-label assumption is material. Nearest-current-centroid assignment makes $b_i$ depend on the incoming state, so the complete update is no longer the fixed affine operator above. Recorded assignments can define a realized statistical partition, but they do not prove that independently processed chunks would choose those same labels. Reassignment or cluster revival therefore requires explicit membership semantics and refreshed statistics.
+
+In particular, optimizer sums and counts obtained by replaying points under changing assignments need not be moments of the intended population of historical events. A clustering procedure can propose a partition; the certificate below attaches to source records counted with declared weights and consistently recomputed moments. It must not be attached to optimizer state merely because the variable names are sums and counts.
+
+\section{Prototype memory with a task-error certificate}
+\label{sec:prototype-certificate}
+
+For this section, fix a weighted snapshot $(z_i,w_i)$ with $w_i\geq0$ and total mass $N=\sum_iw_i>0$. For any realized assignment, define
+\begin{equation}
+N_j=\sum_{a_i=j}w_i,\qquad
+S_j=\sum_{a_i=j}w_i z_i,\qquad
+Q_j=\sum_{a_i=j}w_i\|z_i\|^2,
+\qquad c_j=S_j/N_j.
+\end{equation}
+All sums over clusters omit zero-mass clusters. The weighted distortion is
+\begin{equation}
+\mathcal D=\frac1N\sum_iw_i\|z_i-c_{a_i}\|^2
+=\frac1N\sum_j\left(Q_j-\frac{\|S_j\|^2}{N_j}\right).
+\label{eq:prototype-distortion}
+\end{equation}
+The second equality follows by expanding squares. It makes the distortion computable from the stored moments, without reconstructing every point.
+
+Consider the aggregate-query family
+\begin{equation}
+\mu_f=\frac1N\sum_iw_if(z_i),\qquad
+\widehat\mu_f=\sum_j\frac{N_j}{N}f(c_j).
+\label{eq:prototype-query}
+\end{equation}
+This family includes averages of fixed scores and feature functions; it does not include every question about the source records. Quantization-based integration has an established error-analysis literature~\cite{lemaire2020}. The elementary bounds needed here require neither a globally optimal clustering nor nearest-centroid assignments.
+
+\begin{theorem}[Aggregate-query preservation]
+If $f$ is $L_f$-Lipschitz on the points and prototypes, then
+\begin{equation}
+|\mu_f-\widehat\mu_f|\leq L_f\sqrt{\mathcal D}.
+\label{eq:lipschitz-prototype}
+\end{equation}
+If $f$ is twice differentiable on each cluster's convex hull with Hessian operator norm at most $\beta_f$, then
+\begin{equation}
+|\mu_f-\widehat\mu_f|\leq\frac{\beta_f}{2}\mathcal D.
+\label{eq:smooth-prototype}
+\end{equation}
+In particular, affine feature queries are exact.
+\end{theorem}
+These are deterministic certificates. A uniform regularity bound over a query family permits a query selected after observing the memory. This differs from the fixed-query assumption used in the statistical drift and variance calculation below.
+\begin{proof}
+Lipschitzness bounds the error by $L_fN^{-1}\sum_iw_i\|z_i-c_{a_i}\|$; weighted Cauchy--Schwarz gives~\eqref{eq:lipschitz-prototype}. For the smooth bound, expand each $f(z_i)$ around its centroid. The weighted first-order terms cancel because $\sum_{a_i=j}w_i(z_i-c_j)=0$. Each Taylor remainder is bounded by $(\beta_f/2)\|z_i-c_j\|^2$. Summing gives~\eqref{eq:smooth-prototype}.
+\end{proof}
+
+\begin{corollary}[Decision preservation]
+Suppose each candidate action has an aggregate score estimated with error at most $\varepsilon$. Selecting an action of maximum estimated score incurs true score regret at most $2\varepsilon$. A true best-action margin greater than $2\varepsilon$ preserves the maximizer.
+\end{corollary}
+\begin{proof}
+Insert the estimates between the optimal true score and the chosen true score. Their intermediate difference is nonpositive, and the two estimation errors sum to at most $2\varepsilon$.
+\end{proof}
+
+Approximate representatives require an additional term. For representatives $\widetilde c_j$, let $r_j=S_j-N_j\widetilde c_j$ and define $\widetilde{\mathcal D}$ using those representatives. If the Hessian bound holds on the segments joining every $\widetilde c_j$ to its source points, Taylor's theorem gives
+\begin{equation}
+\left|\mu_f-\sum_j\frac{N_j}{N}f(\widetilde c_j)\right|
+\leq\frac1N\sum_j\|\nabla f(\widetilde c_j)\|\|r_j\|
++\frac{\beta_f}{2}\widetilde{\mathcal D}.
+\end{equation}
+The first-order cancellation belongs to exact weighted means, not arbitrary representative vectors.
+
+Regularity is equally necessary. Equal mass at $-\delta$ and $+\delta$ has centroid zero and distortion $\delta^2$, yet $f(z)=\mathbf1\{z>0\}$ has aggregate error $1/2$ for every $\delta>0$. If a feature map identifies two source records that a task distinguishes, even zero feature distortion cannot recover the missing distinction. Centroids can also lie outside the observed feature manifold; a smooth-query contract must cover them.
+
+\section{Certified reallocation at a fixed prototype count}
+\label{sec:split-merge-certificate}
+
+The distortion certificate provides a constructive criterion for improving a snapshot. Let $J$ be its unnormalized squared distortion. Split one cluster into actual nonempty source subsets $A,B$, with positive masses and exact weighted means. The parallel-axis identity gives
+\begin{equation}
+J(A\cup B)-J(A)-J(B)
+=\frac{N_AN_B}{N_A+N_B}\|c_A-c_B\|^2.
+\label{eq:split-gain}
+\end{equation}
+To verify it, expand both subsets around their combined mean; their centered cross terms vanish, leaving the two between-mean distances. Substituting the combined weighted mean yields~\eqref{eq:split-gain}.
+
+\begin{proposition}[Fixed-count reallocation]
+Let $G$ be the gain from a donor split and $C$ the cost of merging a disjoint pair, both evaluated with fixed source weights and exact partition statistics. The joint operation preserves the number of prototypes and total mass and changes $J$ by $C-G$. Therefore $\mathcal D$ decreases exactly when $G>C$.
+\end{proposition}
+\begin{proof}
+The split reduces distortion by~\eqref{eq:split-gain}; the merge adds the same expression for its pair. Disjointness makes their contributions independent. Divide their summed change by the unchanged total mass.
+\end{proof}
+
+This suggests selecting a reallocation by its measured distortion benefit, rather than by cluster mass alone. It requires a valid partition of source points or exact retained subcluster statistics. Perturbing a centroid without specifying which source mass moves does not provide the certificate. If the donor and merge pair overlap, the coupled operation must be evaluated afresh. Source access, partition discovery, and statistic refresh remain charged computation.
+
+A smaller $\mathcal D$ tightens the uniform bounds above. It need not improve every realized query error: different cluster errors may previously have canceled. Likewise, lower geometric distortion does not establish preservation of rare identifiers, predicates, or event order outside the supported query family. Such tasks need additional coordinates or retained evidence.
+
+For a fixed finite snapshot, exact centroids are determined by their source partition. A procedure that accepts only strictly improving certified reallocations cannot revisit a partition and terminates after finitely many accepted changes. This is a finite-descent statement, not a useful worst-case iteration bound or global-optimality guarantee. New events, modified weights, or changed features alter the objective; monotonic improvement across those changes does not follow from the snapshot certificate.
+
+\section{Choosing retention under task drift and noise}
+\label{sec:drift-quantization}
+
+An explicit statistical model can connect temporal retention to the prototype certificate. Fix a query $f$ and feature map. Let $Y_i=f(\phi(X_i))$ be independent, with mean $\mu_i$ and variance at most $\sigma^2$. At time $t$, use deterministic normalized weights $p_j\propto\rho^j$ for ages $j=0,\ldots,t-1$, where $0\leq\rho<1$. Assume $|\mu_{t-j}-\mu_t|\leq vj$. Writing $m_t=\sum_jjp_j$ and $q_t=\sum_jp_j^2$, bias and variance give
+\begin{equation}
+\E\left[\left(\sum_jp_jY_{t-j}-\mu_t\right)^2\right]
+\leq v^2m_t^2+\sigma^2q_t.
+\label{eq:ema-drift-bound}
+\end{equation}
+The bias magnitude is at most $vm_t$; independence bounds the variance by $\sigma^2q_t$. For $0<\rho<1$,
+\begin{equation}
+m_t=\frac{\rho}{1-\rho}-\frac{t\rho^t}{1-\rho^t},\qquad
+q_t=\frac{1-\rho}{1+\rho}\frac{1+\rho^t}{1-\rho^t}.
+\end{equation}
+At $\rho=0$, use $m_t=0,q_t=1$. In the finite-horizon limit $\rho\to1$, they become $(t-1)/2$ and $1/t$.
+
+If a prototype estimate represents that same weighted sample with distortion $\mathcal D_t$, the $L^2$ triangle inequality and~\eqref{eq:lipschitz-prototype} yield
+\begin{equation}
+\sqrt{\E[(\widehat\mu_f-\mu_t)^2]}
+\leq L_f\sqrt{\E[\mathcal D_t]}
++\sqrt{v^2m_t^2+\sigma^2q_t}.
+\label{eq:joint-memory-bound}
+\end{equation}
+This separates spatial approximation, temporal lag, and sampling noise. It gives a concrete optimization target for choosing capacity and retention under a specified task model. It does not establish an optimal universal decay schedule.
+
+For an effectively infinite past, $m=\rho/(1-\rho)$ and $q=(1-\rho)/(1+\rho)$. With retention step $\zeta=1-\rho\ll1$, positive drift and noise, and a horizon long relative to $1/\zeta$, the statistical part of the bound is approximately
+\[
+\frac{v^2}{\zeta^2}+\frac{\sigma^2}{2}\zeta.
+\]
+Balancing these terms gives $\zeta\approx(4v^2/\sigma^2)^{1/3}$. This is a small-step approximation to a minimizer of an upper bound, conditional on the drift model. Outside that regime, the finite-horizon expression should be optimized directly. Estimating drift or noise from the same observations requires its own uncertainty treatment. A rate chosen to track a changing mean can deliberately erase old information that a historical-recall task still needs.
+
+Data-dependent partitions are compatible with the pathwise prototype bound when their moments remain exact. Data-dependent weights or a query selected after examining the sample require additional statistical analysis; correlated observations require covariance terms. These assumptions cannot be replaced by a claim that old events are usually less useful.
+
+Finally, changing the feature map changes the target statistic. If retained features $z_i^{\rm old}$ differ from current features $z_i^{\rm new}$, an $L_f$-Lipschitz aggregate has an additional discrepancy bounded by
+\[
+\frac{L_f}{N}\sum_iw_i\|z_i^{\rm new}-z_i^{\rm old}\|.
+\]
+Old-space distortion does not control this term. A proposed adaptive mechanism must either bound feature drift, transform sufficient statistics under a valid coordinate-change model, or revisit retained source. The memory families above are useful precisely because they expose these obligations alongside their constructive guarantees.

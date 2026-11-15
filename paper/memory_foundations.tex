@@ -1,0 +1,511 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,microtype}
+\usepackage[margin=25mm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs,tabularx,array,enumitem,xcolor,graphicx}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{fancyhdr,hyperref}
+\hypersetup{colorlinks=true,linkcolor=teal!60!black,citecolor=teal!60!black,urlcolor=teal!60!black,
+ pdftitle={Task-Sufficient Memory: State, Composition, and Adaptive Recall},
+ pdfauthor={Collaborative research draft}}
+\urlstyle{same}
+\setlength{\emergencystretch}{2em}
+\setlength{\headheight}{14pt}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small Task-Sufficient Memory}
+\fancyhead[R]{\small Foundations draft v0.3}
+\fancyfoot[C]{\thepage}
+\setlist[itemize]{noitemsep,topsep=4pt}
+\setlist[enumerate]{noitemsep,topsep=4pt}
+\newtheorem{definition}{Definition}
+\newtheorem{proposition}{Proposition}
+\newtheorem{theorem}{Theorem}
+\newtheorem{corollary}{Corollary}
+\newcommand{\E}{\mathbb E}
+\newcommand{\TV}{\operatorname{TV}}
+\newcommand{\KL}{\operatorname{KL}}
+\newcommand{\id}{\operatorname{id}}
+\newcommand{\bits}{\operatorname{bits}}
+\newcommand{\Risk}{\operatorname{Risk}}
+\title{\textbf{Task-Sufficient Memory}\\[6pt]
+\Large State, Composition, and Adaptive Recall\\[7pt]
+\large A mathematical foundation for designing memory mechanisms}
+\author{Collaborative research draft}
+\date{15 November 2026\quad\textbar\quad Version 0.3}
+
+\begin{document}
+\maketitle\thispagestyle{empty}
+\begin{abstract}
+We define an agent memory as a causally updated information state together with costed procedures for accessing evidence. The target of compression is the set of distinctions between histories that can affect future tasks. We separate exact sufficiency for current answers, future updates, and independent fragment composition, with task quotients and transition effects as their canonical objects. Bayes excess log loss supplies an operational distortion measure; stability controls composition error; sound compatibility sets support refinement; and a Bellman problem captures sequential evidence acquisition. We then identify constructive memory families. Classical Hankel-rank realization characterizes exact finite-dimensional linear retention, while weighted prototypes admit computable error bounds for smooth aggregate queries. The latter yields certified split-and-merge reallocations and a conditional decomposition of temporal drift, sampling noise, and quantization error. Inspired by e-means, we distinguish optimizer-assignment decay from event-time retention and propose a hybrid of prototype routing, exact task state, and retained evidence. The results are self-contained applications and syntheses of established theory. The proposed integrated mechanism and its advantages on realistic language-agent tasks remain research hypotheses.
+\end{abstract}
+
+\noindent\textbf{Research status.} This document studies mechanisms rather than implementation details. OptMem and UniiChat~\cite{optmem,uniichat} motivate the initial problem; e-means~\cite{emeans2026} motivates the prototype extension in this revision. Theorems apply under their stated assumptions and do not depend on those repositories. Classical realization and quantization results are attributed rather than claimed as new. No agent-memory performance improvement has been measured.
+
+\section{The object of study}
+
+A history is a finite event sequence $h\in\Sigma^*$, with empty sequence $\epsilon$ and concatenation $uv$. Events may encode observations, actions, corrections, or time changes. A task family $\mathcal Q$ specifies what the memory must support. For an exact question about the recorded history, its target is a function $\tau_q:\Sigma^*\to\mathcal Y_q$. For prediction about an uncertain world, a declared joint model supplies a target variable $Y$ and a loss $\ell_q(Y,a)$.
+
+These choices are part of the problem, not properties that can be inferred from the word ``memory.'' A representation can be sufficient for project deadlines yet insufficient for reproducing quotations. Exact historical answers, external-world prediction, and action selection also require different semantics. A source record can establish what was stated without establishing that the statement is true.
+
+\begin{definition}[Operational memory mechanism]
+A causal memory mechanism is a tuple
+\[
+\mathfrak M=(\mathcal M,m_0,U,\mathcal A,K,\pi,D).
+\]
+Here $\mathcal M$ is the persistent state space, $U$ is an update kernel, $\mathcal A$ specifies available access actions, $K$ specifies their observation laws, $\pi$ chooses actions and stopping, and $D$ produces an answer from the accessible read state. In a deterministic specialization,
+\[
+M_t=U(M_{t-1},X_t),\qquad
+C_t=R_\pi(M_t,Q_t),\qquad
+\widehat Y_t=D(C_t,Q_t).
+\]
+The read procedure $R_\pi$ may be interactive. Its policy is adapted to the declared initial read state and paid access observations; it cannot inspect unrevealed archive contents when choosing an action. Every history-dependent archive, index, materialization, or retained read transcript belongs to the accounted system state.
+\end{definition}
+
+A future query is unavailable when the earlier state is written. Query-dependent reading is nevertheless permitted. This creates two different bottlenecks: how much information survives in persistent state, and how much information reaches the answer process for a particular task.
+
+We track persistent storage $S$, active communication/context capacity $B$, update work $W$, and retrieval work $L$ separately. State cardinality, Shannon information, encoded bits, tokens, and execution time are different quantities. Their relationships need an explicit coding or computational model. In particular, a model that grants an unbounded controller a perfect transcript outside the active context has granted additional memory; its cost must be counted.
+
+For a fixed process law $P$, horizon, and loss, define the achievable frontier
+\begin{equation}
+D_P^*(S,B,W,L)=\inf_{\mathfrak M\in\mathcal F(S,B,W,L)}
+\E_{P,\mathfrak M}\!\left[\ell_Q(Y,\widehat Y)\right],
+\label{eq:frontier}
+\end{equation}
+where $\mathcal F$ imposes causality and the declared resource limits. The expectation uses the trajectory law induced by $P$ and the mechanism, including its randomness and any feedback on the environment. A robust version takes the supremum over $P\in\mathcal P$ for a specified ambiguity set. An improvement must lower error at matched resources, lower resources at matched error, or extend the supported task family with a declared tradeoff. Shorter prose alone does not establish any of these.
+
+\section{Three levels of exact sufficiency}
+
+The following results assume deterministic task functions defined on all of $\Sigma^*$. Restricted valid histories require a model of enabled continuations, partial actions, or an explicit invalid state. If elapsed time affects answers, time must be included in the input/state. If queries themselves change memory, they must be included among the events.
+
+\subsection{A sufficient snapshot}
+
+Define
+\begin{equation}
+h\equiv_{\mathrm{now}}h'
+\quad\Longleftrightarrow\quad
+\tau_q(h)=\tau_q(h')\quad\text{for every }q\in\mathcal Q.
+\end{equation}
+The quotient groups histories that answer all current questions identically. A deterministic representation $\phi$ is exact for these questions precisely when every fiber of $\phi$ lies inside one such class. Thus $[h]_{\mathrm{now}}$ is the coarsest exact snapshot. If there are $N$ classes, its minimum fixed-length payload is $\lceil\log_2 N\rceil$ bits, excluding codebooks and access overhead.
+
+This snapshot need not support an update. A count of distinct entities answers the present count question but does not determine whether the next entity is new.
+
+\subsection{The minimal online state}
+
+Define future-task equivalence by
+\begin{equation}
+h\equiv_{\mathrm{on}}h'
+\quad\Longleftrightarrow\quad
+\forall u\in\Sigma^*,\ \forall q\in\mathcal Q:
+\tau_q(hu)=\tau_q(h'u).
+\label{eq:online}
+\end{equation}
+It retains exactly the distinctions observable after any allowed future continuation.
+
+\begin{theorem}[Minimal exact online memory]
+The quotient $\mathcal S=\Sigma^*/\!\equiv_{\mathrm{on}}$ admits a well-defined update and decoder
+\[
+U([h],x)=[hx],\qquad D([h],q)=\tau_q(h).
+\]
+Every exact deterministic recursively updated memory refines this partition. Consequently $\mathcal S$ has the minimum reachable-state cardinality among such memories.
+\end{theorem}
+\begin{proof}
+If $h\equiv_{\mathrm{on}}h'$, then $hx\equiv_{\mathrm{on}}h'x$: substitute $xu$ for the continuation in~\eqref{eq:online}. The relation is therefore a right congruence, making $U$ well-defined. The empty continuation makes $D$ well-defined. Conversely, equal memory states remain equal after every common continuation under deterministic updates. Exact decoding then requires identical answers for all those continuations. Histories in distinct equivalence classes cannot share a state.
+\end{proof}
+
+This is a task-family specialization of classical state minimization. Related predictive formulations use equality of future conditional laws, as in causal states and predictive state representations~\cite{pin,shalizi2001,littman2001}. The quotient is a characterization; it may be infinite and need not be computable from finite observations.
+
+\begin{proposition}[One query can require a large update state]
+For an alphabet of $d$ symbols, exact online maintenance of the number of distinct symbols requires $2^d$ states, or $d$ bits of fixed-length state capacity.
+\end{proposition}
+\begin{proof}
+Each subset $A\subseteq\Sigma$ is realizable as a seen-set. Sets with different sizes are distinguishable immediately. For equal-size distinct sets $A,B$, append a symbol in $A\setminus B$ (swapping the names if necessary): the count stays unchanged for $A$ and increases for $B$. All $2^d$ subsets are therefore distinct online classes. Their membership bit vectors attain the bound.
+\end{proof}
+The present answer has only $d+1$ values. Its small output dimension conceals the much larger state needed to keep answering correctly.
+
+\subsection{The minimal independently mergeable summary}
+
+Independent chunk consolidation asks for a map $\sigma$ and a binary operation $\otimes$ satisfying
+\begin{equation}
+\sigma(uv)=\sigma(u)\otimes\sigma(v),\qquad
+\sigma(\epsilon)=e.
+\label{eq:homomorphism}
+\end{equation}
+Associativity and an identity are required on reachable summary states; commutativity is not. This is a monoid homomorphism. It preserves parenthesization while allowing event order to matter.
+
+Define the stronger equivalence
+\begin{equation}
+u\equiv_{\mathrm{merge}}v
+\quad\Longleftrightarrow\quad
+\forall a,b\in\Sigma^*,\ \forall q\in\mathcal Q:
+\tau_q(aub)=\tau_q(avb).
+\label{eq:two-sided}
+\end{equation}
+
+\begin{theorem}[Contextual quotient and transition effects]
+The quotient under~\eqref{eq:two-sided} is the coarsest exact homomorphic memory for $\mathcal Q$. On the minimal reachable online state space $\mathcal S$, define
+\[
+F_u([h])=[hu].
+\]
+Then
+\begin{equation}
+F_{uv}=F_v\circ F_u,
+\qquad
+F_u=F_v\ \Longleftrightarrow\ u\equiv_{\mathrm{merge}}v.
+\label{eq:operator}
+\end{equation}
+Thus exact composable chunk summaries are their distinct transition effects on relevant incoming states.
+\end{theorem}
+\begin{proof}
+The contextual relation is preserved by left and right concatenation, so $[u]\otimes[v]=[uv]$ is well-defined. Empty contexts give the task decoder. Any exact homomorphic representation equating inequivalent chunks would also equate them after composition with the distinguishing prefix and suffix, contradicting exactness. The online right congruence makes $F_u$ well-defined. Finally $F_u=F_v$ means $[hu]=[hv]$ for every prefix $h$, which by definition means equality under every further suffix and query. The composition formula follows by applying $u$ then $v$.
+\end{proof}
+
+These are classical syntactic and transition monoid constructions~\cite{pin,adamek2018}. Multiplication of the maps here is the right-action product $F_u\star F_v=F_v\circ F_u$; ignoring this order reverses the sequence semantics.
+
+\paragraph{A strict separation.}
+For alphabet $\Sigma=\{\texttt{a},\texttt{b}\}$ and the task ``has substring \texttt{ab} occurred?'', the minimal online states are $s_0$ (no match, no pending \texttt{a}), $s_1$ (no match, pending \texttt{a}), and $s_2$ (match found). Chunks \texttt{a} and \texttt{ba} both end in $s_1$ from $s_0$. Yet prefix \texttt{a} gives \texttt{aa} and \texttt{aba}, with different answers. Their online end-state cannot be their independently mergeable summary.
+
+There are exactly five transition effects for this task:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Representative & Images of $(s_0,s_1,s_2)$ & Role\\
+\midrule
+$\epsilon$ & $(s_0,s_1,s_2)$ & Identity\\
+\texttt{a} & $(s_1,s_1,s_2)$ & Pending prefix\\
+\texttt{b} & $(s_0,s_2,s_2)$ & Complete a pending match\\
+\texttt{ba} & $(s_1,s_2,s_2)$ & Both effects\\
+\texttt{ab} & $(s_2,s_2,s_2)$ & Match from every state\\
+\bottomrule
+\end{tabular}
+\end{center}
+A string without \texttt{ab} has form $b^i a^j$, yielding the first four cases; a string containing \texttt{ab} yields the fifth. Generally, $K$ online states induce at most $K^K$ transition maps. Compact online state does not guarantee equally compact chunk effects.
+
+The three partitions satisfy
+\[
+\equiv_{\mathrm{merge}}\ \subseteq\
+\equiv_{\mathrm{on}}\ \subseteq\
+\equiv_{\mathrm{now}}.
+\]
+Their requirements differ: preserving current answers, preserving future updates, and preserving all incoming-context effects. This hierarchy is the first design constraint for a general memory mechanism.
+
+\section{Approximation should preserve decisions}
+
+\subsection{An operational distortion measure}
+
+Fix a joint model for history $H$, query $Q$, and target $Y$. Let $Z$ be a compressed view generated from $H$ with encoder randomness independent of $(Y,Q)$ conditional on $H$. For finite alphabets, define
+\[
+R(Z)=\inf_d\E[\ell_Q(Y,d(Z,Q))],\qquad
+\Delta(Z)=R(Z)-R(H).
+\]
+The infimum is over ideal decision rules; a deployed reader can incur additional approximation or computation error.
+
+\begin{proposition}[Log-loss distortion and evidence value]
+Under Bayes-optimal log loss, measured in bits,
+\begin{align}
+\Delta(Z)
+&=H(Y\mid Z,Q)-H(Y\mid H,Q)\\
+&=I(Y;H\mid Z,Q)\\
+&=\E\,\KL\!\left(P(Y\mid H,Q)\,\|\,P(Y\mid Z,Q)\right).
+\label{eq:ib}
+\end{align}
+If $E$ is archival evidence and $I(Y;E\mid H,Z,Q)=0$, then
+\begin{equation}
+\Delta(Z)-\Delta(Z,E)=I(Y;E\mid Z,Q).
+\label{eq:evidence-value}
+\end{equation}
+\end{proposition}
+\begin{proof}
+The minimum expected logarithmic score is conditional entropy. Conditional independence gives $H(Y\mid H,Z,Q)=H(Y\mid H,Q)$. Subtraction and the chain rule yield both identities. The KL expression is the equivalent conditional mutual information formula.
+\end{proof}
+
+This connects the memory objective to task-relevant compression and the information bottleneck~\cite{tishby1999}. It assigns value to distinctions that change task predictions. It does not assume that a grammatical or semantically similar summary preserves those distinctions. Nor does an expectation identity imply that every realized observation reduces posterior entropy.
+
+An information objective such as $I(H;Z)$ can be useful as a relaxation, but it is not a literal token budget. Also, an offline encoder $Z=f(H)$ is not automatically an executable online update. Causality and update sufficiency remain separate constraints.
+
+\subsection{A limit on universal compression}
+
+\begin{proposition}[Indexed recall]
+Let $H$ consist of $n$ independent fair bits. A query-independent memory of at most $2^S$ values, with no uncounted history-dependent side channel, answers coordinate $I$ with average error $\varepsilon\leq1/2$, where $I$ is uniform and independent of $H$ and encoder randomness. Then
+\begin{equation}
+S\geq n\bigl(1-h_2(\varepsilon)\bigr),
+\label{eq:lowerbound}
+\end{equation}
+where $h_2$ is binary entropy. In particular, exact recall requires $S\geq n$.
+\end{proposition}
+\begin{proof}
+If $\varepsilon_i$ is the error for coordinate $i$, binary Fano and entropy subadditivity give
+$H(H\mid Z)\leq\sum_i h_2(\varepsilon_i)\leq n h_2(\varepsilon)$.
+Thus $I(H;Z)\geq n[1-h_2(\varepsilon)]$, while $I(H;Z)\leq H(Z)\leq S$. Independent encoder randomness does not increase the state capacity; public randomness can be conditioned on throughout.
+\end{proof}
+
+An $n$-bit archive can nevertheless answer each indexed query with a one-bit answer payload, plus address and protocol overhead. That mechanism spends persistent storage to save per-query communication. Exact universal recall, small fixed storage, and unrestricted history cannot all be obtained at once.
+
+\subsection{Approximate states need executable consistency}
+
+Declaring $d(h,h')\leq\varepsilon$ does not define an equivalence relation: such similarity is generally nontransitive. A proposed approximate memory must specify an actual encoder or partition and an executable update, then bound errors inside its states.
+
+For an exact state $s$, event transition $T_x$, and abstraction $\alpha$, the clean exact contract is
+\begin{equation}
+\alpha\circ T_x=\widehat T_x\circ\alpha,
+\qquad
+\tau_q=\widehat\tau_q\circ\alpha.
+\label{eq:commuting}
+\end{equation}
+The first equation ensures that updating before or after abstraction agrees. The second ensures correct answers. Induction gives correctness under any event sequence. Approximate versions must bound both defects; matching present answers alone is insufficient.
+
+For action-taking agents, a conditional decision guarantee is available. Suppose the action and abstract-state spaces are finite, actual and abstract rewards lie in $[0,R_{\max}]$, discount is $0\leq\gamma<1$, and the recursive abstract state is $m=\phi(h)$. Assume, uniformly over histories and actions,
+\begin{align}
+\left|\E[R\mid h,a]-\bar r(m,a)\right|&\leq\varepsilon_R,\\
+\TV\!\left(\mathcal L(M'\mid h,a),\bar P(\cdot\mid m,a)\right)&\leq\varepsilon_P.
+\end{align}
+Then an optimal abstract policy has full-history optimality regret at most
+\begin{equation}
+2\left[\frac{\varepsilon_R}{1-\gamma}
++\frac{\gamma R_{\max}\varepsilon_P}{(1-\gamma)^2}\right].
+\label{eq:valuebound}
+\end{equation}
+The elementary proof appears in Appendix~\ref{app:value}. State abstraction has a substantial established literature~\cite{li2006}. Equation~\eqref{eq:valuebound} is a conditional design target, not a claim that learned language memories satisfy its uniform hypotheses.
+
+\section{Composition, stability, and principled forgetting}
+
+\subsection{Typed summaries supply useful algebra}
+
+A block mean alone is insufficient to merge unequal-length blocks; $(\sum x_i,n)$ merges by coordinatewise addition and recovers the mean. A join query needs boundary keys that may participate in a later cross-block witness. A sequence-recognition query can use a transition map. The correct sufficient object depends on the task family. Approximate mergeable summaries are also an established topic in streaming and database theory~\cite{agarwal2013}.
+
+Associativity does not follow from factual faithfulness. For facts $a,b,c$, a conservative selector may retain $a$ from $\{a,b\}$, $b$ from $\{b,c\}$, and $c$ from $\{a,c\}$. If merge takes a union then applies this selector, the two parenthesizations of three singletons retain $c$ and $a$, respectively. Every output is an input fact; no invention is necessary for merge-order dependence.
+
+This suggests a typed compositional core, with prose generated as a presentation. The core can contain sufficient statistics, relevant transition effects, or provenance-bearing relational views. Exact source typing and extraction remain assumptions or separately evaluated components.
+
+\subsection{An explicit error contract}
+
+Let exact chunk effects $F_u,F_v$ act on a metric state space. Suppose their approximations have uniform errors $\varepsilon_u,\varepsilon_v$, and $F_v$ is $L_v$-Lipschitz. If a parent re-encodes their approximate composition with error at most $\eta_{uv}$, then
+\begin{equation}
+\varepsilon_{uv}\leq L_v\varepsilon_u+\varepsilon_v+\eta_{uv}.
+\label{eq:compositionerror}
+\end{equation}
+Insert $F_v(\widehat F_u(s))$ between $F_v(F_u(s))$ and $\widehat F_v(\widehat F_u(s))$, apply the Lipschitz and uniform approximation bounds, and then add the parent error. The bounds need to hold on all exact and approximate intermediate states used in this comparison.
+
+For normalized Markov transition kernels, define
+\[
+d(K,\widehat K)=\sup_s\TV(K(s,\cdot),\widehat K(s,\cdot)),\qquad
+\delta(K)=\sup_{s,s'}\TV(K(s,\cdot),K(s',\cdot)).
+\]
+The contraction inequality gives
+\begin{equation}
+d(K_uK_v,\widehat K_u\widehat K_v)
+\leq\delta(K_v)\varepsilon_u+\varepsilon_v
+\leq\varepsilon_u+\varepsilon_v.
+\label{eq:contraction}
+\end{equation}
+Insert $\widehat K_uK_v$: its first discrepancy contracts under $K_v$; its second is an average of row errors bounded by $\varepsilon_v$.
+
+Consequently an earlier local error can have future effect bounded by its size times the product of later contraction factors. Capacity may be released from distinctions whose task effect has decayed below a chosen tolerance. Persistent distinctions with contraction one do not receive such a forgetting guarantee. Chronological age is at most a predictor of this sensitivity.
+
+These assumptions matter. Bayesian conditioning on a rare observation can amplify errors; it is not automatically a contracting normalized transition. Arbitrary generated summaries have no supplied Lipschitz constant. A balanced tree also does not imply logarithmic total semantic error: errors at all contributing nodes can accumulate. A bound based on one leaf's depth is not a bound on the complete representation.
+
+\subsection{Optimal capacity allocation under a stated error model}
+
+Suppose fixed composition and sensitivity contracts yield a global error certificate
+\[
+E(\mathbf r)\leq\sum_i\omega_i\varepsilon_i(r_i),\qquad \omega_i\geq0,
+\]
+where $r_i$ is the capacity assigned to component $i$ and $\omega_i$ is its propagated sensitivity. For sequential normalized kernels, these weights can be products of subsequent contraction coefficients. Translating this certificate into task loss additionally requires a bound relating the state metric to that loss.
+
+Assume, as an explicit rate--error model, $\varepsilon_i(r_i)=a_i2^{-r_i}$ with $a_i>0$, continuous $r_i\geq0$, and total available summary capacity $\sum_i r_i\leq S_{\mathrm{sum}}$, after reserving archive and metadata costs. Then minimizing this upper bound is a convex problem. For positive total sensitivity and capacity, its solution is
+\begin{equation}
+r_i^*=\left[\log_2\!\left(\frac{\omega_i a_i\ln 2}{\lambda}\right)\right]_+,
+\qquad \sum_i r_i^*=S_{\mathrm{sum}},
+\label{eq:allocation}
+\end{equation}
+with zero allocation to zero-weight components. Here $[x]_+=\max\{0,x\}$, and $\lambda>0$ is chosen to satisfy the capacity constraint. The Lagrangian derivative is $-\omega_i a_i\ln(2)2^{-r_i}+\lambda$; complementary slackness gives~\eqref{eq:allocation}, and convexity establishes global optimality for the relaxation.
+
+For an illustration, take two components with $a_1=a_2=1$, weights $(1,1/16)$, and four capacity units. The solution is $(r_1,r_2)=(4,0)$, regardless of their chronological ages. This is an exact result for the specified certificate and rate model. It is not an empirical law of text summarization, and integer representations, coupled errors, or changing weights require a different optimization. The useful research direction is to estimate or certify rate--error and sensitivity curves, then allocate capacity by their marginal effect on the task.
+
+\subsection{Context restriction and source refresh}
+
+\paragraph{Restrict incoming contexts explicitly.}
+An exact transition map over every relevant incoming state can be expensive. A cheaper representation may promise accuracy only on a certified domain $C_u\subseteq\mathcal S$. Composing it requires proving that the previous chunk's exact and approximate outputs stay in that domain. A stored context contract can therefore trade generality for capacity without silently assuming the initial state. The contract and its verification work belong to the resource accounting.
+
+\paragraph{Refresh from source when inherited error dominates.}
+When source access remains available, a direct reconstruction with error $\varepsilon_{\mathrm{raw}}$ can replace a repeatedly consolidated estimate whose bound is larger. This resets inherited approximation error at that node, conditional on the direct bound. Its access and computation costs determine whether the refresh is worthwhile. A raw pointer creates a possible repair action; it does not itself repair the summary.
+
+\section{Refinement as a costed information process}
+
+\subsection{Information order}
+
+For deterministic views $R=f(H)$ and $R'=g(H)$, write $R\preceq R'$ when a map $d$ exists with $f=d\circ g$. Every distinction visible in $R$ is recoverable from $R'$. Their tuple $(R,R')$ is a common refinement. This is the partition order induced by functions of history; it is generally not a distributive lattice.
+
+For stochastic channels, the corresponding comparison is Blackwell garbling: a stronger channel can simulate the weaker one by a stochastic post-processing map. Under the usual finite decision setting, it then has no greater optimal Bayes risk for every loss and prior~\cite{blackwell1953,bertschinger2014}. Arbitrary stochastic experiments do not generally form a lattice~\cite{bertschinger2014}; their marginal laws also do not determine the value of a joint observation without a coupling model.
+
+A longer regenerated summary need not refine a shorter one. Retaining a source externally does not make the current prompt a refinement either. A view's present information, the information eventually recoverable by access, and the information recoverable within a budget are separate properties.
+
+Progressive descriptions need not achieve the best possible distortion at every rate. Successive refinement theory supplies conditions for such compatibility, and counterexamples show that it is not universal~\cite{equitz1991}. A tree of increasingly detailed summaries is therefore a useful design choice, not an automatic optimality theorem.
+
+\subsection{Certificates and stopping}
+
+For a deterministic view $R=f(H)$, its exact compatibility set is
+\[
+\Gamma_R(z)=\{h:f(h)=z\}.
+\]
+A compact approximation may use a sound superset containing the actual recorded history $h^*$. A certified refinement supplies $\Gamma'\subseteq\Gamma$ while preserving $h^*\in\Gamma'$. For task $q$, define
+\[
+\operatorname{Ans}_q(\Gamma)=\{\tau_q(h):h\in\Gamma\}.
+\]
+If this set is a singleton, its value is an exact answer about the admitted record. An empty set signals inconsistent constraints. For uncertain-world tasks, Appendix~\ref{app:certificates} gives a related regret certificate relative to the full-history posterior.
+
+Soundness must come from the representation or a validated procedure. A fluent summary or self-reported confidence is not automatically a sound compatibility set. Probabilistic certificates need explicit coverage and adaptive-use assumptions. A finite reader context also limits which old evidence remains accessible: refinement monotonicity applies to the specified information interface, not to information that was discarded from it.
+
+\subsection{Retrieval with complementarity}
+
+Let $s$ be a sufficient accessible state for the conditional joint law of the target and all future acquisition responses, including their dependence and the access configuration. A posterior over the target alone need not suffice. Let $b$ be the remaining finite acquisition budget. If action $r$ reveals $O$, incurs cost $c(s,r)$ in decision-loss units, and consumes positive budget $g(s,r)$, optimal acquisition satisfies
+\begin{equation}
+\begin{aligned}
+V(s,q,b)&=\min\left\{R_q(s),\min_{r:g(s,r)\leq b}\mathcal V_r(s,q,b)\right\},\\
+\mathcal V_r(s,q,b)&=c(s,r)+\E_{O\sim P(\cdot\mid s,r,q)}
+\left[V(T(s,r,O),q,b-g(s,r))\right].
+\end{aligned}
+\label{eq:bellman}
+\end{equation}
+Here $R_q(s)$ is the Bayes risk of answering now. A hard context cap constrains the retained states or transitions in addition to this acquisition budget. The state includes any information retained by the controller. Known observation laws and finite feasible state/action spaces make this a well-defined ideal optimization; large learned systems need approximations.
+
+\begin{proposition}[Individual evidence scores can miss all useful information]
+Let $U,V$ be independent fair bits and $Y=U\oplus V$. Then
+\[
+I(Y;U)=I(Y;V)=0,\qquad I(Y;U,V)=1.
+\]
+Under zero-one loss, initial Bayes error is $1/2$, either single read leaves it $1/2$, and both reads reduce it to zero. If each read costs $c$ with $0<c<1/4$, reading both is beneficial but a one-step positive-gain stopping rule reads neither.
+\end{proposition}
+The assertion follows from parity's uniform conditional distribution given either bit and determinism given both. The $k$-bit version defeats truncated lookahead that evaluates only plans with fewer than $k$ reads and answers at the horizon, when each read costs less than $1/(2k)$.
+
+Evidence has complementarities. A source pair, relation path, or contradiction plus its later resolution can be a useful acquisition unit. Submodular approximations require verified assumptions; conditional independence given a full world state does not by itself establish submodularity of information about a query-specific target. Nonmyopic information selection has an established theory~\cite{krause2005}; its guarantees cannot be imported without their hypotheses.
+
+\section{A concrete candidate mechanism}
+
+The preceding requirements suggest a \emph{typed memory graph with adaptive evidence acquisition}. Its nodes are representations rather than necessarily chronological intervals. A node $v$ contains
+\begin{equation}
+v=(A_v,z_v,\mathcal C_v,\varepsilon_v,\mathcal P_v),
+\end{equation}
+where $A_v$ is its source support, $z_v$ its payload, $\mathcal C_v$ its task and input-context contract, $\varepsilon_v$ its declared error bound or uncertainty status, and $\mathcal P_v$ its provenance. Supports may overlap. All claimed costs include metadata, indexes, and controller state.
+
+Three edge types have different meanings: a reconstruction edge supplies an explicit decoder; an abstraction edge supplies a preservation/error contract; and an acquisition edge buys a new observation from retained evidence. Hyperedges may record jointly useful witness sets. A witness is a candidate read action, not a complete basis of all useful actions: partial evidence can still support routing or uncertainty reduction.
+
+The proposed mechanism has four interacting components:
+\begin{enumerate}
+\item \textbf{A task state.} Maintain an executable approximation to the future-task quotient. Recurring aggregate, entity, temporal, and relational queries can each have appropriate typed views.
+\item \textbf{Composable effects.} Summarize contiguous sequence blocks by relevant transition effects or task statistics with valid merge laws. Noncontiguous effects require their interleaving or a proof of commutativity; a semantic graph does not erase time order.
+\item \textbf{Retained evidence.} Keep selected source records and acquisition routes for questions outside the compressed state. The archive is counted storage and may itself have a retention policy.
+\item \textbf{An adaptive reader.} Read query-specific evidence, including complementary bundles, and stop under a decision criterion or a valid certificate. The controller and retained read state obey the declared resources.
+\end{enumerate}
+
+Corrections should be part of the event semantics. One possible exact substrate stores identified assertion and retraction events, merges them by set union, and applies a deterministic time-aware projection to obtain current claims. The union is associative and idempotent; the projection can be nonmonotone. Equal evidence sets then yield equal projected claims regardless of arrival order. This proves confluence, not external truth. Counts over overlapping supports still require deduplication or disjointness; repeated copies of one source are not independent evidence.
+
+\subsection{Joint storage and retrieval optimization}
+
+For a finite design problem, let $\mathcal V$ be candidate materialized views. View $v$ costs $s_v$ storage and $w_v$ construction work. Query type $j$ has probability $p_j$. Its catalogue $\mathcal K_j$ contains whole read plans, including a feasible fallback. Plan $k$ requires views $\mathcal V_{jk}$ and has expected task loss $d_{jk}$ and read work $l_{jk}$. Each admitted plan satisfies the context cap on every execution branch. Joint evidence effects are already represented in $d_{jk}$; they are not sums of individual relevance scores.
+
+Choose binary view indicators $z_v$ and plan-selection probabilities $a_{jk}$ per query:
+\begin{align}
+\min_{z,a}\quad &\sum_j p_j\sum_{k\in\mathcal K_j}d_{jk}a_{jk},\label{eq:ilp}\\
+\text{subject to}\quad
+&\sum_v s_vz_v\leq S,\qquad \sum_vw_vz_v\leq W,\nonumber\\
+&\sum_jp_j\sum_kl_{jk}a_{jk}\leq L,\nonumber\\
+&\sum_ka_{jk}=1,\qquad
+a_{jk}\leq z_v\quad(v\in\mathcal V_{jk}),\nonumber\\
+&z_v\in\{0,1\},\qquad a_{jk}\in[0,1].\nonumber
+\end{align}
+Shared stored views pay storage once. Dependencies needed to construct a view can be added as $z_v\leq z_u$, or included in its construction plan; costs must avoid double counting shared construction. The displayed additive construction model is a declared simplification, not an automatic property of a graph.
+
+This mixed-integer program is exact for randomized selection among the supplied plans and the stated cost model. Requiring $a_{jk}\in\{0,1\}$ instead restricts it to deterministic selection; randomization can improve the frontier under an expected read-work constraint. Neither version asserts that the catalogue spans all useful representations or that estimated losses equal true losses. Plan enumeration may be exponential, and model misspecification remains a practical limitation. The write constraint here concerns building a snapshot; continuous maintenance requires amortized update costs or time-indexed decisions.
+
+For a larger catalogue, define the fully evaluated objective $J(M)$ for the current materialization set, including feasible reading and relevant costs. Costs and query laws are fixed within an optimization epoch. Consider a joint addition $A$ and removal $D$:
+\[
+\Delta(A,D)=J(M)-J((M\setminus D)\cup A).
+\]
+Accept a feasible swap only when $\Delta(A,D)>0$. Under exact evaluation and a fixed model, each accepted swap strictly decreases $J$; in a finite candidate space the procedure terminates without revisiting a state. Joint additions can retain parity-type complementarity. This is a local improvement guarantee, with no global-optimality or approximation-ratio claim. If $|\widehat J(M)-J(M)|\leq\delta$ holds uniformly over the compared configurations, an estimated improvement greater than $2\delta$ guarantees a true improvement. A feasible final state need not admit a feasible migration: temporary storage, construction, plan generation, and scoring work must also fit the operational budgets.
+
+\input{emeans_extension}
+
+\input{prototype_evidence_design}
+
+\section{What should be optimized and tested next}
+
+The framework identifies specific opportunities rather than a universal best representation. First, approximate behavioral states can retain distinctions required for later updates while discarding redundant history. Second, context-restricted transition effects can reduce the cost of general composition. Third, source refresh can control accumulated consolidation error. Fourth, graph materialization and bundle-aware reading can exploit shared evidence and multi-step dependencies. Fifth, capacity can follow propagated task sensitivity instead of a universal age rule.
+
+These motivate four falsifiable hypotheses:
+\begin{enumerate}
+\item At matched storage and read budgets, a state trained for both future updates and answers yields lower long-horizon task regret than one trained only to reproduce current answers.
+\item At matched representation size, enforcing a compositional contract reduces answer variation under regrouping and chunk boundaries, with benefits greatest on cross-boundary tasks.
+\item At matched retrieval work and context, jointly evaluated evidence actions improve multi-hop task performance when targets contain complementary evidence; gains need not appear on purely additive tasks.
+\item At matched update work and storage, compression controlled by estimated propagated task error yields a better measured error/resource frontier than compression driven solely by event age.
+\end{enumerate}
+Useful tests include novel-entity updates, substring boundaries, temporal corrections, relational joins, parity-like dependencies, and queries outside the frequent-task distribution. A realistic evaluation must report extraction failures, miscalibrated contracts, retrieval misses, and reader errors separately. It must measure the whole resource bill, including archive, indexes, summaries, metadata, controller state, and model computation.
+
+The mathematical result is a specification of what the mechanism must preserve and how valid changes can be assessed. The research contribution still to establish is an effective approximation to these objects that improves a measured frontier on meaningful tasks. Classical congruences, information identities, Blackwell comparison, mergeability, and decision processes are foundations of that contribution, not priority claims for this draft.
+
+\appendix
+\section{Proof of the controlled-state value bound}\label{app:value}
+
+Let $V_{\max}=R_{\max}/(1-\gamma)$ and
+\[
+\Delta=\frac{\varepsilon_R}{1-\gamma}
++\frac{\gamma R_{\max}\varepsilon_P}{(1-\gamma)^2}.
+\]
+For any memory policy, compare its true value on full histories with its value in the abstract model. Insert the abstract value evaluated at the actual next memory into the Bellman comparison. Since any abstract value lies in $[0,V_{\max}]$, the difference of its expectations under two distributions is at most $V_{\max}$ times their total variation. If $d$ is the supremum value discrepancy, then
+\[
+d\leq\varepsilon_R+\gamma d+\gamma V_{\max}\varepsilon_P.
+\]
+Solving yields $d\leq\Delta$. The same comparison works for optimal values because maximization over the common action set is nonexpansive. Full histories constitute a Markov state, and executable updates ensure that the projected next memory is well-defined. Thus the true optimum and abstract optimum differ by at most $\Delta$; execution of the abstract-optimal policy adds at most another $\Delta$. Its regret is bounded by $2\Delta$.
+
+The result assumes bounded rewards, a common available action set (or availability encoded in state), and uniform reward/transition approximation over all relevant histories. Average errors on a training log do not imply the bound. With horizon $T$ and zero terminal value, the analogous value discrepancy is at most
+\[
+T\varepsilon_R+\tfrac12R_{\max}\varepsilon_PT(T-1),
+\]
+and policy regret is at most twice that quantity.
+
+\section{A certificate relative to the full archive posterior}\label{app:certificates}
+
+Fix a joint model $P(\Theta,H)$ and a sound compatibility set $\Gamma$ over histories of positive probability. Let $p_h=P(\Theta\mid H=h)$ and
+\[
+\mathcal P_\Gamma=\operatorname{conv}\{p_h:h\in\Gamma\}.
+\]
+This is a set of possible full-history posteriors, describing uncertainty introduced by incomplete access to an existing record. It is not the ordinary posterior after each new observation. If $\Gamma'\subseteq\Gamma$, then $\mathcal P_{\Gamma'}\subseteq\mathcal P_\Gamma$ by construction.
+
+For a proposed answer/action $a$, define
+\[
+\rho_q(\Gamma,a)=\sup_{p\in\mathcal P_\Gamma}
+\left\{\E_p\ell_q(\Theta,a)-\inf_b\E_p\ell_q(\Theta,b)\right\}.
+\]
+If $h^*\in\Gamma$ and $\rho_q(\Gamma,a)\leq\varepsilon$, then $a$ is $\varepsilon$-optimal relative to the full-history posterior $p_{h^*}$. The proof is immediate from membership of $p_{h^*}$ in the supremum set. Certified refinement cannot increase this bound for a fixed action. It does not ensure correctness about the external world, establish a sound set from unverified prose, or guarantee that the calculation is tractable.
+
+\section{Claim and assumption map}
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}p{40mm}XX@{}}
+\toprule
+Statement & Required setting & Status\\
+\midrule
+Minimal online quotient & Deterministic tasks, permitted continuations, recursive update & Classical construction specialized here; proof supplied\\
+Minimal chunk quotient & Independent exact concatenation and query preservation & Classical syntactic/transition monoid; proof supplied\\
+Information distortion & Specified probability model and ideal log-loss decoder & Exact identity under conditional independence\\
+Composition bound & Uniform operator errors and stated stability & Conditional bound; prose does not inherit it automatically\\
+Refinement certificate & Sound history sets and valid read interface & Conditional answer/regret certificate\\
+Optimal retrieval & Known finite observation model and resources & Bellman characterization; large-scale approximation open\\
+Catalogue optimization & Declared candidates, valid joint losses and costs & Exact for the catalogue, not unrestricted memory design\\
+Typed graph mechanism & Reliable typing, modeling, routing, extraction, and reading & Proposed synthesis; empirical benefit unmeasured\\
+Temporal realization & Fixed linear time-invariant update; post-update output & Classical Hankel-rank theorem; real-coordinate dimension\\
+Prototype certificate & Exact source moments; Lipschitz or smooth aggregate queries & Deterministic conditional bound; arbitrary factual recall excluded\\
+Split/merge reallocation & Fixed source weights; exact disjoint partition operations & Exact distortion change; no global-optimality guarantee\\
+Drift/noise bound & Fixed query, independent observations, deterministic weights & Conditional statistical bound, separate from optimizer decay\\
+Radius-based routing & Complete source groups, conservative radii, fixed metric & Exact metric top-$k$ stopping certificate; semantic sufficiency unproved\\
+\bottomrule
+\end{tabularx}\end{center}
+
+\begingroup
+\small
+\setlength{\bibsep}{3pt}
+\bibliographystyle{plainnat}
+\bibliography{references}
+\endgroup
+\end{document}

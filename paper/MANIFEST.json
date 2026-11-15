@@ -1,0 +1,65 @@
+{
+  "version": "0.3",
+  "files": [
+    {
+      "path": "README.md",
+      "bytes": 3587,
+      "sha256": "6843a2d6beb84cba54b4b186cf40f8f2c76c6673d8d0f3f6bfae32f2b97f6046"
+    },
+    {
+      "path": "memory_foundations.tex",
+      "bytes": 42700,
+      "sha256": "54430ad7ab1f2190494bf086123ea106bd5bdb10be46efd57d02dea5d0ec715c"
+    },
+    {
+      "path": "emeans_extension.tex",
+      "bytes": 22553,
+      "sha256": "8cd48e2fb2e56585a01ec56fbda6fff1ce81e019c6c438054fcaea5044604c8d"
+    },
+    {
+      "path": "prototype_evidence_design.tex",
+      "bytes": 7553,
+      "sha256": "e91a018062ac06a4b16d1ab9251ce90e83dae0e5011d41b38f2b9162c3fbe018"
+    },
+    {
+      "path": "references.bib",
+      "bytes": 6446,
+      "sha256": "a0e6fe56cac56dfa2ee7dc1a7c70baaec119ad99c1ffc647618389a91ec700a0"
+    },
+    {
+      "path": "memory_foundations.pdf",
+      "bytes": 438951,
+      "sha256": "4f7031cbc09db99d9f1a426487d53c8651882d17e45187cb1b33a99e5490615b"
+    },
+    {
+      "path": "memory_foundations.txt",
+      "bytes": 86654,
+      "sha256": "1f098260a5d61d4b4669a02c1bb8abb5a14604b47005f55d4ce0c5ee5c17422a"
+    },
+    {
+      "path": "plot_memory_families.py",
+      "bytes": 3111,
+      "sha256": "93dbfb502fd578ccf67e2175f2143a45c36dcd1a1cf1405d8684150861eaac73"
+    },
+    {
+      "path": "figures/memory_families.pdf",
+      "bytes": 18024,
+      "sha256": "612b755c53eafd8aad92cc9e2c02ec58877981f86960a32d4b062ea67d0440c9"
+    },
+    {
+      "path": "figures/memory_families.png",
+      "bytes": 143165,
+      "sha256": "9acb6dc9c4bbdfa2cd4ea2dc2c628fb48e8a8bc11dfbbc8d64b7f24c5960d519"
+    },
+    {
+      "path": "figures/memory_families.json",
+      "bytes": 1505,
+      "sha256": "a70ae552c5b0cd310a250b7fd80d818c875da9f07138ca905c6e4bd34bf1a9a6"
+    },
+    {
+      "path": "VALIDATION.json",
+      "bytes": 1626,
+      "sha256": "5f0764ae9d1d97d8eb888f5b1c17718c8eaa3f73096f33af4341287e8fee8c53"
+    }
+  ]
+}

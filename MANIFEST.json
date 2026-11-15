@@ -1,0 +1,236 @@
+{
+  "version": "0.1.0",
+  "scope": "repository sources with manuscript v0.3; generated build/dist artifacts excluded",
+  "files": [
+    {
+      "path": "README.md",
+      "bytes": 12237,
+      "sha256": "fe9f3b22f0d5010ce49aaee5cfca6584f4f6661b7066a4657ee02454716d1a0f"
+    },
+    {
+      "path": "LICENSE",
+      "bytes": 1077,
+      "sha256": "c92b788533deb2833114c20d0c33c3848e4b9dd9d4d3674447f676473f2b7df3"
+    },
+    {
+      "path": "pyproject.toml",
+      "bytes": 520,
+      "sha256": "82af83bba571d8fd39de73ee4bd0d5e685ae3316c4b37f570bd67ff39c7cb49c"
+    },
+    {
+      "path": ".gitignore",
+      "bytes": 89,
+      "sha256": "24100aea2a7cba516561f4ce972f470a5f988ddd724527de28cea6ea0bbbb970"
+    },
+    {
+      "path": "VALIDATION.md",
+      "bytes": 4428,
+      "sha256": "df2d41556c95b1589ca12ce2c7abe73336ccfd7b7181e1ef29f8ab5b08bff4be"
+    },
+    {
+      "path": "taskmem/__init__.py",
+      "bytes": 94,
+      "sha256": "f16346b130ed42f7b510dcceabcf0e976457c3730b57669c85dc2f45a3850df1"
+    },
+    {
+      "path": "taskmem/__main__.py",
+      "bytes": 123,
+      "sha256": "0c2ed28496515beb27bf32f28278999eab346289dd8db18e4ec8e1126985bc0e"
+    },
+    {
+      "path": "taskmem/cli.py",
+      "bytes": 11729,
+      "sha256": "18ae8651fb3897957df781f3fe8a3de4ceff2f88b7ee9ffd91f3f8ab4413aca8"
+    },
+    {
+      "path": "taskmem/codex_instructions.md",
+      "bytes": 2502,
+      "sha256": "4345a2b124bd62d9ad3a1d6025ea993576227a3b20fe18f31e25368c837c8653"
+    },
+    {
+      "path": "taskmem/core.py",
+      "bytes": 30405,
+      "sha256": "2e67e2f4b2b940ca1304dba511ed404ec92a2a86ce1a49549d0697db1f7ee358"
+    },
+    {
+      "path": "taskmem/features.py",
+      "bytes": 4774,
+      "sha256": "920cb07858ab287fb91c3ee76c73ee5fe9cd4c9991784e6a00f89275ac1cc595"
+    },
+    {
+      "path": "taskmem/mcp_server.py",
+      "bytes": 5819,
+      "sha256": "f5739403d249961954ff29cf05de80c1530c5b2d0812fc905e87812518e07aba"
+    },
+    {
+      "path": "taskmem/prototypes.py",
+      "bytes": 17632,
+      "sha256": "7cea516f6322aa3daa01b0762a11fff57c3015ff724e9ad1df1e6124e75f701f"
+    },
+    {
+      "path": "tests/__init__.py",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "tests/test_cli.py",
+      "bytes": 9980,
+      "sha256": "2d6c12b4f8d12cfecc6cf9d0e1608f0abcce904b4f5e25807368a5295e279a08"
+    },
+    {
+      "path": "tests/test_mcp.py",
+      "bytes": 7832,
+      "sha256": "278b84622bc94ad9c7e14a9b59da867bb70322840c73ab65e56903bc3fdebdf7"
+    },
+    {
+      "path": "tests/test_prototypes.py",
+      "bytes": 10864,
+      "sha256": "0077ae58e8277a76b3b1653d552b1360fa2056832fd8e212c50dff675fd6d1a4"
+    },
+    {
+      "path": "tests/test_store.py",
+      "bytes": 19956,
+      "sha256": "ec9b097acc64f729e19227e54025d211c53df07c1218a1e5e7b1deca86703a35"
+    },
+    {
+      "path": "docs/API_CONTRACT.md",
+      "bytes": 3444,
+      "sha256": "fcab93fb6a34eaa56d513abc349fc62ca3960e4f8444cc5ff3403e9eb8c5cd89"
+    },
+    {
+      "path": "docs/CODEX.md",
+      "bytes": 12312,
+      "sha256": "ccf0929d74debd576ff8f99983b7a04d97e3f4f8fa71c7989e6132f7b8142f95"
+    },
+    {
+      "path": "docs/QA_NOTES.md",
+      "bytes": 7934,
+      "sha256": "3ed1f29c10c077f0066f3d686648c8b0987dd63ed81ae717ba283902c504d2e5"
+    },
+    {
+      "path": "docs/THEORY.md",
+      "bytes": 4548,
+      "sha256": "d44159eb59c4717449c20dc5ffda0afb953a9f14b6ae1354fefbc000bf057bcb"
+    },
+    {
+      "path": "integrations/AGENTS.fragment.md",
+      "bytes": 2502,
+      "sha256": "4345a2b124bd62d9ad3a1d6025ea993576227a3b20fe18f31e25368c837c8653"
+    },
+    {
+      "path": "integrations/codex.toml.example",
+      "bytes": 426,
+      "sha256": "04f1396b11aceaf0d488bfda70246b21e16c4161f451ba6b0f62ffb405fdab97"
+    },
+    {
+      "path": "scripts/install.sh",
+      "bytes": 5286,
+      "sha256": "b209b8b88afd7aba7a61324cfd53fecb36b2c804c33a5ef1af559f1c0ab21adf"
+    },
+    {
+      "path": "examples/demo.py",
+      "bytes": 2799,
+      "sha256": "3f0e3657895ab4ae9707dc0ef9b0fe3cb68db78109413db6e662adb4e12f8ca8"
+    },
+    {
+      "path": "validation/codex-config-check.log",
+      "bytes": 563,
+      "sha256": "ccccb17acf9358f11f771f99808a6b0f295a563ba2667e2e30d447f8f02248a9"
+    },
+    {
+      "path": "validation/codex-write-session.jsonl",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "validation/codex-write-session.stderr.log",
+      "bytes": 133,
+      "sha256": "ac45fa2da13b377015236d8241d591493c6df7085a78a3844b8d2d87b8946d9c"
+    },
+    {
+      "path": "validation/demo.json",
+      "bytes": 11917,
+      "sha256": "59a43644beda0fd189cf7da3583af166ad42b1a41a6d9104fe917d916b07fcdc"
+    },
+    {
+      "path": "validation/results.json",
+      "bytes": 608,
+      "sha256": "2f08027b02b48fbb44c70e67243f06a8220dbfee9aa4c91532aadd79fb48ca9f"
+    },
+    {
+      "path": "validation/unit-tests.log",
+      "bytes": 6378,
+      "sha256": "e2836a557a127c512ca2bfc5f4fee7844a937d758df92ee20c07fc1d82ae65ed"
+    },
+    {
+      "path": "validation/wheel-install.log",
+      "bytes": 168,
+      "sha256": "a1dc62923c07593d094f7169925e4acbc5fb3815b5684a464cf7834a5296c3e9"
+    },
+    {
+      "path": "paper/MANIFEST.json",
+      "bytes": 1926,
+      "sha256": "063b844d2e8c8d41965465e5ceb7e3ace56841dc6592d6ac542e69cccfc79c54"
+    },
+    {
+      "path": "paper/README.md",
+      "bytes": 3587,
+      "sha256": "6843a2d6beb84cba54b4b186cf40f8f2c76c6673d8d0f3f6bfae32f2b97f6046"
+    },
+    {
+      "path": "paper/VALIDATION.json",
+      "bytes": 1626,
+      "sha256": "5f0764ae9d1d97d8eb888f5b1c17718c8eaa3f73096f33af4341287e8fee8c53"
+    },
+    {
+      "path": "paper/emeans_extension.tex",
+      "bytes": 22553,
+      "sha256": "8cd48e2fb2e56585a01ec56fbda6fff1ce81e019c6c438054fcaea5044604c8d"
+    },
+    {
+      "path": "paper/figures/memory_families.json",
+      "bytes": 1505,
+      "sha256": "a70ae552c5b0cd310a250b7fd80d818c875da9f07138ca905c6e4bd34bf1a9a6"
+    },
+    {
+      "path": "paper/figures/memory_families.pdf",
+      "bytes": 18024,
+      "sha256": "612b755c53eafd8aad92cc9e2c02ec58877981f86960a32d4b062ea67d0440c9"
+    },
+    {
+      "path": "paper/figures/memory_families.png",
+      "bytes": 143165,
+      "sha256": "9acb6dc9c4bbdfa2cd4ea2dc2c628fb48e8a8bc11dfbbc8d64b7f24c5960d519"
+    },
+    {
+      "path": "paper/memory_foundations.pdf",
+      "bytes": 438951,
+      "sha256": "4f7031cbc09db99d9f1a426487d53c8651882d17e45187cb1b33a99e5490615b"
+    },
+    {
+      "path": "paper/memory_foundations.tex",
+      "bytes": 42700,
+      "sha256": "54430ad7ab1f2190494bf086123ea106bd5bdb10be46efd57d02dea5d0ec715c"
+    },
+    {
+      "path": "paper/memory_foundations.txt",
+      "bytes": 86654,
+      "sha256": "1f098260a5d61d4b4669a02c1bb8abb5a14604b47005f55d4ce0c5ee5c17422a"
+    },
+    {
+      "path": "paper/plot_memory_families.py",
+      "bytes": 3111,
+      "sha256": "93dbfb502fd578ccf67e2175f2143a45c36dcd1a1cf1405d8684150861eaac73"
+    },
+    {
+      "path": "paper/prototype_evidence_design.tex",
+      "bytes": 7553,
+      "sha256": "e91a018062ac06a4b16d1ab9251ce90e83dae0e5011d41b38f2b9162c3fbe018"
+    },
+    {
+      "path": "paper/references.bib",
+      "bytes": 6446,
+      "sha256": "a0e6fe56cac56dfa2ee7dc1a7c70baaec119ad99c1ffc647618389a91ec700a0"
+    }
+  ]
+}
