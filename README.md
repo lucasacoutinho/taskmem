@@ -96,6 +96,9 @@ Run `python3 -m taskmem --help` or `taskmem COMMAND --help` for exact options.
 | `merge LO HI --summary TEXT --expected-digest HASH` | Save an agent-written summary with a stale-input check |
 | `zoom LO [HI]` | Read a raw source or descend one level through a tree interval |
 | `forget-summary LO HI` | Invalidate a summary and its ancestors; retain all sources |
+| `revise SEQ TEXT` | Replace one source record's text in place; the previous text is not kept |
+| `redact SEQ` | Overwrite one source record with a tombstone and drop the summaries and index built from it |
+| `scrub` | Retry the storage rewrite when `revise` or `redact` reported it incomplete |
 | `consolidate` | Build/refresh the prototype snapshot and its temporal views |
 | `stats` | Inspect source counts, index freshness, storage, and limitations |
 | `export` | Export this namespace's original records and fact history as JSON |
@@ -104,7 +107,22 @@ Run `python3 -m taskmem --help` or `taskmem COMMAND --help` for exact options.
 
 Global options `--db` and `--namespace` precede the command. Defaults can also be
 set through `TASKMEM_DB` and `TASKMEM_NAMESPACE`. The default database is
-`~/.taskmem/memory.sqlite3`; the default namespace is `default`.
+`~/.taskmem/memory.sqlite3`; the default namespace is `default`. Add the global
+`--no-create` option to make a command fail when the database file is missing
+instead of creating it. `note`, `fact`, `revise`, `merge`, and `recall` read
+their text from `--stdin` or `--file PATH` as an alternative to an argument.
+
+`revise` and `redact` are the only commands that change a stored source record,
+and they exist for corrections the user asks for. A keyed `fact` update is the
+normal way to change a value and keeps its history. `revise` keeps no earlier
+text. `redact` leaves a `[redacted by user]` record at the same sequence number
+and removes its text, key, source, and tags. Redacting the current value of a fact
+leaves that key without a current value; earlier values stay as history until they
+are redacted too. Both commands delete the summaries covering that record and the
+prototype index, then rewrite the database file and truncate its write-ahead log.
+The result's `storage_scrub.complete` is false when another open connection
+blocked that rewrite; run `scrub` once it has closed. Neither command can reach
+backups, filesystem snapshots, or synchronized copies of the database.
 
 Use one namespace per project. A namespace organizes a shared database; it is not
 an authorization boundary against someone who can read that file. Separate database
@@ -133,7 +151,8 @@ original source text when needed.
 
 ### 1. Original evidence and current facts
 
-Notes are append-only through the public API. Each has a stable source ID, a
+Notes are appended; a stored note changes only through the explicit `revise` and
+`redact` corrections described above. Each has a stable source ID, a
 namespace-local sequence, event timestamp, insertion timestamp, optional source,
 tags, and pinned status. Keyed fact updates create a new event and change the active
 pointer. Prior values remain in history and are excluded from ordinary retrieval.

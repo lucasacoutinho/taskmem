@@ -4,9 +4,12 @@ test_digested_summary_workflow_and_zoom (test_cli.CommandLineTests.test_digested
 test_documented_summary_and_cluster_aliases (test_cli.CommandLineTests.test_documented_summary_and_cluster_aliases) ... ok
 test_fact_correction_history_and_idempotency (test_cli.CommandLineTests.test_fact_correction_history_and_idempotency) ... ok
 test_file_and_stdin_preserve_exact_source_payloads (test_cli.CommandLineTests.test_file_and_stdin_preserve_exact_source_payloads) ... ok
+test_heredoc_query_matches_as_a_phrase (test_cli.CommandLineTests.test_heredoc_query_matches_as_a_phrase) ... ok
 test_namespace_option_isolates_shared_database (test_cli.CommandLineTests.test_namespace_option_isolates_shared_database) ... ok
+test_no_create_reads_never_make_a_database (test_cli.CommandLineTests.test_no_create_reads_never_make_a_database) ... ok
 test_note_recall_and_export_persist_across_processes (test_cli.CommandLineTests.test_note_recall_and_export_persist_across_processes) ... ok
 test_offline_installation_in_temporary_target_runs_without_site_packages (test_cli.CommandLineTests.test_offline_installation_in_temporary_target_runs_without_site_packages) ... ok
+test_revise_and_redact_accept_displayed_sequence_references (test_cli.CommandLineTests.test_revise_and_redact_accept_displayed_sequence_references) ... ok
 test_validation_errors_do_not_write_partial_events (test_cli.CommandLineTests.test_validation_errors_do_not_write_partial_events) ... ok
 test_digested_summary_roundtrip_over_stdio (test_mcp.MCPStdioTests.test_digested_summary_roundtrip_over_stdio) ... ok
 test_fact_history_tiny_budgets_and_validation (test_mcp.MCPStdioTests.test_fact_history_tiny_budgets_and_validation) ... ok
@@ -27,9 +30,11 @@ test_concurrent_distinct_writers_preserve_all_sources (test_store.MemoryStoreTes
 test_concurrent_fact_updates_leave_one_current_value (test_store.MemoryStoreTests.test_concurrent_fact_updates_leave_one_current_value) ... ok
 test_concurrent_idempotent_writers_admit_once (test_store.MemoryStoreTests.test_concurrent_idempotent_writers_admit_once) ... ok
 test_consolidation_preserves_sources_and_exact_metric_order (test_store.MemoryStoreTests.test_consolidation_preserves_sources_and_exact_metric_order) ... ok
+test_consolidation_publication_rejects_a_concurrent_redaction (test_store.MemoryStoreTests.test_consolidation_publication_rejects_a_concurrent_redaction) ... ok
 test_consolidation_publication_rejects_concurrent_source_revision (test_store.MemoryStoreTests.test_consolidation_publication_rejects_concurrent_source_revision) ... ok
 test_core_runs_without_site_packages (test_store.MemoryStoreTests.test_core_runs_without_site_packages) ... ok
 test_corrected_fact_is_retained_but_not_recalled_as_current (test_store.MemoryStoreTests.test_corrected_fact_is_retained_but_not_recalled_as_current) ... ok
+test_disabled_creation_leaves_a_missing_database_absent (test_store.MemoryStoreTests.test_disabled_creation_leaves_a_missing_database_absent) ... ok
 test_explicit_budgets_include_headings_unicode_and_markers (test_store.MemoryStoreTests.test_explicit_budgets_include_headings_unicode_and_markers) ... ok
 test_fact_revision_invalidates_old_summary_and_digest (test_store.MemoryStoreTests.test_fact_revision_invalidates_old_summary_and_digest) ... ok
 test_forgetting_summary_removes_ancestors_but_never_sources (test_store.MemoryStoreTests.test_forgetting_summary_removes_ancestors_but_never_sources) ... ok
@@ -40,11 +45,15 @@ test_namespaces_isolate_keys_sequences_recall_and_export (test_store.MemoryStore
 test_nap_is_read_only_and_preserves_source_provenance (test_store.MemoryStoreTests.test_nap_is_read_only_and_preserves_source_provenance) ... ok
 test_negative_or_excessive_budgets_fail_without_losing_sources (test_store.MemoryStoreTests.test_negative_or_excessive_budgets_fail_without_losing_sources) ... ok
 test_new_source_makes_index_stale_and_uses_exhaustive_fallback (test_store.MemoryStoreTests.test_new_source_makes_index_stale_and_uses_exhaustive_fallback) ... ok
+test_redact_leaves_a_tombstone_and_no_readable_copy (test_store.MemoryStoreTests.test_redact_leaves_a_tombstone_and_no_readable_copy) ... ok
+test_redacting_the_current_fact_does_not_restore_it_through_history (test_store.MemoryStoreTests.test_redacting_the_current_fact_does_not_restore_it_through_history) ... ok
+test_revise_replaces_text_everywhere_it_was_stored (test_store.MemoryStoreTests.test_revise_replaces_text_everywhere_it_was_stored) ... ok
 test_same_active_keyed_fact_is_a_noop (test_store.MemoryStoreTests.test_same_active_keyed_fact_is_a_noop) ... ok
+test_scrub_reports_a_blocked_rewrite_and_can_be_retried (test_store.MemoryStoreTests.test_scrub_reports_a_blocked_rewrite_and_can_be_retried) ... ok
 test_source_text_metadata_and_sequence_survive_reopen (test_store.MemoryStoreTests.test_source_text_metadata_and_sequence_survive_reopen) ... ok
 test_tree_zooms_in_admission_order_despite_reverse_event_times (test_store.MemoryStoreTests.test_tree_zooms_in_admission_order_despite_reverse_event_times) ... ok
 
 ----------------------------------------------------------------------
-Ran 45 tests in 5.366s
+Ran 54 tests in 14.100s
 
 OK

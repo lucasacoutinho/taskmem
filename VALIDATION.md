@@ -3,20 +3,25 @@
 Validated on 15 November 2026. This report records observed implementation behavior,
 not a benchmark of conversational recall.
 
+The unit tests, wheel checks, and demo were repeated on the same date after
+`revise`, `redact`, `scrub`, and `--no-create` were added, in the environment
+listed below. The two Codex rows were observed before that change, at commit
+`6090c2f`, and were not repeated; the MCP server module is unchanged since then.
+
 ## Results
 
 | Check | Observed result |
 | --- | --- |
-| Full unittest discovery | **45 passed, 0 failures, 0 errors, 0 skips** in 5.366 seconds |
-| Persistent store / fact / tree / race tests | 21 passed |
-| CLI and offline package-install tests | 10 passed |
+| Full unittest discovery | **54 passed, 0 failures, 0 errors, 0 skips** in 14.100 seconds |
+| Persistent store / fact / tree / race / correction tests | 27 passed |
+| CLI and offline package-install tests | 13 passed |
 | Real MCP SDK stdio tests | 4 passed, including the CLI-launched server |
 | Feature / optimizer / metric tests | 10 passed |
 | Wheel build without network or runtime dependencies | Passed |
 | Wheel source-to-package comparison | All packaged Python and instruction files match release sources |
 | Wheel installation into a disposable environment | Passed |
-| Codex MCP configuration parsing | Passed with codex-cli 0.167.0-alpha.4 and command-line overrides |
-| Full Codex model session | **Blocked before session initialization** by the hosted runtime's read-only filesystem |
+| Codex MCP configuration parsing | Passed with codex-cli 0.167.0-alpha.4 and command-line overrides; not repeated |
+| Full Codex model session | **Blocked before session initialization** by the hosted runtime's read-only filesystem; not repeated |
 | Synthetic functional demo | Passed; 11 source events, one active revised fact, three temporal views |
 
 The full Codex attempt returned:
@@ -41,7 +46,7 @@ modified during validation.
 - `validation/codex-write-session.stderr.log`: the session startup failure.
 - `docs/QA_NOTES.md`: independent test coverage and limitations.
 
-Environment: Python 3.12.14; SQLite 3.53.1; official Python MCP SDK 1.29.0.
+Environment: Python 3.13.12; SQLite 3.50.4; official Python MCP SDK 1.30.0.
 The core package itself has no third-party runtime dependency. The offline package
 test also exercised installed code with Python site-packages excluded.
 
@@ -49,6 +54,12 @@ test also exercised installed code with Python site-packages excluded.
 
 - A correction changes the active keyed fact while preserving its earlier event.
 - Summaries covering a corrected fact are invalidated; original sources remain.
+- `revise` and `redact` leave no copy of the earlier text in the database file,
+  its write-ahead log, summaries, or the prototype index, and a retry of the
+  original idempotent write does not restore it.
+- A redaction during consolidation prevents publication of the index built from
+  the earlier text.
+- With creation disabled, a read of a missing database fails and writes nothing.
 - A stale merge digest is rejected after a child summary or source status changes.
 - Concurrent writers preserve unique namespace sequences; idempotent retries do
   not multiply source events.

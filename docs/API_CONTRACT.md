@@ -2,7 +2,9 @@
 
 Import `from taskmem.core import MemoryStore`.
 
-`MemoryStore(db_path, namespace="default")` is a context manager. All identifiers
+`MemoryStore(db_path, namespace="default", create=True)` is a context manager. With
+`create=False`, a missing database file raises `FileNotFoundError` and nothing is
+created on disk. All identifiers
 `id` are global immutable SQLite row IDs. Tree interval `lo,hi` are inclusive,
 zero-based sequence numbers **within the selected namespace**. Event times are
 Unix seconds; insertion sequence and event time are separate. Public results are
@@ -37,10 +39,26 @@ intervals/IDs raise `ValueError`; SQLite failures propagate to the adapter.
   source intervals; raw source events never get replaced by generated text.
 - `forget_summary(lo,hi)`: invalidates the requested summary and ancestors, never
   source records; `{removed,lo,hi}`.
+- `revise(seq, text)`: `{id,seq,event,changed,summaries_invalidated,
+  index_invalidated,merge_due,storage_scrub}`. Replaces one source event's text in
+  place and keeps no earlier text. It deletes the summaries covering `seq` and the
+  namespace's prototype snapshot. Retrying the original write with its idempotency
+  key is rejected. A redacted event cannot be revised.
+- `redact(seq)`: `{id,seq,redacted,changed,was_current_fact,summaries_invalidated,
+  index_invalidated,merge_due,storage_scrub}`. Replaces the event with a tombstone of
+  kind `redacted` and text `[redacted by user]`; key, source, tags and pin are
+  cleared and the idempotency key stays reserved. `recall`, `wake` and
+  `consolidate` skip tombstones; `zoom`, `nap` and `export` show them. Redacting a
+  fact's current value leaves the key without one; earlier versions stay as history.
+- `scrub()`: `{storage_scrub:{complete,detail}}`. `revise` and `redact` rewrite the
+  database file and truncate the write-ahead log so the earlier text is not left in
+  free pages. `complete` is false when another connection blocked that; call
+  `scrub` after it closes. Copies outside this database file are out of reach.
 - `consolidate(k=8,seed=0,epochs=3)`: trains a prototype index from an active source
   snapshot and returns stats/certificates. Publication uses a source-revision check.
 - `stats()`: counts, feature fingerprint, storage/index status and explicit limits.
-- `export()`: list of source-event objects (includes prior fact versions). It is
+- `export()`: list of source-event objects (includes prior fact versions and
+  redaction tombstones). It is
   an interchange export; it does not silently export another namespace.
 
 Core has zero third-party dependencies. MCP is an optional extra using the official

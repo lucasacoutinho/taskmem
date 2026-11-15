@@ -185,6 +185,56 @@ class CommandLineTests(unittest.TestCase):
         self.assertEqual(resource.returncode, 0, resource.stdout + resource.stderr)
         self.assertTrue(resource.stdout.strip())
 
+    def test_no_create_reads_never_make_a_database(self):
+        missing = self.directory / "absent" / "memory.sqlite3"
+        completed = subprocess.run(
+            [sys.executable, "-m", "taskmem", "--db", str(missing), "--no-create", "recall", "anything"],
+            capture_output=True, text=True, cwd=self.directory, env=self.env, timeout=30,
+        )
+        self.assertEqual(completed.returncode, 1, completed.stdout + completed.stderr)
+        self.assertEqual(json.loads(completed.stderr)["type"], "FileNotFoundError")
+        self.assertFalse(missing.parent.exists())
+        refused = self.cli("--no-create", "init", check=False)
+        self.assertEqual(refused.returncode, 2)
+        self.assertFalse(self.db.exists())
+
+    def test_heredoc_query_matches_as_a_phrase(self):
+        self.json_cli("note", "The cache key is $(whoami)-`date` exactly.")
+        self.json_cli("note", "An unrelated remark, exactly once.")
+        script = (
+            '"$1" -m taskmem --db "$2" --namespace cli-test recall --stdin --mode lexical <<\'TASKMEM_QUERY\'\n'
+            "$(whoami)-`date` exactly\n"
+            "TASKMEM_QUERY\n"
+        )
+        completed = subprocess.run(
+            ["sh", "-c", script, "sh", sys.executable, str(self.db)],
+            capture_output=True, text=True, cwd=self.directory, env=self.env, timeout=30,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+        matches = json.loads(completed.stdout)["matches"]
+        self.assertEqual(matches[0]["seq"], 0)
+        # Full token coverage scores 2; only the exact phrase lifts a match past 3.
+        self.assertGreater(matches[0]["score"], 3)
+        self.assertLess(matches[1]["score"], 2)
+
+    def test_revise_and_redact_accept_displayed_sequence_references(self):
+        self.json_cli("note", "The first value is amberheron5521.")
+        self.json_cli("note", "The second value is slatefinch8842.")
+        revised = self.json_cli("revise", "#0", "--stdin", input_text="The first value is corrected.")
+        self.assertTrue(revised["changed"])
+        self.assertTrue(revised["storage_scrub"]["complete"])
+        redacted = self.json_cli("redact", "#1")
+        self.assertTrue(redacted["redacted"])
+        exported = self.json_cli("export")
+        self.assertEqual([event["text"] for event in exported], ["The first value is corrected.", "[redacted by user]"])
+        self.assertEqual(self.json_cli("zoom", "#1")["items"][0]["kind"], "redacted")
+        self.assertTrue(self.json_cli("scrub")["storage_scrub"]["complete"])
+        stored = b"".join(
+            path.read_bytes() for path in self.directory.iterdir() if path.name.startswith(self.db.name)
+        )
+        self.assertNotIn(b"amberheron5521", stored)
+        self.assertNotIn(b"slatefinch8842", stored)
+
 
 if __name__ == "__main__":
     unittest.main()

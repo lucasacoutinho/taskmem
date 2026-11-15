@@ -29,6 +29,13 @@ def add_store_options(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def add_create_option(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--no-create", action="store_true",
+        help="Fail when the database file is missing instead of creating it",
+    )
+
+
 def resolve_db(db: str) -> str:
     return str(Path(db).expanduser().resolve())
 
@@ -45,7 +52,7 @@ def _positive_int(value: str) -> int:
 
 def _sequence_number(value: str) -> int:
     try:
-        number = int(value)
+        number = int(value.removeprefix("#"))
     except ValueError as exc:
         raise argparse.ArgumentTypeError("must be an integer") from exc
     if number < 0:
@@ -103,6 +110,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="Local source-preserving memory. Options --db/--namespace precede the command.",
     )
     add_store_options(parser)
+    add_create_option(parser)
     try:
         version = metadata.version("taskmem-prototype")
     except metadata.PackageNotFoundError:
@@ -122,7 +130,7 @@ def build_parser() -> argparse.ArgumentParser:
     _note_options(fact)
 
     recall = commands.add_parser("recall", help="Retrieve evidence for a query")
-    recall.add_argument("query")
+    _payload_options(recall, "query")
     recall.add_argument("--limit", type=_positive_int, default=8)
     recall.add_argument("--budget-chars", type=_budget_chars, default=6000)
     recall.add_argument("--mode", choices=("hybrid", "lexical", "metric"), default="hybrid")
@@ -158,6 +166,15 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("init", help="Initialize the selected local database and namespace")
     commands.add_parser("codex-block", help="Print the optional AGENTS.md integration text; changes no files")
     commands.add_parser("mcp", help="Run the optional MCP stdio server (requires the [mcp] extra)")
+
+    revise = commands.add_parser("revise", help="Replace one source event's text in place; the previous text is not kept")
+    revise.add_argument("seq", type=_sequence_number, help="Source sequence number, e.g. 17 or '#17'")
+    _payload_options(revise)
+
+    redact = commands.add_parser("redact", help="Overwrite one source event with a tombstone and drop derived views")
+    redact.add_argument("seq", type=_sequence_number, help="Source sequence number, e.g. 17 or '#17'")
+
+    commands.add_parser("scrub", help="Retry the storage rewrite after a revise or redact reported it incomplete")
 
     forget = commands.add_parser("forget-summary", help="Invalidate a cached summary and its ancestors; keep source events")
     forget.add_argument("lo", type=_sequence_number)
@@ -199,13 +216,18 @@ def _run(args: argparse.Namespace) -> Any:
 
     command = args.command
     payload = None
-    if command in ("note", "fact"):
+    if command in ("note", "fact", "revise"):
         payload = _read_payload(args)
     elif command == "merge":
         payload = _read_payload(args, "summary")
+    elif command == "recall":
+        # A query is matched as a phrase, so the newline a pipe or heredoc appends must not be part of it.
+        payload = _read_payload(args, "query").strip()
+    if command == "init" and args.no_create:
+        raise ValueError("init creates the database; do not combine it with --no-create")
 
     db = resolve_db(args.db)
-    with MemoryStore(db, namespace=args.namespace) as store:
+    with MemoryStore(db, namespace=args.namespace, create=not args.no_create) as store:
         if command in ("note", "fact"):
             return store.note(
                 payload, kind="fact" if command == "fact" else args.kind,
@@ -214,7 +236,7 @@ def _run(args: argparse.Namespace) -> Any:
             )
         if command == "recall":
             return store.recall(
-                args.query, limit=args.limit, budget_chars=args.budget_chars,
+                payload, limit=args.limit, budget_chars=args.budget_chars,
                 mode=args.mode, include_superseded=args.include_superseded,
             )
         if command == "wake":
@@ -235,6 +257,12 @@ def _run(args: argparse.Namespace) -> Any:
             return {"initialized": True, "db": db, "namespace": args.namespace, "stats": store.stats()}
         if command == "forget-summary":
             return store.forget_summary(args.lo, args.hi)
+        if command == "revise":
+            return store.revise(args.seq, payload)
+        if command == "redact":
+            return store.redact(args.seq)
+        if command == "scrub":
+            return store.scrub()
     raise ValueError(f"unknown command: {command}")
 
 

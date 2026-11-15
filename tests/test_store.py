@@ -3,6 +3,7 @@
 from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -377,6 +378,27 @@ class MemoryStoreTests(unittest.TestCase):
             self.assertEqual(store.stats()["index_status"], "absent")
             self.assertEqual(len(store.export()), 3)
 
+    def test_consolidation_publication_rejects_a_concurrent_redaction(self):
+        from taskmem.prototypes import build_snapshot
+
+        with self.open() as store:
+            store.note("The vault phrase is coralbadger6627.")
+            store.note("Second source for snapshot.")
+
+            def redact_during_build(records, **kwargs):
+                with self.open() as writer:
+                    writer.redact(0)
+                return build_snapshot(records, **kwargs)
+
+            with patch("taskmem.prototypes.build_snapshot", side_effect=redact_during_build):
+                outcome = store.consolidate(k=2, seed=0, epochs=1)
+            self.assertFalse(outcome["published"])
+            self.assertEqual(store.stats()["index_status"], "absent")
+            found = store.recall("vault phrase coralbadger6627", mode="metric")
+            self.assertNotIn(0, [match["seq"] for match in found["matches"]])
+            self.assertTrue(store.scrub()["storage_scrub"]["complete"])
+            self.assertNotIn(b"coralbadger6627", self.stored_bytes())
+
     def test_core_runs_without_site_packages(self):
         program = (
             "import json,sys; "
@@ -392,6 +414,122 @@ class MemoryStoreTests(unittest.TestCase):
         )
         self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
         self.assertEqual(json.loads(completed.stdout)[0]["text"], "stdlib-only core probe")
+
+    def stored_bytes(self):
+        data = b""
+        for suffix in ("", "-wal", "-shm"):
+            path = Path(str(self.db) + suffix)
+            if path.exists():
+                data += path.read_bytes()
+        return data
+
+    def test_disabled_creation_leaves_a_missing_database_absent(self):
+        missing = Path(self.temp.name) / "absent" / "memory.sqlite3"
+        with self.assertRaises(FileNotFoundError):
+            MemoryStore(missing, create=False)
+        self.assertFalse(missing.parent.exists())
+        with self.open() as store:
+            store.note("An existing store opens without creation.")
+        with MemoryStore(self.db, create=False) as store:
+            self.assertEqual(store.stats()["source_count"], 1)
+
+    def test_revise_replaces_text_everywhere_it_was_stored(self):
+        with self.open() as store:
+            store.note("The staging host is zebraquartz9173.", idempotency_key="host-note")
+            store.note("Deploys run on Tuesdays.")
+            task = store.nap()["tasks"][0]
+            store.merge(0, 1, "Staging host zebraquartz9173; Tuesday deploys.", task["expected_digest"])
+            self.assertTrue(store.consolidate(k=1)["published"])
+            revised = store.revise(0, "The staging host is corrected-host.")
+            self.assertTrue(revised["changed"])
+            self.assertEqual(revised["summaries_invalidated"], 1)
+            self.assertTrue(revised["index_invalidated"])
+            self.assertTrue(revised["merge_due"])
+            self.assertTrue(revised["storage_scrub"]["complete"], revised["storage_scrub"])
+            self.assertNotIn(b"zebraquartz9173", self.stored_bytes())
+            self.assertEqual(store.zoom(0)["items"][0]["text"], "The staging host is corrected-host.")
+            self.assertEqual(store.stats()["summaries"], 0)
+            self.assertEqual(store.stats()["index_status"], "absent")
+            for mode in ("hybrid", "lexical", "metric"):
+                self.assertNotIn("zebraquartz9173", store.recall("zebraquartz9173 staging host", mode=mode)["text"])
+            self.assertIn("corrected-host", store.recall("corrected-host", mode="lexical")["text"])
+            self.assertNotIn("zebraquartz9173", json.dumps(store.export()))
+            with self.assertRaises(ValueError):
+                store.note("The staging host is zebraquartz9173.", idempotency_key="host-note")
+            self.assertEqual(store.stats()["source_count"], 2)
+            self.assertFalse(store.revise(0, "The staging host is corrected-host.")["changed"])
+        self.assertNotIn(b"zebraquartz9173", self.stored_bytes())
+
+    def test_redact_leaves_a_tombstone_and_no_readable_copy(self):
+        with self.open() as store:
+            store.note("Keep this ordinary note.")
+            store.note("The door code is plumfalcon4410.", source="unit://plumfalcon4410-source",
+                       tags=["plumfalcon4410-tag"], pin=True, idempotency_key="door-code")
+            task = store.nap()["tasks"][0]
+            store.merge(0, 1, "Ordinary note; door code plumfalcon4410.", task["expected_digest"])
+            self.assertTrue(store.consolidate(k=1)["published"])
+            redacted = store.redact(1)
+            self.assertTrue(redacted["changed"])
+            self.assertEqual(redacted["summaries_invalidated"], 1)
+            self.assertTrue(redacted["storage_scrub"]["complete"], redacted["storage_scrub"])
+            self.assertNotIn(b"plumfalcon4410", self.stored_bytes())
+            tombstone = store.zoom(1)["items"][0]
+            self.assertEqual((tombstone["kind"], tombstone["text"]), ("redacted", "[redacted by user]"))
+            self.assertEqual((tombstone["source"], tombstone["tags"], tombstone["pin"]), (None, [], False))
+            for mode in ("hybrid", "lexical", "metric"):
+                found = store.recall("door code plumfalcon4410 redacted by user", mode=mode)
+                self.assertNotIn(1, [match["seq"] for match in found["matches"]])
+            self.assertNotIn(1, [item.get("seq") for item in store.wake()["items"]])
+            self.assertEqual(store.consolidate(k=1)["source_count"], 1)
+            exported = store.export()
+            self.assertEqual([event["seq"] for event in exported], [0, 1])
+            self.assertNotIn("plumfalcon4410", json.dumps(exported))
+            with self.assertRaises(ValueError):
+                store.note("The door code is plumfalcon4410.", source="unit://plumfalcon4410-source",
+                           tags=["plumfalcon4410-tag"], pin=True, idempotency_key="door-code")
+            self.assertFalse(store.redact(1)["changed"])
+            with self.assertRaises(ValueError):
+                store.revise(1, "Bring it back.")
+            with self.assertRaises(ValueError):
+                store.redact(9)
+            task = store.nap()["tasks"][0]
+            self.assertEqual(task["children"][1]["text"], "[redacted by user]")
+        self.assertNotIn(b"plumfalcon4410", self.stored_bytes())
+
+    def test_redacting_the_current_fact_does_not_restore_it_through_history(self):
+        with self.open() as store:
+            store.note("The API token name is first-name.", kind="fact", key="vault.owlcedar7755")
+            store.note("The API token name is owlcedar7755-value.", kind="fact", key="vault.owlcedar7755")
+            redacted = store.redact(1)
+            self.assertTrue(redacted["was_current_fact"])
+            self.assertEqual(store.stats()["active_facts"], 0)
+            history = store.recall("API token name", mode="lexical", include_superseded=True)
+            self.assertNotIn("owlcedar7755-value", history["text"])
+            self.assertIn("first-name", history["text"])
+            self.assertNotIn("first-name", store.recall("API token name", mode="lexical")["text"])
+            self.assertNotIn("owlcedar7755-value", json.dumps(store.export()))
+            again = store.note("The API token name is third-name.", kind="fact", key="vault.owlcedar7755")
+            self.assertIsNone(again["event"]["supersedes"])
+            self.assertEqual(store.stats()["active_facts"], 1)
+        self.assertNotIn(b"owlcedar7755-value", self.stored_bytes())
+
+    def test_scrub_reports_a_blocked_rewrite_and_can_be_retried(self):
+        with self.open() as store:
+            store.note("The recovery phrase is mintotter3306.")
+            reader = sqlite3.connect(self.db)
+            try:
+                reader.execute("BEGIN")
+                reader.execute("SELECT COUNT(*) FROM events").fetchone()
+                store.conn.execute("PRAGMA busy_timeout=50")
+                blocked = store.redact(0)
+                self.assertFalse(blocked["storage_scrub"]["complete"])
+                # The reader pins earlier pages in the write-ahead log until it closes.
+                self.assertIn(b"mintotter3306", self.stored_bytes())
+            finally:
+                reader.close()
+            self.assertTrue(store.scrub()["storage_scrub"]["complete"])
+            self.assertNotIn(b"mintotter3306", self.stored_bytes())
+        self.assertNotIn(b"mintotter3306", self.stored_bytes())
 
 
 if __name__ == "__main__":

@@ -2,6 +2,8 @@
 
 All source writes are serialized with BEGIN IMMEDIATE. Generated summaries and
 prototype snapshots are replaceable views; they never overwrite source events.
+The only operations that change a stored source event are the explicit,
+user-directed corrections ``revise`` and ``redact``.
 """
 from __future__ import annotations
 
@@ -23,6 +25,8 @@ DIMENSION = 128
 KINDS = {"note", "fact", "decision", "error", "observation", "procedure"}
 MAX_TEXT = 64_000
 MAX_SUMMARY = 4_000
+REDACTED_KIND = "redacted"
+REDACTED_TEXT = "[redacted by user]"
 
 
 def _json(value: Any) -> str:
@@ -48,16 +52,20 @@ def _string(value: Any, name: str, maximum: int, optional: bool = False) -> str 
 
 
 class MemoryStore:
-    def __init__(self, db_path: str | Path, namespace: str = "default"):
+    def __init__(self, db_path: str | Path, namespace: str = "default", create: bool = True):
         self.namespace = _string(namespace, "namespace", 200)
         self.path = str(db_path) if str(db_path) == ":memory:" else str(Path(db_path).expanduser().resolve())
         if self.path != ":memory:":
-            parent = Path(self.path).parent
-            parent.mkdir(parents=True, exist_ok=True)
+            if create:
+                Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+            elif not Path(self.path).is_file():
+                raise FileNotFoundError(f"No TaskMem database at {self.path}; initialize it first")
         self.conn = sqlite3.connect(self.path, timeout=15, isolation_level=None)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA busy_timeout=15000")
         self.conn.execute("PRAGMA foreign_keys=ON")
+        # Freed pages and cells are zeroed, so removed text does not linger in the file.
+        self.conn.execute("PRAGMA secure_delete=ON")
         try:
             self._initialize()
         except BaseException:
@@ -140,14 +148,23 @@ class MemoryStore:
     def _revision(self) -> int:
         return self.conn.execute("SELECT COALESCE(MAX(seq),-1) FROM events WHERE namespace=?", (self.namespace,)).fetchone()[0]
 
-    def _rows(self, include_superseded: bool = True) -> list[sqlite3.Row]:
+    def _source_state(self) -> str:
+        """Digest that moves on every write, including an in-place revise or redact."""
+        return _digest([[r["id"], r["request_hash"]] for r in self.conn.execute(
+            "SELECT id,request_hash FROM events WHERE namespace=? ORDER BY seq", (self.namespace,))])
+
+    def _rows(self, include_superseded: bool = True, include_redacted: bool = False) -> list[sqlite3.Row]:
         sql = """SELECT e.*, CASE WHEN e.kind!='fact' OR f.event_id=e.id THEN 1 ELSE 0 END AS active
                  FROM events e LEFT JOIN facts f
                  ON f.namespace=e.namespace AND f.fact_key=e.fact_key
                  WHERE e.namespace=?"""
+        parameters: list[Any] = [self.namespace]
         if not include_superseded:
             sql += " AND (e.kind!='fact' OR f.event_id=e.id)"
-        return list(self.conn.execute(sql + " ORDER BY e.seq", (self.namespace,)))
+        if not include_redacted:
+            sql += " AND e.kind!=?"
+            parameters.append(REDACTED_KIND)
+        return list(self.conn.execute(sql + " ORDER BY e.seq", parameters))
 
     @staticmethod
     def _event(row: sqlite3.Row | dict) -> dict:
@@ -229,6 +246,83 @@ class MemoryStore:
                                       (self.namespace, prior_fact["seq"], prior_fact["seq"]))
             event = self._event_by_id(event_id)
         return {"id": event_id, "seq": seq, "event": event, "duplicate": False, "merge_due": seq % 2 == 1}
+
+    def _source_row(self, seq: int) -> sqlite3.Row:
+        _integer(seq, "seq", hi=2**63-1)
+        row = self.conn.execute("SELECT * FROM events WHERE namespace=? AND seq=?", (self.namespace, seq)).fetchone()
+        if row is None:
+            raise ValueError("Unknown source sequence in this namespace")
+        return row
+
+    def _drop_derived(self, seq: int) -> dict:
+        """Remove every generated view that may still carry a source event's old text."""
+        summaries = self.conn.execute("DELETE FROM summaries WHERE namespace=? AND lo<=? AND hi>=?",
+                                      (self.namespace, seq, seq)).rowcount
+        index = self.conn.execute("DELETE FROM snapshots WHERE namespace=?", (self.namespace,)).rowcount
+        return {"summaries_invalidated": summaries, "index_invalidated": bool(index)}
+
+    def _scrub_storage(self) -> dict:
+        """Rewrite the database so replaced text is gone from free pages and the WAL."""
+        if self.path == ":memory:":
+            return {"complete": True, "detail": "in-memory database"}
+        try:
+            busy = self.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0]
+            self.conn.execute("VACUUM")
+            busy = self.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0] or busy
+        except sqlite3.OperationalError as exc:
+            return {"complete": False, "detail": f"Could not rewrite the database ({exc}); close other connections and run scrub"}
+        if busy:
+            return {"complete": False, "detail": "Another connection kept the write-ahead log open; close it and run scrub"}
+        return {"complete": True, "detail": "Database rewritten and write-ahead log truncated"}
+
+    def scrub(self) -> dict:
+        """Retry the storage rewrite that follows revise and redact."""
+        return {"storage_scrub": self._scrub_storage()}
+
+    def revise(self, seq: int, text: str) -> dict:
+        """Replace the text of one source event in place. The previous text is not kept."""
+        _string(text, "text", MAX_TEXT)
+        vector = _json(embed(text, dim=DIMENSION))
+        with self._transaction(write=True):
+            row = self._source_row(seq)
+            if row["kind"] == REDACTED_KIND:
+                raise ValueError("This source was redacted; write a new event instead of revising it")
+            if row["text"] == text:
+                return {"id": row["id"], "seq": seq, "event": self._event_by_id(row["id"]), "changed": False,
+                        "summaries_invalidated": 0, "index_invalidated": False, "merge_due": False}
+            # A new request hash makes a retry of the original write fail instead of restoring the old text.
+            request_hash = _digest({"revised": text, "kind": row["kind"], "key": row["fact_key"], "seq": seq})
+            self.conn.execute("UPDATE events SET text=?,vector=?,request_hash=?,feature_version=? WHERE id=?",
+                              (text, vector, request_hash, encoder_fingerprint(DIMENSION), row["id"]))
+            if self.fts:
+                self.conn.execute("DELETE FROM event_fts WHERE rowid=?", (row["id"],))
+                self.conn.execute("INSERT INTO event_fts(rowid,text,namespace) VALUES (?,?,?)", (row["id"], text, self.namespace))
+                self.conn.execute("INSERT INTO event_fts(event_fts) VALUES('rebuild')")
+            derived = self._drop_derived(seq)
+            event = self._event_by_id(row["id"])
+        return {"id": row["id"], "seq": seq, "event": event, "changed": True, **derived,
+                "merge_due": bool(derived["summaries_invalidated"]), "storage_scrub": self._scrub_storage()}
+
+    def redact(self, seq: int) -> dict:
+        """Overwrite one source event with a tombstone. Text, key, source and tags are removed."""
+        with self._transaction(write=True):
+            row = self._source_row(seq)
+            if row["kind"] == REDACTED_KIND:
+                return {"id": row["id"], "seq": seq, "redacted": True, "changed": False,
+                        "summaries_invalidated": 0, "index_invalidated": False, "merge_due": False}
+            current = self.conn.execute("DELETE FROM facts WHERE namespace=? AND event_id=?",
+                                        (self.namespace, row["id"])).rowcount
+            self.conn.execute("""UPDATE events SET text=?,kind=?,fact_key=NULL,source=NULL,tags='[]',pinned=0,
+                                 vector=?,request_hash=?,feature_version=? WHERE id=?""",
+                              (REDACTED_TEXT, REDACTED_KIND, _json(embed(REDACTED_TEXT, dim=DIMENSION)),
+                               _digest({"redacted": row["id"]}), encoder_fingerprint(DIMENSION), row["id"]))
+            if self.fts:
+                self.conn.execute("DELETE FROM event_fts WHERE rowid=?", (row["id"],))
+                self.conn.execute("INSERT INTO event_fts(event_fts) VALUES('rebuild')")
+            derived = self._drop_derived(seq)
+        return {"id": row["id"], "seq": seq, "redacted": True, "changed": True,
+                "was_current_fact": bool(current), **derived,
+                "merge_due": bool(derived["summaries_invalidated"]), "storage_scrub": self._scrub_storage()}
 
     def _interval(self, lo: int, hi: int | None = None, dyadic: bool = False):
         lo = _integer(lo, "lo", hi=2**63-1)
@@ -324,7 +418,8 @@ class MemoryStore:
             if item.get("type") == "summary":
                 prefix = f"\n[summary #{item['lo']}-{item['hi']}; approximate] "
             else:
-                state = "CURRENT" if item.get("active",True) else "SUPERSEDED; history only"
+                state = ("REDACTED" if item.get("kind") == REDACTED_KIND
+                         else "CURRENT" if item.get("active",True) else "SUPERSEDED; history only")
                 key = f" key={item['key']}" if item.get("key") else ""
                 prefix = f"\n[source #{item['seq']} id={item['id']} {item.get('kind','note')} {state}{key}] "
             body = item["text"]
@@ -435,7 +530,7 @@ class MemoryStore:
         def visit(lo,hi):
             if lo == hi:
                 node = self._node(lo,hi)
-                if node.get("active",True):
+                if node.get("active",True) and node["kind"] != REDACTED_KIND:
                     result.append(node)
                 return
             if hi < boundary and self._summary(lo,hi):
@@ -483,11 +578,12 @@ class MemoryStore:
         from .prototypes import build_snapshot
         with self._transaction():
             revision = self._revision()
+            state = self._source_state()
             rows = self._rows(False)
             records = [{"id":r["id"],"text":r["text"],"created_at":r["event_time"],"vector":json.loads(r["vector"])} for r in rows]
         snapshot = build_snapshot(records,k=k,seed=seed,epochs=epochs,now=time.time())
         with self._transaction(write=True):
-            if revision != self._revision():
+            if state != self._source_state():
                 return {"published":False,"reason":"Sources changed during consolidation; run consolidate again","source_revision":revision}
             self.conn.execute("""INSERT INTO snapshots(namespace,revision,feature_version,data,created_at) VALUES(?,?,?,?,?)
                   ON CONFLICT(namespace) DO UPDATE SET revision=excluded.revision,
@@ -520,10 +616,11 @@ class MemoryStore:
                 "index_json_chars":snap["bytes"] if snap else 0,"database_and_wal_bytes":size,
                 "limits":["Source archive grows with notes; context is bounded in characters, not tokens.",
                           "Lexical hashing has no pretrained semantic understanding.",
-                          "Summary fidelity is unverified; exact sources and prior fact versions remain accessible.",
+                          "Summary fidelity is unverified; exact sources and prior fact versions remain accessible unless revised or redacted.",
+                          "Revise and redact rewrite this database only; backups, snapshots, and synchronized copies keep earlier text.",
                           "Hybrid ranking scans source features in this prototype; only metric mode uses prototype pruning.",
                           "Namespaces organize a shared database; they are not access-control boundaries."]}
 
     def export(self) -> list[dict]:
         with self._transaction():
-            return [self._event(r) for r in self._rows(True)]
+            return [self._event(r) for r in self._rows(True, include_redacted=True)]

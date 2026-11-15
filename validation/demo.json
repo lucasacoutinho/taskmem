@@ -144,7 +144,7 @@
         "kind": "note",
         "key": null,
         "active": true,
-        "score": 2.486662527442556,
+        "score": 2.486662500406762,
         "text": "Payment retries require an idempotency key and a bounded retry count.",
         "excerpt_truncated": false
       },
@@ -154,7 +154,7 @@
         "kind": "decision",
         "key": null,
         "active": true,
-        "score": 1.6583489336542137,
+        "score": 1.6583489231856061,
         "text": "The retry failure came from replaying a non-idempotent payment request.",
         "excerpt_truncated": false
       },
@@ -164,14 +164,14 @@
         "kind": "note",
         "key": null,
         "active": true,
-        "score": 0.9321302713552344,
+        "score": 0.9321302501140619,
         "text": "Only transient transport failures are eligible for retry.",
         "excerpt_truncated": false
       }
     ],
     "retrieval": {
       "method": "hybrid",
-      "feature_space": "taskmem-lexical-hash-v1:5b7936691621abd82d55b106c75c57662b101e57adbe33ff40806b4daebb6dfe",
+      "feature_space": "taskmem-lexical-hash-v1:1ab8e285cb6b381ebacb3712b3180a0dafc3599fddc79dd614431b97a2c22feb",
       "source_count": 10,
       "semantic_guarantee": false,
       "ranking_exact": false,
@@ -227,7 +227,7 @@
     ],
     "retrieval": {
       "method": "metric",
-      "feature_space": "taskmem-lexical-hash-v1:5b7936691621abd82d55b106c75c57662b101e57adbe33ff40806b4daebb6dfe",
+      "feature_space": "taskmem-lexical-hash-v1:1ab8e285cb6b381ebacb3712b3180a0dafc3599fddc79dd614431b97a2c22feb",
       "source_count": 10,
       "semantic_guarantee": false,
       "ranking_exact": true,
@@ -249,22 +249,22 @@
     "published": true,
     "source_revision": 10,
     "source_count": 10,
-    "as_of": 1794754275.704628,
+    "as_of": 1794761888.7270153,
     "clusters": 4,
     "views": [
       {
         "name": "decay_1d",
         "decay_seconds": 86400.0,
-        "weight_scale_log": -1.9159030031274868e-08,
-        "total_weight": 8.313846499763663,
-        "distortion": 0.5275650618104523
+        "weight_scale_log": -3.6021349606690586e-07,
+        "total_weight": 8.313845487456346,
+        "distortion": 0.5275650620263868
       },
       {
         "name": "decay_30d",
         "decay_seconds": 2592000.0,
-        "weight_scale_log": -6.386343343758289e-10,
-        "total_weight": 9.928461890246334,
-        "distortion": 0.539237699696179
+        "weight_scale_log": -1.2007116535563527e-08,
+        "total_weight": 9.928461849053473,
+        "distortion": 0.5392376997171587
       },
       {
         "name": "all_time",
@@ -283,7 +283,7 @@
       "arithmetic": "binary64; exact-source means up to rounding; direct nonnegative distortion",
       "optimizer_statistics_are_event_moments": false
     },
-    "feature_space": "taskmem-lexical-hash-v1:5b7936691621abd82d55b106c75c57662b101e57adbe33ff40806b4daebb6dfe",
+    "feature_space": "taskmem-lexical-hash-v1:1ab8e285cb6b381ebacb3712b3180a0dafc3599fddc79dd614431b97a2c22feb",
     "limits": "Lexical features; optimizer is inspired by EMA sums/counts, not a reproduction of e-means benchmark implementation. Metric certificates are not factual-answer guarantees."
   },
   "stats": {
@@ -298,15 +298,16 @@
     "active_facts": 1,
     "summaries": 0,
     "source_revision": 10,
-    "feature_space": "taskmem-lexical-hash-v1:5b7936691621abd82d55b106c75c57662b101e57adbe33ff40806b4daebb6dfe",
+    "feature_space": "taskmem-lexical-hash-v1:1ab8e285cb6b381ebacb3712b3180a0dafc3599fddc79dd614431b97a2c22feb",
     "fts5": true,
     "index_status": "fresh",
-    "index_json_chars": 44638,
+    "index_json_chars": 44565,
     "database_and_wal_bytes": 670968,
     "limits": [
       "Source archive grows with notes; context is bounded in characters, not tokens.",
       "Lexical hashing has no pretrained semantic understanding.",
-      "Summary fidelity is unverified; exact sources and prior fact versions remain accessible.",
+      "Summary fidelity is unverified; exact sources and prior fact versions remain accessible unless revised or redacted.",
+      "Revise and redact rewrite this database only; backups, snapshots, and synchronized copies keep earlier text.",
       "Hybrid ranking scans source features in this prototype; only metric mode uses prototype pruning.",
       "Namespaces organize a shared database; they are not access-control boundaries."
     ]
@@ -325,8 +326,8 @@
         "source": null,
         "tags": [],
         "pin": false,
-        "event_time": 1791298275.702144,
-        "created_at": 1794754275.702256,
+        "event_time": 1791305888.6831055,
+        "created_at": 1794761888.683361,
         "supersedes": null,
         "active": false,
         "lo": 0,

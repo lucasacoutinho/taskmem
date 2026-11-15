@@ -2,18 +2,18 @@
   "version": "0.1.0",
   "date": "2026-11-15",
   "unit_tests": {
-    "passed": 45,
+    "passed": 54,
     "failed": 0,
     "errors": 0,
     "skipped": 0,
-    "seconds": 5.366
+    "seconds": 14.1
   },
   "mcp_stdio": "passed real SDK client and subprocess tests",
-  "codex_config": "passed without persistent config mutation",
+  "codex_config": "passed without persistent config mutation; observed at 6090c2f, not repeated after revise and redact were added",
   "codex_model_session": "blocked before initialization: read-only filesystem",
   "wheel_build": "passed offline",
   "core_runtime_dependencies": [],
-  "optional_mcp_tested_version": "1.29.0",
+  "optional_mcp_tested_version": "1.30.0",
   "semantic_recall_benchmark": false,
-  "source_archive": "all recorded source events retained; no fixed total storage bound"
+  "source_archive": "recorded source events retained unless the user revises or redacts one; no fixed total storage bound"
 }
