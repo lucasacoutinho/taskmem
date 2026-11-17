@@ -1,0 +1,12 @@
+{"tool": "lookup", "field": "revision", "input": true, "input_type": "bool", "rejected": true}
+{"tool": "lookup", "field": "revision", "input": 1.0, "input_type": "float", "rejected": true}
+{"tool": "lookup", "field": "revision", "input": "1", "input_type": "str", "rejected": true}
+{"tool": "lookup", "field": "max_reads", "input": true, "input_type": "bool", "rejected": true}
+{"tool": "lookup", "field": "max_reads", "input": 1.0, "input_type": "float", "rejected": true}
+{"tool": "lookup", "field": "max_reads", "input": "1", "input_type": "str", "rejected": true}
+{"tool": "verify", "field": "revision", "input": true, "input_type": "bool", "rejected": true}
+{"tool": "verify", "field": "revision", "input": 1.0, "input_type": "float", "rejected": true}
+{"tool": "verify", "field": "revision", "input": "1", "input_type": "str", "rejected": true}
+{"tool": "verify", "field": "max_reads", "input": true, "input_type": "bool", "rejected": true}
+{"tool": "verify", "field": "max_reads", "input": 1.0, "input_type": "float", "rejected": true}
+{"tool": "verify", "field": "max_reads", "input": "1", "input_type": "str", "rejected": true}

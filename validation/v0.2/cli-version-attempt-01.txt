@@ -1,0 +1,19 @@
+test_version_identifies_loaded_code_despite_stale_distribution_metadata (tests.test_cli.CommandLineTests.test_version_identifies_loaded_code_despite_stale_distribution_metadata) ... FAIL
+
+======================================================================
+FAIL: test_version_identifies_loaded_code_despite_stale_distribution_metadata (tests.test_cli.CommandLineTests.test_version_identifies_loaded_code_despite_stale_distribution_metadata)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "/workspace/scratch/0707ca713c54/taskmem-prototype/tests/test_cli.py", line 216, in test_version_identifies_loaded_code_despite_stale_distribution_metadata
+    self.assertEqual(self.cli("--version").stdout, f"TaskMem {__version__}\n")
+AssertionError: 'TaskMem 0.0.0\n' != 'TaskMem 0.2.0\n'
+- TaskMem 0.0.0
+?           ^
++ TaskMem 0.2.0
+?           ^
+
+
+----------------------------------------------------------------------
+Ran 1 test in 0.058s
+
+FAILED (failures=1)

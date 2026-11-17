@@ -1,0 +1,240 @@
+\section{Task scope and relation to prior work}
+\label{sec:task-scope}
+
+The implementation in this revision supports a deliberately explicit family: lookup of named fact keys and conjunctions of exact string-equality or existence predicates over those keys. A query refers to one namespace and one source revision. The input key and predicate are supplied by the caller; extraction of these objects from natural language is outside the contract. An absent key means no admitted fact at that revision. It does not establish that the corresponding claim is false in the external world.
+
+Three preservation requirements remain distinct. A snapshot may preserve current answers while losing the state needed for later updates; independently processed chunks may require richer transition effects than either snapshot. For example, histories $[a]$ and $[b]$ have the same distinct count, but appending $a$ produces different counts. Exact future-task equivalence therefore requires
+\[
+h\equiv_{\mathrm{on}}h'
+\quad\Longleftrightarrow\quad
+\forall u,q:\ \tau_q(hu)=\tau_q(h'u).
+\]
+Independent chunk replacement additionally quantifies over incoming prefixes. Appendix~\ref{app:exact-sufficiency} supplies the classical quotient and transition-monoid constructions and their proofs~\cite{pin,adamek2018}. These organize design obligations; the prototype does not compute a universal task quotient.
+
+\subsection{Established mathematical ingredients}
+
+Approximate Information State theory already relates compressed, recursively updated histories to approximate dynamic programs and policy guarantees~\cite{subramanian2022}. Information bottleneck theory motivates task-relevant compression~\cite{tishby1999}; the log-loss identities below are conditional-entropy consequences. Mergeable summaries, Blackwell comparison, and nonmyopic information acquisition likewise have established foundations~\cite{agarwal2013,blackwell1953,krause2005}.
+
+The source moments $(N,S,Q)$ in the prototype appendix closely match BIRCH clustering features and their additive combination~\cite{birch1996}. CluStream combines microclusters with pyramidal temporal snapshots, while DenStream uses exponentially fading weighted statistics~\cite{clustream2003,denstream2006}. These precedents rule out treating temporal cluster statistics alone as a new memory mechanism. Finite linear retention is governed by classical realization theory~\cite{hokalman1966,realization2000}. The aggregate-query bounds are finite weighted forms of quantization error arguments~\cite{lemaire2020}, and variance-based split/merge reallocation has direct prior work~\cite{capo2022}.
+
+\subsection{Close agent-memory systems}
+
+Talebirad et al. formalize extraction, coarsening, representatives, and traversal in hierarchical agent memory, including the relation between representative information and retrieval~\cite{hierarchical2026}. Their work is a direct comparison for broad claims about a general hierarchy formalism. MemForest separates persistent facts and provenance from derived summaries, uses temporal trees, and refreshes dirty paths locally~\cite{memforest2026}. FlexA-Mem retains immutable source units and renders compact timelines with budget-dependent recovery of detailed evidence~\cite{flexamem2026}. AgeMem learns a joint policy over agent actions and memory operations~\cite{agemem2026}. Source retention, dynamic hierarchies, adaptive rendering, and learned memory management are therefore established architectural choices.
+
+This revision's contribution is a reproducible specification and restricted implementation connecting such designs to a revision-consistent verification interface. The elementary propositions below apply established information, verification, and decision principles. A new general memory theory, a novel clustering algorithm, and improved language-agent performance are not claimed. Query-certificate complexity and fully dynamic summaries already have substantial theory~\cite{minesweeper2014,henzinger2020}; any future algorithmic priority claim must compare against those results as well.
+
+\section{Where a memory pipeline loses task information}
+\label{sec:pipeline}
+
+Let $H$ denote the complete available history, $Q$ a query, and $Y$ its target answer. Let $A$ contain all admitted persistent history-dependent state, including archives, indexes, and metadata. Let $E$ be the entire acquired evidence transcript, including routing and stopping information exposed to subsequent processing. Let $C$ be the active context supplied to a frozen reader with predictive distribution $p_\theta(\cdot\mid C,Q)$. For a pure memory pipeline, assume the conditional Markov chain
+\begin{equation}
+Y\longrightarrow H\longrightarrow A\longrightarrow E\longrightarrow C
+\quad\text{given }Q.
+\label{eq:pipeline-markov}
+\end{equation}
+Controller side information must be included in these variables. The model excludes fresh observations from a changing external environment unless they are included in the comparison history.
+
+\begin{proposition}[A four-stage log-loss identity]
+Assume a discrete target, finite conditional entropies, the conditional independence in~\eqref{eq:pipeline-markov}, and a reader assigning positive probability to targets with positive probability. With base-two logarithms,
+\begin{align}
+&\E[-\log_2p_\theta(Y\mid C,Q)]-\mathsf H(Y\mid H,Q)\nonumber\\
+&\quad=I(Y;H\mid A,Q)+I(Y;A\mid E,Q)\nonumber\\
+&\qquad+I(Y;E\mid C,Q)
++\E\,\KL_2\!\left(P(Y\mid C,Q)\,\|\,p_\theta(\cdot\mid C,Q)\right).
+\label{eq:pipeline-loss}
+\end{align}
+The terms measure admission/storage loss, evidence-acquisition loss, context-packing loss, and reader error, respectively.
+\end{proposition}
+\begin{proof}
+Conditional expected log loss is $\mathsf H(Y\mid C,Q)$ plus the displayed expected KL divergence. Telescope
+\[
+\begin{aligned}
+\mathsf H(Y\mid C,Q)-\mathsf H(Y\mid H,Q)
+={}&\mathsf H(Y\mid A,Q)-\mathsf H(Y\mid H,Q)\\
+&+\mathsf H(Y\mid E,Q)-\mathsf H(Y\mid A,Q)\\
+&+\mathsf H(Y\mid C,Q)-\mathsf H(Y\mid E,Q).
+\end{aligned}
+\]
+Each difference equals the corresponding conditional mutual information by~\eqref{eq:pipeline-markov}.
+\end{proof}
+
+The identity is a diagnostic application of standard entropy and log-score identities. Its terms are not automatically estimable from a small natural-language benchmark. Controlled typed tasks and interventions supplying correct stored state, correct evidence, or a correct decoder can isolate specific failure mechanisms. Keeping the full archive makes the admission term zero relative to that history, while an ineffective read policy can leave the acquisition term large. Improved clustering then primarily concerns access quality and cost.
+
+\paragraph{Queries and answers are different random variables.}
+For independent fair history bits $H_1,\ldots,H_n$, an independent uniformly selected coordinate $Q$ contains no information about $H$. Nevertheless the answer $Y=H_Q$ requires one bit conditional on $Q$. An empty memory loses that bit, whereas the full history loses none. The target variable must therefore describe the answer or decision, rather than merely the text or identity of the query.
+
+\paragraph{Fresh information changes the comparison.}
+Without the conditional chain, telescoping remains valid but subtracts the innovation terms
+\begin{equation}
+I(Y;A\mid H,Q)+I(Y;E\mid A,Q)+I(Y;C\mid E,Q)
+\label{eq:pipeline-innovation}
+\end{equation}
+from the right-hand side of~\eqref{eq:pipeline-loss}. For example, if $H$ and $A$ are constant but a live tool reveals $E=Y$, reading can improve upon the history-only baseline. This is not a nonnegative compression loss. A live repository lookup must identify which revision and newly observed information its comparison includes.
+
+\section{An executable revision-consistent contract}
+\label{sec:revision-contract}
+
+\subsection{Recorded state and supported queries}
+
+Within one namespace, source events have immutable identifiers and increasing integer sequence numbers. A fact event additionally has a key and a text value. For source revision $r$, let $E_r(k)$ be all fact events in that namespace with key $k$ and sequence number at most $r$. Define
+\begin{equation}
+D_r(k)=
+\begin{cases}
+\operatorname{text}\!\left(\arg\max_{e\in E_r(k)}\operatorname{seq}(e)\right),&E_r(k)\neq\varnothing,\\
+\varnothing,&E_r(k)=\varnothing.
+\end{cases}
+\label{eq:revision-state}
+\end{equation}
+Here $\varnothing$ is an absence symbol distinct from every text value. This definition uses admission order; an event timestamp does not retroactively reorder corrections. Revision $-1$ denotes an empty history. No deletion/retraction API is included in this implementation. A later fact with the same key changes the active value while retaining the earlier event for historical reads.
+
+A lookup requests $D_r(k)$ for named keys, with source identity when present. A literal is either an exact equality $D_r(k)=v$, with absence making equality false, or an existence predicate $\mathbf1\{D_r(k)\neq\varnothing\}=b$, where $b\in\{0,1\}$. A verification query is a finite conjunction
+\[
+q(D_r)=\bigwedge_{i=1}^n\ell_i(D_r(k_i)).
+\]
+String equality has the implementation's exact Unicode-string semantics. The empty conjunction is true and needs no source probe. No semantic similarity, natural-language entailment, existential join variables, or approximate numeric comparison is admitted by this query language.
+
+\subsection{Verification procedure and soundness}
+
+The procedure starts one read transaction, determines or validates $r$, and uses an authoritative latest-at-or-before-$r$ lookup for each requested key. It caches results within the query, so repeated literals over the same key require only one key probe. It evaluates literals in caller order and returns false immediately after a verified counterexample. It returns true only after every literal has been evaluated as true. If the budget prevents a required probe, it returns unresolved, denoted $\bot$. A lookup similarly marks unprobed keys unresolved; a probed absence is reported separately from an unprobed key.
+
+The read budget counts authoritative key probes, including probes establishing absence. This is an explicit oracle cost, not a bound on physical I/O, SQL execution, string comparisons, context tokens, or wall time. Transaction setup, indexes, source storage, and returned metadata also consume resources and must be reported separately.
+
+\begin{proposition}[Sound answers at a pinned revision]
+Assume immutable admitted events, correct namespace isolation, correct latest-at-or-before-$r$ lookup, and one consistent read snapshot. Every non-abstaining verification answer satisfies
+\begin{equation}
+\widehat y\neq\bot\quad\Longrightarrow\quad\widehat y=q(D_r).
+\label{eq:revision-soundness}
+\end{equation}
+Each resolved lookup value or absence equals $D_r(k)$. The guarantee holds pathwise and therefore remains valid for adaptively selected queries under these assumptions.
+\end{proposition}
+\begin{proof}
+Each authoritative probe returns the defining record or proves that no such record occurs in the complete admitted key history through $r$. Every evaluated literal therefore has its value under $D_r$. A false literal proves the conjunction false; evaluation of all literals as true proves it true. An incomplete evaluation is not promoted to an answer. The lookup statement follows from the same authoritative probe. The reasoning uses no probability law for selecting the query.
+\end{proof}
+
+This is an elementary verification guarantee for recorded state. A source reference is provenance metadata, not a check of its external contents. Correct admission, SQLite behavior, and implementation correctness remain assumptions. Free-form conclusions later added by a language reader are outside~\eqref{eq:revision-soundness}. In an open-world interpretation, an absent key cannot be treated as a false external-world claim.
+
+\paragraph{Why the common revision is necessary.}
+Consider two keys and three successive states:
+\[
+\begin{array}{c|cc}
+ & a & b\\\hline
+D_{r_0} & \texttt{yes} & \texttt{no}\\
+D_{r_1} & \texttt{no} & \texttt{no}\\
+D_{r_2} & \texttt{no} & \texttt{yes}
+\end{array}
+\]
+The conjunction $D_r(a)=\texttt{yes}\ \land\ D_r(b)=\texttt{yes}$ holds at none of these revisions. Combining a valid read of $a$ at $r_0$ with a valid read of $b$ at $r_2$ nevertheless suggests true. These are ordinary value corrections, requiring no deletion API. Separate correct transactions for separate tool calls do not automatically establish one common snapshot. A single \texttt{verify} call checks its whole conjunction in one transaction; combining separate calls requires the caller to reuse an explicit revision.
+
+\begin{proposition}[Key-probe resource bounds]
+For a conjunction containing $m$ distinct keys, the procedure uses at most $m$ authoritative probes and at most its supplied budget. Budget $b\geq m$ suffices for a Boolean answer. In an oracle model where one probe reveals one key, unread keys may independently satisfy or violate the query, and no query-specific aggregate or other side channel is available, $m$ probes are necessary on an all-true instance in the worst case.
+\end{proposition}
+\begin{proof}
+The cache limits each key to one probe; the budget check occurs before a probe. With $m$ probes every literal can be evaluated. For the lower bound, if a necessary key remains unread on an all-true instance, change only that key so that one of its literals becomes false. The transcript is unchanged but the correct answer changes. An exact Boolean answer on both instances is impossible without another probe.
+\end{proof}
+
+The lower bound is specific to this oracle model and a satisfiable query with independently necessary keys. It does not apply unchanged to a database with stored query answers, logical constraints linking keys, or a richer probe interface. This modest bound makes the implementation's resource unit explicit; it is not a new general database lower bound.
+
+\subsection{Coverage and the cost of abstention}
+
+Assign loss $0$ to a correct Boolean answer, $1$ to an incorrect one, and $\lambda\in(0,1)$ to $\bot$. If $p_b$ is answer coverage under budget $b$, sound verification gives
+\begin{equation}
+R_b=\lambda(1-p_b).
+\label{eq:abstention-risk}
+\end{equation}
+This follows because incorrect-answer probability is zero under the contract. If a justified total failure event has probability at most $\delta$, the weaker bound is $R_b\leq\delta+\lambda(1-p_b)$. A self-reported confidence score does not establish such a $\delta$. Always abstaining incurs loss $\lambda$; selective accuracy without coverage would conceal this failure mode.
+
+\section{Task-dependent evidence cost rather than distortion alone}
+\label{sec:task-cost}
+
+\subsection{A constructive objective-mismatch example}
+
+Consider 102 equal-weight unit vectors. Let
+\[
+A=\{(-0.5,\sqrt{0.75}),(0.5,\sqrt{0.75})\},
+\]
+and let $B,C$ contain 50 copies each of $(-0.05,-\sqrt{0.9975})$ and $(0.05,-\sqrt{0.9975})$, respectively. Split $A$ into two singletons and merge $B,C$. The prototype count remains three. Both partitions are valid nearest-centroid partitions. The split gain is $0.5$, while the merge cost is $0.25$.
+
+For the 1-Lipschitz aggregate query $f(x,y)=|x|$, the true mean is $6/102$. Exact weighted centroid evaluation gives the following results.
+\begin{center}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Quantity & Before reallocation & After reallocation\\
+\midrule
+Mean squared distortion $\mathcal D$ & $0.5/102$ & $0.25/102$\\
+Centroid estimate $\widehat\mu_f$ & $5/102$ & $1/102$\\
+Absolute query error & $1/102$ & $5/102$\\
+\bottomrule
+\end{tabular}
+\end{center}
+Thus a valid fixed-count distortion improvement can halve distortion while increasing a supported query's error fivefold. This is an elementary constructed diagnostic, not an empirical agent result or an originality claim. The bound $|\mu_f-\widehat\mu_f|\leq\sqrt{\mathcal D}$ remains valid: a tighter upper bound does not require the realized error to decrease. The appendix retains its proof and the exact split/merge identity.
+
+\subsection{A computable refinement objective for aggregates}
+
+At a fixed revision, let partition $\mathcal P$ have groups $j$ with exact-read costs $c_j$ and computable bounds $e_{qj}$ on their unresolved aggregate-query contributions. Define
+\begin{equation}
+C_q(\mathcal P,\varepsilon)=
+\min_{\mathcal R}
+\left\{\sum_{j\in\mathcal R}c_j:
+\sum_{j\notin\mathcal R}e_{qj}\leq\varepsilon\right\}.
+\label{eq:certificate-cost}
+\end{equation}
+For the fixed-weight Lipschitz family in Appendix~\ref{sec:prototype-certificate}, one choice is $e_{qj}=\pi_jL_{qj}\sqrt{\mathcal D_j}$. Exact refinement replaces a group's estimate with its source contribution. Summing bounds on the remaining groups proves the tolerance. Source reads, verifier work, and any metadata needed to compute the bounds must be charged.
+
+Equation~\eqref{eq:certificate-cost} is a static covering-knapsack formulation, not a new optimization theorem. It motivates selecting representations by expected work to reach a declared task tolerance, subject to storage, active-context, and maintenance constraints. A useful new result would require a computable policy and a nontrivial bound relative to a specified comparator, including updates that invalidate a certificate. General relational evidence is complementary and does not automatically admit the additive $e_{qj}$ form.
+
+Query-aware geometry is already studied in score-aware anisotropic quantization~\cite{guo2020}. Moreover, exact weighted centroids already preserve every affine global aggregate; changing the metric cannot improve an error that is already zero for that family. Individual-score retrieval and global aggregate estimation must be distinguished.
+
+\subsection{The role of e-means and numerical certificates}
+
+E-means is a candidate optimizer for index construction, with optimizer EMA updates and source-mean finalization already described in its paper~\cite{emeans2026}. Optimization iterations and source-event age have different semantics. The reference implementation uses an inspired optimizer rather than reproducing the official kernels, parameter scaling laws, or measured speedups. Its effect must be isolated by holding the archive, encoder, query policy, and budgets fixed while varying the optimizer.
+
+The algebraic moment certificates in the appendix use exact arithmetic. Cancellation in $Q-\|S\|^2/N$ can invalidate a naive floating-point upper bound. For example, binary64 computation on $\{10^8-1,10^8+1\}$ can report zero variance although the exact variance is one. Runtime aggregate certification needs stable residual evaluation with a conservative error bound or validated arithmetic; clamping negative values to zero does not supply that bound. This example does not establish a defect in the current normalized-feature search. The new keyed-string contract does not depend on moment arithmetic.
+
+\section{Implementation and evaluation scope}
+\label{sec:implementation-evaluation}
+
+\texttt{MemoryStore.lookup} and \texttt{MemoryStore.verify} implement the grounded-key contract. They read current or historical state directly from admitted fact events, pin one revision in a read transaction, cache repeated keys, and distinguish verified absence from budget exhaustion. The public interface accepts at most 128 keys or literals, an integer probe budget from 0 through 128, and revisions from $-1$ through $2^{63}-1$ that are not in the future. The SQLite store still retains the original events, keyed corrections, dyadic summaries, and optional prototype index. These older components remain useful experimental infrastructure; agent-authored prose summaries have no semantic preservation guarantee.
+
+An ordinary typed database is the necessary baseline for this family. Explicit keys make direct lookup especially strong. Adding a prototype index may add overhead without helping such tasks, and this revision does not assume otherwise. The source archive grows with admitted events. The current prototype index loads its complete JSON snapshot, so fewer vector-distance evaluations do not imply sublinear total query I/O or time.
+
+\subsection{Controlled study and retained artifacts}
+
+The accompanying deterministic study measures declared typed tasks with current and historical revisions, corrections, conjunctions, absent keys, and read budgets. All methods receive the same admitted events and typed query. Routing, evidence inspection, and authoritative validation are distinct work categories. A candidate-search baseline must pay for the work needed to locate candidates; an exact key probe is not interchangeable with a full archive scan. The experiment's common cap is an outer policy budget; individual API calls retain their 128-probe limit. The reported read-unit model is an explicit operational abstraction rather than a token or hardware-cost equivalence.
+
+Query timings in this study reuse an open \texttt{MemoryStore} connection. They exclude per-call MCP connection setup and database initialization. Reported serialized count-map and vector payload sizes exclude common metadata and Python object overhead; they are not total index resident memory. The retained measurements distinguish these scopes rather than treating one logical read as a common physical-cost unit.
+
+The BM25/vector build timers exclude shared preparation of eligible-event lists and document strings. Separate indexes are constructed for four query prefixes after admission; the measurements are component build times, not full construction costs or incremental maintenance measurements. At zero read units, archive/ranked policies can exploit their known empty prefix to resolve an absence without a probe; the keyed interface conservatively leaves that nonempty query unresolved. The direct keyed baseline is strongest over the reported positive caps, without a claim of strict dominance at every cap.
+
+The generated result section is included directly from retained experimental output. Its scope is contract behavior and the declared synthetic workload. It is not a natural-language benchmark, a measured Codex task-completion improvement, or a comparison against fully reproduced recent agent-memory systems.
+
+\input{evaluation_results}
+
+\subsection{Requirements for an agent-level comparison}
+
+An agent benchmark must use the same reader, evidence availability, context cap, and tool opportunities. It must either provide the same typed admissions to every method or use and charge the same extractor. Required inexpensive baselines are raw lexical retrieval, dense or hybrid retrieval, direct structured state, and full history when it fits. A close adaptive renderer and a temporal-memory system should be included for tasks within their declared scope. An optimizer ablation should keep all other TaskMem components fixed.
+
+LongMemEval-V2 provides a relevant next setting: it evaluates compact evidence gathered from long agent histories, includes dynamic-state and workflow questions, and supplies a coding-agent file-retrieval baseline~\cite{longmemevalv2}. Its multimodal scope and large histories must be respected when selecting a subset. No result on that benchmark is reported here.
+
+In addition to answer accuracy, report stale-answer rate, complete evidence coverage, risk versus answer coverage, active context, storage, admission/extraction work, update and refresh work, read work, and latency. Pin data releases, model and repository versions, scoring rules, and tuning splits. Use paired comparisons and repeated runs for stochastic agents. A live Codex study must allow the agent to decide when to invoke memory; preselected ideal calls evaluate only the service interface.
+
+\section{Claims, limitations, and the next research result}
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{37mm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+Item & Status in this revision & Main boundary\\
+\midrule
+Three sufficiency levels & Classical constructions with detailed proofs in the appendix & A characterization does not compute a useful learned state\\
+Pipeline loss identity & Exact derived identity under a conditional Markov chain & Fresh observations and omitted side channels change the identity\\
+Revision-consistent keyed answers & Restricted executable contract and conditional soundness proof & Typed recorded claims; extraction and external truth excluded\\
+Key-probe bound & Elementary upper/lower bounds for the specified oracle model & No SQL I/O, context, or wall-time optimality claim\\
+Synthetic evaluation & Measured results with reproducible fixtures and explicit cost units & No language-agent superiority inference\\
+Prototype/temporal analysis & Established constructions and conditional bounds retained in appendices & Smooth aggregates and metric search are separate from factual answers\\
+Certificate-cost optimization & Formulated research objective & A new maintenance/read policy and nontrivial bound remain open\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+The next scientific contribution should concern the cost of maintaining and obtaining valid task evidence. For a declared update process and query family, an implementable policy should improve a measured resource frontier or satisfy a meaningful approximation, competitive, or amortized bound. It must account for source corrections, feature changes, temporary migration state, and verifier work. Existing query-certificate and dynamic-summary theory constrain any novelty claim~\cite{minesweeper2014,henzinger2020}.
+
+The broader appendices preserve useful formal alternatives without making them requirements of the restricted runtime. They include oracle-level posterior certificates and evaluated-plan catalogues whose soundness or losses are assumed, not learned cheaply by the prototype. Establishing one such contract for actual tasks is a higher-priority research step than adding further unnamed assumptions to a general memory tuple.

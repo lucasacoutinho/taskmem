@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 2,
+  "skill": "test-evidence",
+  "attemptId": "0a21c8b2-37f3-4907-a2f1-cb527ca451fb",
+  "label": "Live Codex memory smoke attempt",
+  "phase": "after",
+  "context": {
+    "caseId": "TASKMEM-CODEX-SMOKE",
+    "requirementId": "docs/CODEX.md",
+    "expected": "A live Codex session follows AGENTS.md and obtains the corrected database and deployment branch from TaskMem",
+    "environment": "Isolated synthetic project; current hosted Codex runtime; existing authentication unchanged",
+    "executor": "ChatGPT /root",
+    "operator": null,
+    "changeId": "Agent instructions for revision-consistent lookup and verification",
+    "toolVersion": "codex-cli installed runtime",
+    "build": "TaskMem 0.2.0",
+    "recordLocation": "Private TaskMem repository validation/v0.2"
+  },
+  "previous": null,
+  "command": [
+    "codex",
+    "exec",
+    "--skip-git-repo-check",
+    "--ephemeral",
+    "--json",
+    "-s",
+    "read-only",
+    "-C",
+    "/workspace/scratch/0707ca713c54/tmp/taskmem-v02-codex",
+    "-c",
+    "mcp_servers.taskmem.command=\"python3\"",
+    "-c",
+    "mcp_servers.taskmem.args=[\"-m\",\"taskmem.mcp_server\",\"--db\",\"/workspace/scratch/0707ca713c54/tmp/taskmem-v02-codex/memory.sqlite3\",\"--namespace\",\"smoke\"]",
+    "-c",
+    "mcp_servers.taskmem.env.PYTHONPATH=\"/workspace/scratch/0707ca713c54/taskmem-prototype\"",
+    "What database and deployment branch are currently recorded for this project? Use the project instructions and report the source revision for your answer."
+  ],
+  "cwd": "/workspace/scratch/0707ca713c54/taskmem-prototype",
+  "startedAt": "2026-11-17T00:53:41.759Z",
+  "finishedAt": "2026-11-17T00:53:51.795Z",
+  "durationMs": 10036,
+  "exitCode": 1,
+  "signal": null,
+  "timedOut": false,
+  "spawnError": null,
+  "captureError": null,
+  "originalComplete": true,
+  "outputLimitReached": false,
+  "outputTruncated": false,
+  "ok": false,
+  "acceptedExitCodes": [
+    0
+  ],
+  "outputFile": "codex-smoke-attempt-01.txt",
+  "outputSha256": "ac45fa2da13b377015236d8241d591493c6df7085a78a3844b8d2d87b8946d9c",
+  "outputBytes": 133,
+  "originals": {
+    "command": {
+      "file": "codex-smoke-attempt-01.command.raw.json",
+      "sha256": "e406e4ec8b613e61a11e22528b43382ce4829a13d5d97931000e7efe88995574",
+      "bytes": 792
+    },
+    "context": {
+      "file": "codex-smoke-attempt-01.context.raw.json",
+      "sha256": "b587ea821160b554a74421dd2101374a77778b5af3865e8e0ed6ef73acacc906",
+      "bytes": 670
+    },
+    "sourcePatch": {
+      "file": "codex-smoke-attempt-01.source.patch.raw",
+      "sha256": "da7efbe512211a983009417b135c9a477c9e58c3bc3b754d85df95644938550c",
+      "bytes": 1108689
+    },
+    "stdout": {
+      "file": "codex-smoke-attempt-01.stdout.raw",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "stderr": {
+      "file": "codex-smoke-attempt-01.stderr.raw",
+      "sha256": "ac45fa2da13b377015236d8241d591493c6df7085a78a3844b8d2d87b8946d9c",
+      "bytes": 133
+    },
+    "sourcePatchAfter": {
+      "file": "codex-smoke-attempt-01.source-after.patch.raw",
+      "sha256": "da7efbe512211a983009417b135c9a477c9e58c3bc3b754d85df95644938550c",
+      "bytes": 1108689
+    }
+  },
+  "assets": [],
+  "source": {
+    "head": "df6858d2690d83376c6882508c769146847599d2",
+    "branch": "main",
+    "dirty": true,
+    "trackedDiffSha256": "da7efbe512211a983009417b135c9a477c9e58c3bc3b754d85df95644938550c"
+  },
+  "sourceAfter": {
+    "head": "df6858d2690d83376c6882508c769146847599d2",
+    "branch": "main",
+    "dirty": true,
+    "trackedDiffSha256": "da7efbe512211a983009417b135c9a477c9e58c3bc3b754d85df95644938550c"
+  },
+  "sourceChanged": false,
+  "transformation": "Original stdout and stderr preserved as separate byte streams. PR text merges observed arrival order, decodes UTF-8 with replacement, strips ANSI/control sequences, applies best-effort redaction and may retain an explicitly marked tail. Original command/input are private records.",
+  "reviewState": "Execution evidence only; independent review and authorization are not established by this receipt."
+}

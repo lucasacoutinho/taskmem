@@ -99,12 +99,14 @@ The following reference and examples are for inspecting memory, troubleshooting,
 
 ### Command reference
 
-The MCP tools are `note`, `fact`, `recall`, `wake`, `nap`, `merge`, `zoom`, `consolidate`, and `stats`. Tool names may be displayed with the configured server prefix by the client. Each tool opens its own database connection and operates in the configured namespace.
+The MCP tools are `note`, `fact`, `lookup`, `verify`, `recall`, `wake`, `nap`, `merge`, `zoom`, `consolidate`, and `stats`. Tool names may be displayed with the configured server prefix by the client. Each tool opens its own database connection and operates in the configured namespace.
 
 | CLI command | Purpose | Important options |
 |---|---|---|
 | `note TEXT` | Append a durable source event | `--kind`, `--key`, `--source`, repeatable `--tag`, `--pin`, `--idempotency-key` |
 | `fact KEY TEXT` | Revise a stable fact key and retain previous versions | Same provenance, pin and deduplication options |
+| `lookup KEY [KEY ...]` | Read exact recorded values together | `--revision`, `--max-reads` |
+| `verify CLAIMS_JSON` | Verify an AND of exact-value/existence claims | `--file` / `--stdin` for JSON; `--revision`, `--max-reads` |
 | `recall QUERY` | Find evidence | `--mode hybrid\|lexical\|metric`, `--limit`, `--budget-chars`, `--include-superseded`, `--text-only` |
 | `wake` | Read startup context | `--query`, `--budget-chars`, `--text-only` |
 | `nap` | Read pending summary tasks | `--limit` |
@@ -121,6 +123,35 @@ The MCP tools are `note`, `fact`, `recall`, `wake`, `nap`, `merge`, `zoom`, `con
 For `note`, `fact`, and `merge`, supply text once: as the positional argument, `--file PATH`, or `--stdin`. For `merge`, `--summary TEXT` is another mutually exclusive alternative. `--file -` also reads stdin; piped input is accepted when no text argument is given. Files use UTF-8. An `--event-time` on notes/facts accepts finite Unix seconds or an ISO-8601 timestamp with an explicit timezone, such as `2026-11-15T12:00:00Z`. MCP `event_time` uses numeric Unix seconds. Event time and insertion order are separate.
 
 Normal command output is JSON. `--text-only` prints exactly the context string without extra JSON or a newline. Character budgets apply to the `text` field, not the entire JSON envelope, and count Unicode characters rather than model tokens. Zero budget returns empty context. Store errors return nonzero status and an error object on stderr; argument syntax errors use argparse's standard diagnostics.
+
+### Exact keyed checks
+
+When the relevant stable keys are known, the agent instructions now direct Codex
+to use `lookup` or `verify`. These tools read one admission-order source revision.
+The returned `revision` can be passed to later related calls after intervening
+writes. A revision is a namespace-local sequence number, not a timestamp.
+
+For optional inspection:
+
+```sh
+taskmem --namespace demo lookup project.database --max-reads 1
+taskmem --namespace demo verify '[{"key":"project.database","equals":"SQLite"}]' --max-reads 1
+taskmem --namespace demo verify --file claims.json --revision 1 --max-reads 8
+```
+
+For MCP, pass `keys` as a list of strings to `lookup`, or `claims` as a list of
+`{"key":str,"equals":str}` / `{"key":str,"exists":bool}` objects to `verify`.
+`revision` defaults to the current snapshot; `-1` is the empty prefix. The examples
+compare exact stored text; no normalization or natural-language entailment occurs.
+
+`verified` with `answer=false` is a proved counterexample within recorded-state
+semantics. `unresolved` with `answer=null` means the budget could not establish the
+query; `partial` lookup similarly distinguishes unread keys from recorded absence.
+The agent must preserve this distinction. `max_reads` counts up to 128 distinct
+authoritative key probes, including absence checks; it does not cap output bytes,
+physical I/O, or total time. Connection initialization, index/routing work and
+reader use remain separate costs. These tools verify stored claims, not external
+truth or arbitrary relations. See [the API contract](API_CONTRACT.md).
 
 ### Optional manual memory cycle
 

@@ -1,0 +1,28 @@
+{"tool": "lookup", "field": "revision", "input": true, "input_type": "bool", "rejected": false, "returned_revision": 1, "reads_used": 1}
+{"tool": "lookup", "field": "revision", "input": 1.0, "input_type": "float", "rejected": false, "returned_revision": 1, "reads_used": 1}
+{"tool": "lookup", "field": "revision", "input": "1", "input_type": "str", "rejected": false, "returned_revision": 1, "reads_used": 1}
+{"tool": "lookup", "field": "max_reads", "input": true, "input_type": "bool", "rejected": false, "returned_revision": 1, "reads_used": 1}
+{"tool": "lookup", "field": "max_reads", "input": 1.0, "input_type": "float", "rejected": false, "returned_revision": 1, "reads_used": 1}
+{"tool": "lookup", "field": "max_reads", "input": "1", "input_type": "str", "rejected": false, "returned_revision": 1, "reads_used": 1}
+{"tool": "verify", "field": "revision", "input": true, "input_type": "bool", "rejected": false, "returned_revision": 1, "reads_used": 1}
+{"tool": "verify", "field": "revision", "input": 1.0, "input_type": "float", "rejected": false, "returned_revision": 1, "reads_used": 1}
+{"tool": "verify", "field": "revision", "input": "1", "input_type": "str", "rejected": false, "returned_revision": 1, "reads_used": 1}
+{"tool": "verify", "field": "max_reads", "input": true, "input_type": "bool", "rejected": false, "returned_revision": 1, "reads_used": 1}
+{"tool": "verify", "field": "max_reads", "input": 1.0, "input_type": "float", "rejected": false, "returned_revision": 1, "reads_used": 1}
+{"tool": "verify", "field": "max_reads", "input": "1", "input_type": "str", "rejected": false, "returned_revision": 1, "reads_used": 1}
+Traceback (most recent call last):
+  File "/workspace/scratch/0707ca713c54/taskmem-prototype/validation/v0.2/mcp-integer-probe.py", line 33, in <module>
+    asyncio.run(main())
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py", line 195, in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/lib/python3.12/asyncio/base_events.py", line 691, in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+  File "/workspace/scratch/0707ca713c54/taskmem-prototype/validation/v0.2/mcp-integer-probe.py", line 29, in main
+    assert not accepted, f'{len(accepted)} invalid integer arguments were coerced and accepted'
+           ^^^^^^^^^^^^
+AssertionError: 12 invalid integer arguments were coerced and accepted

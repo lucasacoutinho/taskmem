@@ -116,6 +116,7 @@ class MemoryStore:
                 feature_version TEXT NOT NULL, data TEXT NOT NULL, created_at REAL NOT NULL)""")
             self.conn.execute("CREATE INDEX IF NOT EXISTS events_scope_time ON events(namespace,event_time)")
             self.conn.execute("CREATE INDEX IF NOT EXISTS events_scope_key ON events(namespace,fact_key)")
+            self.conn.execute("CREATE INDEX IF NOT EXISTS events_scope_key_revision ON events(namespace,fact_key,seq DESC)")
             incompatible = self.conn.execute(
                 "SELECT 1 FROM events WHERE namespace=? AND feature_version!=? LIMIT 1",
                 (self.namespace, encoder_fingerprint(DIMENSION))).fetchone()
@@ -427,6 +428,17 @@ class MemoryStore:
         info["context_complete"] = not packed["truncated"]
         info["ranking_before_context_budget"] = True
         return {**packed,"matches":matches,"retrieval":info}
+
+    def lookup(self, keys: list[str], max_reads: int = 64, revision: int | None = None) -> dict:
+        """Read explicit fact keys at one source revision; unread keys stay unresolved."""
+        from .evidence import lookup
+        return lookup(self, keys, max_reads=max_reads, revision=revision)
+
+    def verify(self, claims: list[dict[str, Any]], max_reads: int = 64,
+               revision: int | None = None) -> dict:
+        """Verify exact-value/existence conjunctions over recorded facts at one revision."""
+        from .evidence import verify
+        return verify(self, claims, max_reads=max_reads, revision=revision)
 
     def _frontier(self, recent: int = 8) -> list[dict]:
         count = self._revision()+1

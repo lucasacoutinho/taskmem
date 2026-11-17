@@ -96,7 +96,7 @@ Indeed, compare both distributions through $\widetilde\kappa_i/K$; the two resul
 \section{A composable family of decayed content moments}
 \label{sec:moment-family}
 
-Fix a feature map $\phi$ and a label function $a(x)\in\{1,\ldots,k\}$ independent of the incoming memory state. For event $i$, form a vector $b_i$ containing, in its assigned cluster, a count contribution $1$, the feature $z_i=\phi(x_i)$, and the squared norm $\|z_i\|^2$; other cluster contributions are zero. With constant retention $0\leq\rho\leq1$ and admission weight $\eta>0$, maintain
+Counts, feature sums, and squared norms follow the clustering-feature tradition of BIRCH; time-decayed variants have precedents including DenStream~\cite{birch1996,denstream2006}. Fix a feature map $\phi$ and a label function $a(x)\in\{1,\ldots,k\}$ independent of the incoming memory state. For event $i$, form a vector $b_i$ containing, in its assigned cluster, a count contribution $1$, the feature $z_i=\phi(x_i)$, and the squared norm $\|z_i\|^2$; other cluster contributions are zero. With constant retention $0\leq\rho\leq1$ and admission weight $\eta>0$, maintain
 \begin{equation}
 \xi_t=\rho\xi_{t-1}+\eta b_t,\qquad \xi_0=0.
 \label{eq:moment-update}
@@ -192,7 +192,7 @@ Regularity is equally necessary. Equal mass at $-\delta$ and $+\delta$ has centr
 \section{Certified reallocation at a fixed prototype count}
 \label{sec:split-merge-certificate}
 
-The distortion certificate provides a constructive criterion for improving a snapshot. Let $J$ be its unnormalized squared distortion. Split one cluster into actual nonempty source subsets $A,B$, with positive masses and exact weighted means. The parallel-axis identity gives
+Variance-based split/merge reallocation is established clustering methodology~\cite{capo2022}. The distortion certificate provides a constructive criterion for improving a snapshot. Let $J$ be its unnormalized squared distortion. Split one cluster into actual nonempty source subsets $A,B$, with positive masses and exact weighted means. The parallel-axis identity gives
 \begin{equation}
 J(A\cup B)-J(A)-J(B)
 =\frac{N_AN_B}{N_A+N_B}\|c_A-c_B\|^2.
@@ -209,7 +209,7 @@ The split reduces distortion by~\eqref{eq:split-gain}; the merge adds the same e
 
 This suggests selecting a reallocation by its measured distortion benefit, rather than by cluster mass alone. It requires a valid partition of source points or exact retained subcluster statistics. Perturbing a centroid without specifying which source mass moves does not provide the certificate. If the donor and merge pair overlap, the coupled operation must be evaluated afresh. Source access, partition discovery, and statistic refresh remain charged computation.
 
-A smaller $\mathcal D$ tightens the uniform bounds above. It need not improve every realized query error: different cluster errors may previously have canceled. Likewise, lower geometric distortion does not establish preservation of rare identifiers, predicates, or event order outside the supported query family. Such tasks need additional coordinates or retained evidence.
+A smaller $\mathcal D$ tightens the uniform bounds above. It need not improve every realized query error: different cluster errors may previously have canceled. Section~\ref{sec:task-cost} gives an explicit unit-vector example with lower distortion and fivefold larger query error. Likewise, lower geometric distortion does not establish preservation of rare identifiers, predicates, or event order outside the supported query family. Such tasks need additional coordinates or retained evidence.
 
 For a fixed finite snapshot, exact centroids are determined by their source partition. A procedure that accepts only strictly improving certified reallocations cannot revisit a partition and terminates after finitely many accepted changes. This is a finite-descent statement, not a useful worst-case iteration bound or global-optimality guarantee. New events, modified weights, or changed features alter the objective; monotonic improvement across those changes does not follow from the snapshot certificate.
 

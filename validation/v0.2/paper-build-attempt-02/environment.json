@@ -1,0 +1,9 @@
+{
+  "reason": "Use existing session TeX bootstrap; system format and file-name database are absent",
+  "supersedes": "paper-build-attempt-01",
+  "tex_environment": {
+    "TEXMF": "{/usr/share/texmf,/usr/share/texlive/texmf-dist}",
+    "TEXFORMATS": "/workspace/scratch/0707ca713c54/tmp/pdfs/tex-bootstrap:",
+    "TEXFONTMAPS": "/workspace/scratch/0707ca713c54/tmp/pdfs/tex-bootstrap:"
+  }
+}

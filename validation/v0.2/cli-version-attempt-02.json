@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 2,
+  "skill": "test-evidence",
+  "attemptId": "01692d77-b8da-4bf6-a6b8-7f033a40a244",
+  "label": "CLI version shadowing regression after correction",
+  "phase": "after",
+  "context": {
+    "caseId": "TASKMEM-CLI-VERSION",
+    "requirementId": "pyproject.toml",
+    "expected": "The CLI identifies the loaded source version despite stale distribution metadata on the Python path",
+    "environment": "Same temporary synthetic stale 0.0.0 distribution metadata; Python 3.12.14",
+    "executor": "ChatGPT /root",
+    "operator": null,
+    "changeId": "Correct source checkout version identification",
+    "toolVersion": "Python unittest 3.12.14",
+    "build": "TaskMem 0.2.0; version read from loaded package",
+    "recordLocation": "Private TaskMem repository validation/v0.2"
+  },
+  "previous": {
+    "file": "cli-version-attempt-01.json",
+    "sha256": "ef0e054594e8580570eb7f825b1873090b5506b00712c036791a58ea2c94214b",
+    "attemptId": "b3a73665-1e6b-478c-a218-3fca37d0bcc1",
+    "reason": "CLI now reports loaded package version rather than shadowed installed distribution metadata"
+  },
+  "command": [
+    "python3",
+    "-m",
+    "unittest",
+    "tests.test_cli.CommandLineTests.test_version_identifies_loaded_code_despite_stale_distribution_metadata",
+    "-v"
+  ],
+  "cwd": "/workspace/scratch/0707ca713c54/taskmem-prototype",
+  "startedAt": "2026-11-17T01:00:28.844Z",
+  "finishedAt": "2026-11-17T01:00:28.961Z",
+  "durationMs": 117,
+  "exitCode": 0,
+  "signal": null,
+  "timedOut": false,
+  "spawnError": null,
+  "captureError": null,
+  "originalComplete": true,
+  "outputLimitReached": false,
+  "outputTruncated": false,
+  "ok": true,
+  "acceptedExitCodes": [
+    0
+  ],
+  "outputFile": "cli-version-attempt-02.txt",
+  "outputSha256": "6c5cc64c6e8414160ef4ec1adbf83f3f9522ee09f1dc0c985ba6fd2222501b06",
+  "outputBytes": 282,
+  "originals": {
+    "command": {
+      "file": "cli-version-attempt-02.command.raw.json",
+      "sha256": "bbc918d04b34060752838b7acd8a1b3f22f9d86f7d3d88761278b32b4c449cb8",
+      "bytes": 263
+    },
+    "context": {
+      "file": "cli-version-attempt-02.context.raw.json",
+      "sha256": "aa08dd56d1b7c32273b723712ca76398188857548478c1c71a44c1d52d789e12",
+      "bytes": 655
+    },
+    "sourcePatch": {
+      "file": "cli-version-attempt-02.source.patch.raw",
+      "sha256": "3d7ecdca6db3fdc3850494542cd4df454999e579582a4c481f74b54563555d84",
+      "bytes": 1284291
+    },
+    "stdout": {
+      "file": "cli-version-attempt-02.stdout.raw",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "stderr": {
+      "file": "cli-version-attempt-02.stderr.raw",
+      "sha256": "6c5cc64c6e8414160ef4ec1adbf83f3f9522ee09f1dc0c985ba6fd2222501b06",
+      "bytes": 282
+    },
+    "sourcePatchAfter": {
+      "file": "cli-version-attempt-02.source-after.patch.raw",
+      "sha256": "3d7ecdca6db3fdc3850494542cd4df454999e579582a4c481f74b54563555d84",
+      "bytes": 1284291
+    }
+  },
+  "assets": [],
+  "source": {
+    "head": "df6858d2690d83376c6882508c769146847599d2",
+    "branch": "main",
+    "dirty": true,
+    "trackedDiffSha256": "3d7ecdca6db3fdc3850494542cd4df454999e579582a4c481f74b54563555d84"
+  },
+  "sourceAfter": {
+    "head": "df6858d2690d83376c6882508c769146847599d2",
+    "branch": "main",
+    "dirty": true,
+    "trackedDiffSha256": "3d7ecdca6db3fdc3850494542cd4df454999e579582a4c481f74b54563555d84"
+  },
+  "sourceChanged": false,
+  "transformation": "Original stdout and stderr preserved as separate byte streams. PR text merges observed arrival order, decodes UTF-8 with replacement, strips ANSI/control sequences, applies best-effort redaction and may retain an explicitly marked tail. Original command/input are private records.",
+  "reviewState": "Execution evidence only; independent review and authorization are not established by this receipt."
+}

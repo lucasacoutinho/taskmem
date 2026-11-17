@@ -1,0 +1,47 @@
+[
+  {
+    "step": "pdflatex-1",
+    "command": [
+      "pdflatex",
+      "-no-shell-escape",
+      "-interaction=nonstopmode",
+      "-halt-on-error",
+      "memory_foundations.tex"
+    ],
+    "started_at_utc": "2026-11-17T00:54:07.017924+00:00",
+    "exit_code": 0
+  },
+  {
+    "step": "bibtex",
+    "command": [
+      "bibtex",
+      "memory_foundations"
+    ],
+    "started_at_utc": "2026-11-17T00:54:08.910704+00:00",
+    "exit_code": 0
+  },
+  {
+    "step": "pdflatex-2",
+    "command": [
+      "pdflatex",
+      "-no-shell-escape",
+      "-interaction=nonstopmode",
+      "-halt-on-error",
+      "memory_foundations.tex"
+    ],
+    "started_at_utc": "2026-11-17T00:54:08.916830+00:00",
+    "exit_code": 0
+  },
+  {
+    "step": "pdflatex-3",
+    "command": [
+      "pdflatex",
+      "-no-shell-escape",
+      "-interaction=nonstopmode",
+      "-halt-on-error",
+      "memory_foundations.tex"
+    ],
+    "started_at_utc": "2026-11-17T00:54:10.722588+00:00",
+    "exit_code": 0
+  }
+]

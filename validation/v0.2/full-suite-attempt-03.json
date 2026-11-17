@@ -1,0 +1,101 @@
+{
+  "schemaVersion": 2,
+  "skill": "test-evidence",
+  "attemptId": "54f30374-a854-43fa-9e8d-2f407d4b7368",
+  "label": "Complete TaskMem 0.2 suite after final version correction",
+  "phase": "after",
+  "context": {
+    "caseId": "TASKMEM-FULL-SUITE",
+    "requirementId": "docs/API_CONTRACT.md",
+    "expected": "All discovered unit, CLI, package and real MCP stdio tests pass, including stale distribution metadata regression",
+    "environment": "Local Python 3.12.14 SQLite 3.53.1 MCP SDK 1.29.0; temporary synthetic databases",
+    "executor": "ChatGPT /root",
+    "operator": null,
+    "changeId": "Revision contract, strict MCP arguments and correct CLI version",
+    "toolVersion": "Python unittest 3.12.14",
+    "build": "TaskMem 0.2.0 final runtime; exact inputs in inputs-full-suite-final.raw.json",
+    "recordLocation": "Private TaskMem repository validation/v0.2"
+  },
+  "previous": {
+    "file": "full-suite-attempt-02.json",
+    "sha256": "48e7d03ebe4a6f6f33aaf406c9c6aa801ebd9b528a4bc1176f612ecd4d09d877",
+    "attemptId": "6ddad91d-6b82-4d92-8405-8952d1202438",
+    "reason": "Added and corrected the confirmed CLI stale-version regression; rerun complete suite for final runtime"
+  },
+  "command": [
+    "python3",
+    "-m",
+    "unittest",
+    "discover",
+    "-s",
+    "tests",
+    "-v"
+  ],
+  "cwd": "/workspace/scratch/0707ca713c54/taskmem-prototype",
+  "startedAt": "2026-11-17T01:00:29.571Z",
+  "finishedAt": "2026-11-17T01:00:35.452Z",
+  "durationMs": 5881,
+  "exitCode": 0,
+  "signal": null,
+  "timedOut": false,
+  "spawnError": null,
+  "captureError": null,
+  "originalComplete": true,
+  "outputLimitReached": false,
+  "outputTruncated": false,
+  "ok": true,
+  "acceptedExitCodes": [
+    0
+  ],
+  "outputFile": "full-suite-attempt-03.txt",
+  "outputSha256": "9335588a2c4479e4cc9854ede97b727c1966b8db974f1a48e63c43bb22068258",
+  "outputBytes": 10321,
+  "originals": {
+    "command": {
+      "file": "full-suite-attempt-03.command.raw.json",
+      "sha256": "4d21c59cb2702a62fea8c63e1b9b7c7dbd2dc90b6f394eb6de2bfc6ed47f2c31",
+      "bytes": 191
+    },
+    "context": {
+      "file": "full-suite-attempt-03.context.raw.json",
+      "sha256": "859c146610343bc1ae45962374988094bf352dd41a2967331efff9f605c5a1a4",
+      "bytes": 727
+    },
+    "sourcePatch": {
+      "file": "full-suite-attempt-03.source.patch.raw",
+      "sha256": "3d7ecdca6db3fdc3850494542cd4df454999e579582a4c481f74b54563555d84",
+      "bytes": 1284291
+    },
+    "stdout": {
+      "file": "full-suite-attempt-03.stdout.raw",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0
+    },
+    "stderr": {
+      "file": "full-suite-attempt-03.stderr.raw",
+      "sha256": "9335588a2c4479e4cc9854ede97b727c1966b8db974f1a48e63c43bb22068258",
+      "bytes": 10321
+    },
+    "sourcePatchAfter": {
+      "file": "full-suite-attempt-03.source-after.patch.raw",
+      "sha256": "3d7ecdca6db3fdc3850494542cd4df454999e579582a4c481f74b54563555d84",
+      "bytes": 1284291
+    }
+  },
+  "assets": [],
+  "source": {
+    "head": "df6858d2690d83376c6882508c769146847599d2",
+    "branch": "main",
+    "dirty": true,
+    "trackedDiffSha256": "3d7ecdca6db3fdc3850494542cd4df454999e579582a4c481f74b54563555d84"
+  },
+  "sourceAfter": {
+    "head": "df6858d2690d83376c6882508c769146847599d2",
+    "branch": "main",
+    "dirty": true,
+    "trackedDiffSha256": "3d7ecdca6db3fdc3850494542cd4df454999e579582a4c481f74b54563555d84"
+  },
+  "sourceChanged": false,
+  "transformation": "Original stdout and stderr preserved as separate byte streams. PR text merges observed arrival order, decodes UTF-8 with replacement, strips ANSI/control sequences, applies best-effort redaction and may retain an explicitly marked tail. Original command/input are private records.",
+  "reviewState": "Execution evidence only; independent review and authorization are not established by this receipt."
+}

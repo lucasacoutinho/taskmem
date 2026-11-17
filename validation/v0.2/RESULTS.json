@@ -1,0 +1,52 @@
+{
+  "version": "0.2.0",
+  "manuscript_version": "0.4",
+  "date_local": "2026-11-16",
+  "timezone": "America/Sao_Paulo",
+  "full_suite": {
+    "receipt": "full-suite-attempt-03.json",
+    "tests": 70,
+    "failures": 0,
+    "errors": 0,
+    "skips": 0,
+    "seconds": 5.504
+  },
+  "mcp_integer_regression": {
+    "before": "mcp-integer-probe-attempt-01.json",
+    "after": "mcp-integer-probe-attempt-02.json",
+    "invalid_cases": 12,
+    "initially_accepted": 12,
+    "finally_rejected": 12
+  },
+  "benchmark": {
+    "receipt": "benchmark-attempt-01.json",
+    "events": 138,
+    "queries": 134,
+    "policy_budget_cases": 5360,
+    "sound_policy_audits": 4288,
+    "incorrect_certified_answers": 0
+  },
+  "live_codex": {
+    "receipt": "codex-smoke-attempt-01.json",
+    "status": "blocked_before_session_initialization",
+    "reason": "Read-only file system (os error 30)"
+  },
+  "tested_inputs": "inputs-full-suite-final.raw.json inside the reconstructed originals.tar.xz; see originals-manifest.json for parts and checksums",
+  "runtime_inputs_unchanged_after_tests": true,
+  "source_revision_semantics": "Namespace admission sequence, not event timestamp",
+  "logical_probe_budget_is_physical_cost_bound": false,
+  "prior_full_suite": {
+    "receipt": "full-suite-attempt-02.json",
+    "tests": 69,
+    "failures": 0,
+    "errors": 0,
+    "skips": 0,
+    "seconds": 6.18
+  },
+  "cli_version_regression": {
+    "before": "cli-version-attempt-01.json",
+    "after": "cli-version-attempt-02.json",
+    "case": "Loaded source version with synthetic stale distribution metadata",
+    "finally_passed": true
+  }
+}

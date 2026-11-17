@@ -90,6 +90,49 @@ class CommandLineTests(unittest.TestCase):
         self.assertNotIn("BETA-51", json.dumps(alpha))
         self.assertNotIn("ALPHA-42", json.dumps(beta))
 
+    def test_exact_lookup_and_verification_across_source_revisions(self):
+        first = self.json_cli("fact", "service.port", "8080")
+        second = self.json_cli("fact", "service.port", "9090")
+        latest = self.json_cli("lookup", "service.port", "missing.key")
+        self.assertEqual(latest["status"], "complete")
+        self.assertEqual(latest["answer"], {"service.port": "9090", "missing.key": None})
+        self.assertEqual(latest["revision"], second["seq"])
+        prior = self.json_cli("lookup", "service.port", "--revision", first["seq"])
+        self.assertEqual(prior["answer"], {"service.port": "8080"})
+        claims = json.dumps([{"key": "service.port", "equals": "8080"}])
+        self.assertFalse(self.json_cli("verify", claims)["answer"])
+        historical = self.json_cli("verify", claims, "--revision", first["seq"])
+        self.assertEqual(historical["status"], "verified")
+        self.assertTrue(historical["answer"])
+        self.assertEqual(historical["evidence"][0]["source_id"], first["id"])
+        empty = self.json_cli("lookup", "service.port", "--revision", -1)
+        self.assertIsNone(empty["answer"]["service.port"])
+
+    def test_verification_json_payload_and_unresolved_budget(self):
+        self.json_cli("fact", "build.target", "café\nrelease")
+        claims = [{"key": "build.target", "equals": "café\nrelease"},
+                  {"key": "deploy.ready", "exists": False}]
+        payload = json.dumps(claims, ensure_ascii=False)
+        incomplete = self.json_cli("verify", "--stdin", "--max-reads", 1, input_text=payload)
+        self.assertEqual(incomplete["status"], "unresolved")
+        self.assertIsNone(incomplete["answer"])
+        self.assertEqual(incomplete["reads_used"], 1)
+        path = self.directory / "claims.json"
+        path.write_text(payload, encoding="utf-8")
+        completed = self.json_cli("verify", "--file", path, "--max-reads", 2)
+        self.assertEqual(completed["status"], "verified")
+        self.assertTrue(completed["answer"])
+        self.assertEqual(completed["reads_used"], 2)
+        duplicate = self.json_cli("verify", json.dumps([claims[0], claims[0]]), "--max-reads", 1)
+        self.assertTrue(duplicate["answer"])
+        self.assertEqual(duplicate["reads_used"], 1)
+        for value in ("not JSON", '{"key":"build.target"}',
+                      '[{"key":"build.target","equals":1}]'):
+            rejected = self.cli("verify", value, check=False)
+            self.assertEqual(rejected.returncode, 2)
+            self.assertNotIn("Traceback", rejected.stderr)
+        self.assertEqual(len(self.json_cli("export")), 1)
+
     def test_budgeted_text_only_output_adds_no_newline(self):
         self.json_cli("note", "Budgeted evidence café 🔬 " * 100, "--pin")
         for command in (("wake",), ("recall", "Budgeted evidence")):
@@ -154,6 +197,23 @@ class CommandLineTests(unittest.TestCase):
     def test_codex_block_prints_resource_without_creating_database(self):
         block = self.cli("codex-block")
         self.assertTrue(block.stdout.strip())
+        self.assertEqual(block.stdout, (PROJECT_ROOT / "AGENTS.md").read_text(encoding="utf-8"))
+        self.assertEqual(block.stdout, (PROJECT_ROOT / "integrations/AGENTS.fragment.md").read_text(encoding="utf-8"))
+        self.assertIn("verify", block.stdout)
+        self.assertFalse(self.db.exists())
+
+    def test_version_identifies_loaded_code_despite_stale_distribution_metadata(self):
+        from taskmem import __version__
+
+        # A source checkout can shadow an older installed distribution. The
+        # executable must identify its own code, not unrelated package metadata.
+        stale = self.directory / "taskmem_prototype-0.0.0.dist-info"
+        stale.mkdir()
+        (stale / "METADATA").write_text(
+            "Metadata-Version: 2.1\nName: taskmem-prototype\nVersion: 0.0.0\n",
+            encoding="utf-8",
+        )
+        self.assertEqual(self.cli("--version").stdout, f"TaskMem {__version__}\n")
         self.assertFalse(self.db.exists())
 
     def test_offline_installation_in_temporary_target_runs_without_site_packages(self):

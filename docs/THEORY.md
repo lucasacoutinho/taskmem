@@ -1,67 +1,119 @@
-# From formal memory to a prototype
+# From formal memory to an executable contract
 
-This package instantiates parts of *Task-Sufficient Memory: State, Composition, and
-Adaptive Recall*, foundations draft v0.3. It does not implement every proposed
-mechanism or establish empirical superiority.
+TaskMem 0.2.0 implements a restricted part of *Task-Sufficient Memory:
+Revision-Consistent Evidence and Costed Recall*, manuscript v0.4. The main claim
+is a precise contract over recorded keyed facts. It does not establish a new
+general theory of memory or improved language-agent performance.
 
-| Formal object | Prototype implementation | Scope |
+## Theory-to-code map
+
+| Formal object | Implementation | Guarantee and boundary |
 | --- | --- | --- |
-| Causal state update | `MemoryStore.note` transaction and active fact pointers | Typed event state; no universal task quotient is computed |
-| Hierarchical views with refinement | Dyadic summaries, `nap/merge/zoom`, original leaves | Summaries authored by the calling agent; semantic fidelity unverified |
-| Temporal basis bank | One-day/thirty-day exponential and permanent weighting | Event timestamps remain separate from optimization replay |
-| Content approximation | Deterministic lexical feature vectors and prototype groups | Geometry is lexical, not pretrained semantics |
-| Exact source moments | `N,S,Q` refreshed after freezing a source partition | Raw optimizer EMA statistics are discarded for certification |
-| Metric refinement certificate | Group centers, conservative radii, branch-and-bound | Exact ranking under fixed features and tolerance; not semantic completeness |
-| Resource accounting | Context character count, archive/index sizes, examined vectors | Metadata and tokenizer overhead separate; no fixed archive-size guarantee |
+| Revisioned typed state `D_r` | Immutable source events; latest fact per namespace/key with `seq <= r` | Admission-order state; timestamps do not reorder corrections |
+| Exact lookup at a revision | `MemoryStore.lookup(keys, max_reads=64, revision=None)` | Resolved keys report exact stored values or verified absence; remaining keys are unresolved |
+| Grounded conjunction verification | `MemoryStore.verify(claims, max_reads=64, revision=None)` | Exact string equality/existence checks; true, false, or unresolved |
+| A common read snapshot | One SQLite read transaction for the complete query | Every source read in the call uses one revision; separate calls need the same explicit revision |
+| Read resource | Cached authoritative key probes | One probe per distinct inspected key, including absence; separate from I/O, CPU, bytes and tokens |
+| Hierarchical views and refinement | Dyadic summaries, `nap/merge/zoom`, original leaves | Agent-authored summaries; semantic preservation remains unverified |
+| Temporal basis bank | One-day/thirty-day exponential and permanent weights | Defaults, not learned optimal retention laws |
+| Content approximation | Lexical feature vectors and prototype groups | Feature-space geometry, not a semantic answer guarantee |
+| Exact source moments | `N,S,Q` refreshed after a frozen source partition | Optimizer replay statistics are distinct; machine arithmetic needs its own conservative error analysis |
+| Metric search stopping | Group centers, conservative radii, branch-and-bound | Exact ranking under the implementation's fixed metric contract; no guarantee of sufficient factual evidence |
 
-For a smooth aggregate `A_f = sum_i w_i f(z_i)/N`, exact source means yield
-`|A_f - Ahat_f| <= L sqrt(D)` for an L-Lipschitz function and `<= beta D/2` for a
-function with bounded Hessian. The code exposes source moments and distortion;
-it does not claim that an arbitrary Codex answer satisfies either regularity
-contract. IDs, negation, corrections, and exact instructions require source/typed
-state checks.
+## The implemented task family
 
-For a group with center `c` and enclosing radius `r`, the lower bound
-`max(0, ||q-c|| - r)` follows from the triangle inequality. A query may stop once
-every unread bound is strictly worse than the current kth source distance.
-Floating-point comparisons use conservative margins, and ties are retained for
-deterministic ID ordering. This certificate only covers a complete, fresh source
-partition. Core detects source revisions and falls back to exhaustive metric
-search when the index is stale.
+The query language has two literals:
 
-The current search implementation loads and validates the complete JSON snapshot.
-Prototype pruning reduces distance evaluations, not the cost of loading the entire
-index. Snapshot integrity is a generated-view contract; manually edited radii or
-memberships are outside that certificate. Indexed and fallback ranking use the same
-binary64 Euclidean-distance primitive and source-ID tie ordering.
+```json
+{"key": "build.runtime", "equals": "Python 3.12"}
+```
+
+```json
+{"key": "deployment.region", "exists": false}
+```
+
+`verify` interprets a list of these literals as a conjunction. The keys and typed
+predicates are provided by the caller. Equality is exact and case-sensitive;
+there is no semantic entailment, coercion, general join, or confidence estimate.
+A missing key makes an equality false. `exists: false` means no admitted keyed
+fact exists in the selected prefix. It is not evidence of an external-world
+negative. Since no deletion/retraction API is implemented, a key remains present
+after its first admitted fact, although its value may change.
+
+With `revision=None`, the call pins the current namespace source revision inside
+its transaction. A supplied revision reads that historical prefix; `-1` is the
+empty prefix. A future revision is rejected. The same explicit revision can be
+reused by later calls because admitted events are retained. Each result reports
+its namespace, revision, work accounting, and supporting source metadata.
+
+A verification result has `status: "verified"` and a Boolean `answer` only after
+a complete proof for this query: all literals true, or one false literal. On
+budget exhaustion it has `status: "unresolved"` and `answer: null`. The empty
+conjunction is true without source probes. `lookup` distinguishes `complete`
+from `partial`; partial evidence is preserved but the complete answer is null.
+An unread key is never silently converted into an absent key.
+
+The correctness proposition is conditional on the stored event semantics,
+namespace isolation, consistent snapshot, and correct authoritative lookup.
+Source URLs are provenance metadata, not independent verification of the source.
+A language model can still misinterpret the task or add unsupported prose after
+receiving a correct tool result.
+
+## Resource and evaluation interpretation
+
+For `m` distinct keys, direct verification uses at most `m` authoritative probes;
+a budget of at least `m` is sufficient. A false literal can terminate earlier.
+The corresponding worst-case lower bound assumes one independently variable key
+per probe and no precomputed query answer or other side channel. It is not a
+claim about optimal SQL latency or minimum physical I/O.
+
+For a sound verifier with answer coverage `p_b` and abstention cost `lambda`,
+expected loss is `lambda * (1 - p_b)`. Always abstaining therefore has positive
+loss. The retained synthetic evaluation reports correctness, coverage and work;
+its oracle admission and typed queries do not establish natural-language agent
+performance. A direct typed-state baseline is essential because this task family
+already exposes exact keys.
+
+The manuscript also separates admission/storage, evidence acquisition, context
+packing, and reader loss through a conditional log-loss identity. The identity
+requires a pure-memory conditional Markov chain and complete accounting of side
+information. Live tools can add new information and require an expanded
+comparison. The implementation does not estimate these mutual informations.
+
+## Prototype geometry remains a separate contract
+
+For a weighted aggregate `A_f = sum_i w_i f(z_i)/N`, exact source centroids give
+`|A_f - Ahat_f| <= L sqrt(D)` for an L-Lipschitz score, and `<= beta D/2` under a
+bounded-Hessian contract. These bounds do not apply automatically to a Codex
+answer. Lower distortion can increase a particular supported query's error;
+the manuscript supplies a unit-vector example with a twofold distortion
+improvement and fivefold query-error increase.
+
+The current search loads and validates the complete JSON snapshot. Pruning can
+reduce distance evaluations without reducing the full snapshot-loading cost.
+The metric certificate assumes generated, fresh groups and valid radii. Indexed
+and exhaustive ranking use the same binary64 Euclidean-distance primitive and
+source-ID tie rule. Source changes invalidate the index and trigger fallback.
+The new keyed verifier reads authoritative fact events independently of this
+index.
 
 One-day and thirty-day parameters are e-fold times: weight is `exp(-age/tau)`.
-They are prototype defaults, not learned optimal retention laws. Reweighting does
-not prove factual validity or delete a source. The optimizer's EMA step size is a
-separate numerical parameter.
+These weights do not establish whether an assertion remains true. E-means is an
+optional optimizer inspiration; this prototype does not reproduce its official
+kernels, empirical scaling laws, or speedups.
 
-## Primary references
+## Prior work and remaining research
 
-- Victor Taelin and contributors, [OptMem](https://github.com/VictorTaelin/OptMem):
-  motivating wake/note/nap/recall/zoom workflow. The implementation here was written
-  independently and uses a different store and interface.
-- Victor Taelin and contributors, [UniiChat](https://github.com/VictorTaelin/uniichat):
-  motivating hierarchical memory ideas.
-- Bessa et al., [e-means: outperforming k-means (in one-tenth the epochs)](https://arxiv.org/abs/2611.09501),
-  November 2026. Its fixed-dataset optimizer motivates EMA sum/count updates; its
-  benchmark and fitted parameter laws are not reproduced here.
-- Gu et al., [HiPPO](https://proceedings.neurips.cc/paper/2020/hash/102f0bb6efb3a6128a3c750dd16729be-Abstract.html),
-  NeurIPS 2020: temporal projection as a general representation family.
-- Lemaire, Montes, and Pages, [New Weak Error Bounds and Expansions for Optimal Quantization](https://montest.github.io/files/NewErrorBound.pdf),
-  JCAM 2020: classical quantization error analysis.
+The bibliography now includes Approximate Information State, BIRCH, CluStream,
+DenStream, split/merge clustering, hierarchical-memory theory, MemForest,
+FlexA-Mem, AgeMem, anisotropic quantization, and database certificate complexity.
+See [the manuscript](../paper/memory_foundations.pdf) and its
+[references](../paper/references.bib) for primary sources and exact versions.
 
-## Intentionally unresolved research questions
-
-1. Which learned representation preserves the actual future coding tasks?
-2. What are the task-specific benefits of multiple retention horizons?
-3. Can allocation reduce task error at equal total storage and maintenance cost?
-4. How should relational evidence and contradictions affect retrieval plans?
-5. How do compressed summaries behave under model changes and long update chains?
-
-The release tests establish implementation invariants and protocol behavior. They
-are not empirical answers to these research questions.
+The next research objective is the cost of obtaining a valid task certificate
+under storage, maintenance, context and read limits. The additive aggregate
+selection model is covering knapsack; relational evidence requires complete
+witness plans. A nontrivial policy bound and an agent-level accuracy–cost
+improvement remain open. Future comparisons must match extraction/admission,
+reader, evidence, budgets and update costs, and must test the agent's actual
+choice to invoke memory.

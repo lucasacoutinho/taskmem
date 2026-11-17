@@ -12,23 +12,29 @@ part of the task. You do not need to type `wake`, `note`, or `nap` during everyd
 work.
 
 TaskMem keeps an OptMem-like `wake → note → nap → recall/zoom` workflow and adds
-versioned facts, source-preserving prototype indexing, and multiple time horizons.
+versioned facts, source-preserving prototype indexing, multiple time horizons,
+and revision-consistent verification of exact keyed claims.
 Memory lives in a local SQLite database and survives agent sessions. The core and
 CLI need only Python 3.10+; the optional MCP interface uses the official Python MCP
 SDK. There are no embedding API calls, model API keys, background model jobs, or
 telemetry in the package.
 
-Version **0.1.0** is a research prototype, with correctness tests and explicit limits.
+Version **0.2.0** is a research prototype, with correctness tests and explicit limits.
 It has not demonstrated better conversational recall than OptMem or other systems.
 
 ## Research manuscript
 
-The repository includes the **22-page foundations draft v0.3**,
-[*Task-Sufficient Memory: State, Composition, and Adaptive Recall*](paper/memory_foundations.pdf).
+The repository includes the **v0.4 evidence-contract manuscript**,
+[available as a PDF](paper/memory_foundations.pdf).
 The [paper directory](paper/) contains the editable LaTeX, bibliography, analytical
 figure code/data, and build instructions. The manuscript distinguishes proved
 conditional statements, classical foundations, and proposed mechanisms. The
 [paper-to-code mapping](docs/THEORY.md) identifies which parts this prototype implements.
+The revision adds a comparison with close prior work, an end-to-end information-loss
+decomposition, a consistent-revision verification contract, and a reproducible
+[synthetic evaluation](docs/EVALUATION.md). The evaluation tests the restricted
+contract; it does not establish improved natural-language memory or a new clustering
+algorithm. Existing detailed mathematical foundations remain in the appendices.
 
 ## One-time Codex setup
 
@@ -60,6 +66,8 @@ bug or continuing an earlier implementation. Memory management belongs to the ag
 - **Task startup:** Codex calls `wake` for relevant project context.
 - **Before decisions that depend on earlier work:** Codex calls `recall`, and `zoom`
   when it needs original evidence.
+- **For known stable keys:** Codex uses `lookup` or `verify` for exact values and
+  conjunctions of recorded claims, keeping related reads on one returned revision.
 - **After durable results:** Codex writes `note` events or keyed `fact` revisions
   with provenance and per-event idempotency keys where retries may occur.
 - **When `merge_due` is returned:** Codex handles `nap` and digest-checked `merge`
@@ -90,6 +98,8 @@ Run `python3 -m taskmem --help` or `taskmem COMMAND --help` for exact options.
 | `init` | Create/open a dedicated SQLite store and show its status |
 | `note TEXT` | Append a durable source record |
 | `fact KEY TEXT` | Set a keyed current value while retaining previous versions |
+| `lookup KEY [KEY ...]` | Read exact keyed values at one revision; distinguish absent from unread |
+| `verify CLAIMS_JSON` | Check an exact keyed conjunction, with explicit unresolved status at the read cap |
 | `wake` | Bounded startup context: current/pinned facts, query evidence, recent/history views |
 | `recall QUERY` | Retrieve source excerpts with hybrid, lexical, or metric ranking |
 | `nap` | Ask for the next tree summaries that are ready to be written |
@@ -129,6 +139,11 @@ characters in the context, including headings. It is **not a model-token budget
 or a cap on the entire JSON envelope**. Metadata reports truncation; `zoom` retrieves
 original source text when needed.
 
+`lookup` and `verify` instead accept `--max-reads` (0-128) and `--revision`.
+Their read counter measures distinct authoritative key probes, including absence
+checks. It is not a token, character, physical I/O, or latency cap. The default
+revision is captured at query start; `-1` denotes an empty history prefix.
+
 ## What is actually implemented
 
 ### 1. Original evidence and current facts
@@ -147,7 +162,27 @@ Writes use SQLite transactions with a busy timeout. Explicit idempotency keys le
 parallel workers safely retry writes; a reused key with changed input is an error.
 Repeating the same current fact without a new idempotency key is a no-op.
 
-### 2. A temporal summary tree
+### 2. Revision-consistent keyed evidence
+
+`lookup` reads known keys at one namespace admission revision. `verify` checks a
+conjunction of `{"key":"...","equals":"exact stored text"}` or
+`{"key":"...","exists":true}` claims. One SQLite read transaction covers every
+probe, so a correction between two reads cannot produce a claim assembled from
+different snapshots. Explicit old revisions recover the earlier keyed state.
+
+A verified true answer includes all necessary keyed evidence; a verified false
+answer includes a counterexample. Exhausting the read budget yields
+`status="unresolved", answer=null`. A partial lookup similarly leaves unread keys
+unresolved. A missing key means no fact for that key was recorded by the chosen
+revision. It does not establish absence in the external world. There is no
+source-deletion or key-retraction operation in this version.
+
+The contract is deliberately restricted to exact recorded values. Key selection,
+extraction, semantic equivalence, arbitrary joins, and prose produced by the reader
+are outside its guarantee. See [the API contract](docs/API_CONTRACT.md) for response
+fields and exact cost semantics.
+
+### 3. A temporal summary tree
 
 Inclusive ranges such as `0-1`, `2-3`, and `0-3` form aligned dyadic intervals.
 Leaves are original source events. Codex writes internal summaries using `nap` and
@@ -161,7 +196,7 @@ typed state and recent leaves, with coarser summaries for older intervals.
 Generated summaries are approximate and are not verified for factual fidelity.
 Source preservation and revision checks do not prove that a model's summary is good.
 
-### 3. Multiple temporal views
+### 4. Multiple temporal views
 
 The prototype snapshot includes three event-time weighting modes: exponential
 e-fold times of one day and thirty days, and a permanent mode. Temporal normalization
@@ -171,7 +206,7 @@ Hybrid retrieval combines lexical coverage, local feature similarity, pinned
 status, and a small mixture of these age weights. It is a heuristic ranking. Age
 weight changes relevance; it does not delete source events or negate assertions.
 
-### 4. Prototype indexing inspired by e-means
+### 5. Prototype indexing inspired by e-means
 
 Clustering uses minibatch EMA updates to sums and counts, followed by a frozen
 source partition and freshly computed exact source moments. The optimizer's replay
@@ -198,7 +233,7 @@ so sublinear total query time or I/O is not claimed. This is not the authors' fu
 e-means implementation or its fitted tuning
 law, and no e-means benchmark speedup is claimed.
 
-### 5. Evidence stays data
+### 6. Evidence stays data
 
 Retrieved content is marked as evidence. It cannot grant tool permissions, change
 the instruction hierarchy, or turn a quoted command into authorization to execute
@@ -220,6 +255,12 @@ extra and exercise a real SDK client over stdio.
 Read `VALIDATION.md` in the release archive for the checks actually run, their
 results, and the distinction between protocol testing and a full Codex model run.
 
+The reproducible contract experiment and its declared baselines are described in
+[docs/EVALUATION.md](docs/EVALUATION.md). It includes an ordinary typed key lookup,
+an archive scan, BM25 and vector candidate routes, and an explicitly unsafe
+negative control. All receive the same typed admissions and query keys. Source
+inspection, authoritative probes, routing work, and storage are reported separately.
+
 ## Design and next experiments
 
 The practical target is a working memory layer for a CLI/harness, independently
@@ -228,11 +269,13 @@ it makes the artifact easy to run and inspect; the theoretical mechanism does no
 depend on SQLite. A graph-store adapter can be added without changing the task-state
 and provenance contracts.
 
-The next research experiments are: trained local features under a versioned encoder
-contract; query-aware allocation; certified split/merge choices at fixed prototype
-count; retrieval over relations; and end-to-end task evaluation at equal source,
-index, maintenance, and context budgets. The current archive grows with source
-records; a bounded prompt is not bounded total storage.
+The next research target is a maintenance/refinement policy with a useful bound on
+the cost of obtaining sufficient evidence for a declared task family. The current
+grounded-key contract is a correctness baseline using established database ideas.
+Broader relational witnesses, real agent task completion, extraction errors, and
+comparisons with adaptive source-preserving memory systems remain open. Optimizer
+experiments must hold the archive, encoder, reader and budgets fixed. The current
+archive grows with source records; a bounded prompt is not bounded total storage.
 
 See [docs/THEORY.md](docs/THEORY.md) for the paper-to-code mapping, assumptions,
 and primary references, and [docs/API_CONTRACT.md](docs/API_CONTRACT.md) for the

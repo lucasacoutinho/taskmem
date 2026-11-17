@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime
-from importlib import metadata, resources
+from importlib import resources
 import json
 import math
 import os
@@ -63,6 +63,23 @@ def _budget_chars(value: str) -> int:
     return number
 
 
+def _revision_number(value: str) -> int:
+    try:
+        number = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("must be an integer") from exc
+    if number < -1:
+        raise argparse.ArgumentTypeError("revision must be -1 (empty history) or a nonnegative source sequence")
+    return number
+
+
+def _evidence_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--revision", type=_revision_number,
+                        help="Source sequence to inspect; default pins current state; -1 means empty history")
+    parser.add_argument("--max-reads", type=_sequence_number, default=64,
+                        help="Maximum distinct authoritative key probes, 0-128 (default: 64); not an I/O or token cap")
+
+
 def _event_time(value: str) -> float:
     """Accept Unix seconds or ISO-8601 with an explicit timezone."""
     try:
@@ -103,11 +120,10 @@ def build_parser() -> argparse.ArgumentParser:
         description="Local source-preserving memory. Options --db/--namespace precede the command.",
     )
     add_store_options(parser)
-    try:
-        version = metadata.version("taskmem-prototype")
-    except metadata.PackageNotFoundError:
-        version = "0.1.0 (source tree)"
-    parser.add_argument("--version", action="version", version=f"TaskMem {version}")
+    # Report the code being executed even when a source checkout shadows an
+    # older distribution's metadata elsewhere on sys.path.
+    from . import __version__
+    parser.add_argument("--version", action="version", version=f"TaskMem {__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
 
     note = commands.add_parser("note", help="Append a source event")
@@ -120,6 +136,15 @@ def build_parser() -> argparse.ArgumentParser:
     fact.add_argument("key", help="Stable fact key, e.g. project.database")
     _payload_options(fact)
     _note_options(fact)
+
+    lookup = commands.add_parser("lookup", help="Read exact keyed values together at one source revision")
+    lookup.add_argument("keys", nargs="*", help="Fact keys; an absent recorded key returns null")
+    _evidence_options(lookup)
+
+    verify = commands.add_parser("verify", help="Verify a conjunction of exact keyed claims at one revision")
+    _payload_options(verify, "claims")
+    _evidence_options(verify)
+    verify.epilog = 'Claims JSON: [{"key":"project.database","equals":"SQLite"}, {"key":"deploy.ready","exists":true}]. Values compare exact text; unresolved is not false.'
 
     recall = commands.add_parser("recall", help="Retrieve evidence for a query")
     recall.add_argument("query")
@@ -203,6 +228,8 @@ def _run(args: argparse.Namespace) -> Any:
         payload = _read_payload(args)
     elif command == "merge":
         payload = _read_payload(args, "summary")
+    elif command == "verify":
+        payload = json.loads(_read_payload(args, "claims"))
 
     db = resolve_db(args.db)
     with MemoryStore(db, namespace=args.namespace) as store:
@@ -212,6 +239,10 @@ def _run(args: argparse.Namespace) -> Any:
                 key=args.key, source=args.source, tags=args.tags, pin=args.pin,
                 event_time=args.event_time, idempotency_key=args.idempotency_key,
             )
+        if command == "lookup":
+            return store.lookup(args.keys, max_reads=args.max_reads, revision=args.revision)
+        if command == "verify":
+            return store.verify(payload, max_reads=args.max_reads, revision=args.revision)
         if command == "recall":
             return store.recall(
                 args.query, limit=args.limit, budget_chars=args.budget_chars,

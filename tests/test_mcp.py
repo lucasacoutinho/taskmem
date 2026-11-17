@@ -71,9 +71,11 @@ class MCPStdioTests(unittest.IsolatedAsyncioTestCase):
         async with self.session(via_cli=True) as client:
             listing = await client.list_tools()
             tools = {tool.name: tool for tool in listing.tools}
-            self.assertTrue({"note", "fact", "recall", "wake", "nap", "merge", "zoom", "stats", "consolidate"}.issubset(tools))
+            self.assertTrue({"note", "fact", "recall", "wake", "nap", "merge", "zoom", "stats", "consolidate", "lookup", "verify"}.issubset(tools))
             self.assertIn("text", tools["note"].inputSchema.get("required", []))
             self.assertTrue(tools["recall"].annotations.readOnlyHint)
+            self.assertTrue(tools["verify"].annotations.readOnlyHint)
+            self.assertTrue(tools["lookup"].annotations.readOnlyHint)
             self.assertFalse(tools["note"].annotations.readOnlyHint)
             source = "MCP source evidence: lunar sample ID LM-731."
             args = {"text": source, "source": "unit://mcp/sample", "idempotency_key": "mcp-request"}
@@ -128,6 +130,41 @@ class MCPStdioTests(unittest.IsolatedAsyncioTestCase):
                 "lo": 0, "hi": 1, "summary": "Stale overwrite must fail.", "expected_digest": "wrong-digest",
             })
             self.assertTrue(rejected.isError)
+            self.payload(await client.call_tool("stats", {}))
+
+    async def test_exact_claims_revision_and_abstention_over_stdio(self):
+        async with self.session() as client:
+            first = self.payload(await client.call_tool("fact", {"key": "project.database", "text": "SQLite"}))
+            second = self.payload(await client.call_tool("fact", {"key": "project.database", "text": "PostgreSQL"}))
+            current = self.payload(await client.call_tool("lookup", {"keys": ["project.database"]}))
+            self.assertEqual(current["answer"], {"project.database": "PostgreSQL"})
+            self.assertEqual(current["revision"], second["seq"])
+            claims = [{"key": "project.database", "equals": "SQLite"}]
+            old = self.payload(await client.call_tool("verify", {"claims": claims, "revision": first["seq"]}))
+            self.assertEqual(old["status"], "verified")
+            self.assertTrue(old["answer"])
+            self.assertEqual(old["evidence"][0]["source_id"], first["id"])
+            revised = self.payload(await client.call_tool("verify", {"claims": claims}))
+            self.assertEqual(revised["status"], "verified")
+            self.assertFalse(revised["answer"])
+            unresolved = self.payload(await client.call_tool("verify", {"claims": claims, "max_reads": 0}))
+            self.assertEqual(unresolved["status"], "unresolved")
+            self.assertIsNone(unresolved["answer"])
+            absent = self.payload(await client.call_tool("verify", {
+                "claims": [{"key": "never.recorded", "exists": False}], "max_reads": 1,
+            }))
+            self.assertTrue(absent["answer"])
+            malformed = await client.call_tool("verify", {"claims": [{"key": "project.database", "equals": "SQLite", "exists": True}]})
+            self.assertTrue(malformed.isError)
+            # The SDK must not coerce true/1.0/"1" into a revision or read budget
+            # before the core can apply the strict integer contract.
+            for name, args in (("lookup", {"keys": ["project.database"]}),
+                               ("verify", {"claims": claims})):
+                for field in ("revision", "max_reads"):
+                    for invalid in (True, 1.0, "1"):
+                        with self.subTest(tool=name, field=field, invalid=invalid):
+                            rejected = await client.call_tool(name, {**args, field: invalid})
+                            self.assertTrue(rejected.isError)
             self.payload(await client.call_tool("stats", {}))
 
     async def test_server_namespace_configuration_isolates_sources(self):
