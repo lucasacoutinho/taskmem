@@ -1,12 +1,14 @@
 """Restricted, revision-consistent queries over recorded keyed facts.
 
-The authority is the immutable event prefix selected by a namespace revision.
+The authority is the available event prefix selected by a namespace revision.
 These functions do not interpret natural language or establish external truth.
 They expose a logical key-probe budget, not a physical I/O or running-time bound.
 """
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
+
+from .evidence_planning import run as run
 
 if TYPE_CHECKING:
     from .core import MemoryStore
@@ -16,7 +18,7 @@ MAX_READS = 128
 CONTRACT = {
     "name": "taskmem.keyed-facts.v1",
     "semantics": "Closed-world recorded keyed facts; exact case-sensitive text equality.",
-    "revision_semantics": "Namespace admission sequence; event timestamps do not reorder facts.",
+    "revision_semantics": "Namespace admission sequence plus destructive fact edits; affected historical pins expire.",
     "scope": "Stored claims only; no semantic interpretation or external-world truth guarantee.",
 }
 READ_MODEL = (
@@ -72,10 +74,11 @@ def _claims(claims: Any) -> list[dict[str, Any]]:
 def _probe(store: MemoryStore, key: str, revision: int) -> dict[str, Any]:
     """One complete keyed lookup; caller must hold the query's read transaction."""
     row = store.conn.execute(
-        """SELECT id,seq,text,source FROM events
-           WHERE namespace=? AND kind='fact' AND fact_key=? AND seq<=?
-           ORDER BY seq DESC LIMIT 1""",
-        (store.namespace, key, revision),
+        """SELECT e.id,e.seq,e.text,e.source FROM events e
+           WHERE e.namespace=? AND e.kind='fact' AND e.fact_key=? AND e.seq<=?
+             AND NOT EXISTS (SELECT 1 FROM events n WHERE n.namespace=e.namespace AND n.supersedes=e.id AND n.seq<=?)
+           ORDER BY e.seq DESC LIMIT 1""",
+        (store.namespace, key, revision, revision),
     ).fetchone()
     return {
         "key": key,
@@ -90,11 +93,21 @@ def _probe(store: MemoryStore, key: str, revision: int) -> dict[str, Any]:
 
 def _base(store: MemoryStore, revision: int | None, max_reads: int) -> dict[str, Any]:
     # This SELECT establishes the SQLite snapshot before any authoritative probes.
-    latest = store._revision()
+    edits = store.conn.execute("SELECT edit_count FROM fact_edits WHERE namespace=? ORDER BY revision DESC LIMIT 1",
+                               (store.namespace,)).fetchone()
+    latest = store._revision() + (edits[0] if edits else 0)
     chosen = latest if revision is None else revision
     if chosen > latest:
         raise ValueError("revision is newer than the source revision in this namespace")
+    prior = store.conn.execute("SELECT edit_count FROM fact_edits WHERE namespace=? AND revision<=? "
+                               "ORDER BY revision DESC LIMIT 1", (store.namespace, chosen)).fetchone()
+    limit = chosen - (prior[0] if prior else 0)
+    invalidated = store.conn.execute("SELECT 1 FROM fact_edits WHERE namespace=? AND revision>? AND source_seq<=? LIMIT 1",
+                                     (store.namespace, chosen, limit)).fetchone()
+    if invalidated:
+        raise ValueError("revision invalidated by in-place fact edit; request the current revision")
     return {
+        "source_seq_limit": limit,
         "namespace": store.namespace,
         "revision": chosen,
         "latest_revision": latest,
@@ -117,7 +130,7 @@ def lookup(store: MemoryStore, keys: list[str], max_reads: int = 64,
     _options(max_reads, revision)
     with store._transaction():
         result = _base(store, revision, max_reads)
-        evidence = [_probe(store, key, result["revision"]) for key in requested[:max_reads]]
+        evidence = [_probe(store, key, result["source_seq_limit"]) for key in requested[:max_reads]]
         unresolved = requested[len(evidence):]
         result.update(
             status="partial" if unresolved else "complete",
@@ -153,7 +166,7 @@ def verify(store: MemoryStore, claims: list[dict[str, Any]], max_reads: int = 64
                     answer = None
                     reason = "budget_exhausted"
                     break
-                seen[key] = _probe(store, key, result["revision"])
+                seen[key] = _probe(store, key, result["source_seq_limit"])
             item = seen[key]
             if "equals" in claim:
                 matched = item["exists"] and item["value"] == claim["equals"]

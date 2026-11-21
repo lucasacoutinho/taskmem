@@ -1,0 +1,69 @@
+#!/bin/bash
+# Check project modules serially against precompiled dependencies in a bounded user service.
+set -euo pipefail
+project=$(cd -- "$(dirname -- "$0")/.." && pwd -P)
+runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+export XDG_RUNTIME_DIR="$runtime_dir"
+export DBUS_SESSION_BUS_ADDRESS=${DBUS_SESSION_BUS_ADDRESS:-unix:path=$runtime_dir/bus}
+inside=false
+if [[ ${1:-} == --inside ]]; then inside=true; shift; fi
+target=CausalMemory
+case "$#:${1:-}" in
+  0:) ;;
+  1:--interpretation) target=CausalMemory.ScopedInterpretation ;;
+  *) echo "Usage: $0 [--interpretation]" >&2; exit 2 ;;
+esac
+if [[ $target == CausalMemory && ! -d "$project/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib" ]]; then
+  echo "The precompiled mathlib cache is required. Fetch it with lake exe cache get." >&2
+  exit 1
+fi
+
+if [[ $inside == false ]]; then
+  log=$(mktemp "$project/.lake/wsl-check.XXXXXX")
+  echo "Verification log: $log"
+  result=0
+  systemd-run --user --quiet --wait --collect --working-directory="$project" \
+    -p MemoryHigh=1200M -p MemoryMax=1536M -p MemorySwapMax=0 -p CPUQuota=100% \
+    -p TasksMax=32 -p LimitCORE=0 -p "StandardOutput=append:$log" -p StandardError=inherit \
+    --setenv="PATH=$PATH" --setenv=LEAN_NUM_THREADS=1 \
+    "$(command -v lake)" env "$project/scripts/check-wsl" --inside "$@" || result=$?
+  cat "$log"
+  exit "$result"
+fi
+
+exec 9>"$runtime_dir/causal-memory-lean.lock"
+flock -n 9 || { echo "Another project check is active"; exit 1; }
+group=/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)
+[[ $(cat "$group/memory.max") == 1610612736 && $(cat "$group/memory.swap.max") == 0 ]] || exit 1
+echo "Lean check: memory.max=$(cat "$group/memory.max") swap.max=$(cat "$group/memory.swap.max")"
+build_dir=$(mktemp -d)
+trap 'echo "Peak cgroup charge: $(cat "$group/memory.peak") bytes"; rm -rf -- "$build_dir"' EXIT
+export LEAN_PATH="$build_dir:$LEAN_PATH"
+python3 - "$target" <<'PY' > "$build_dir/modules"
+from pathlib import Path
+import sys
+seen = set()
+def visit(module):
+    if module in seen:
+        return
+    seen.add(module)
+    path = Path(*module.split(".")).with_suffix(".lean")
+    for line in path.read_text().splitlines():
+        if line.startswith("import CausalMemory."):
+            visit(line.split()[1])
+    print(path)
+visit(sys.argv[1])
+PY
+while IFS= read -r source; do
+  echo "Checking $source"
+  object="$build_dir/${source%.lean}.olean"
+  mkdir -p "$(dirname -- "$object")"
+  lean -j1 -o "$object" "$source"
+done < "$build_dir/modules"
+if [[ $target == CausalMemory ]]; then
+  lean -j1 examples/ScopedAgentMemory.lean
+  lean -j1 scripts/Audit.lean
+else
+  lean -j1 ScopedMemoryCLI.lean
+fi
+lean -j1 --run examples/InterpretationCases.lean

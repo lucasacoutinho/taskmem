@@ -1,0 +1,639 @@
+{
+  "sha256": "79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4",
+  "limit": 4,
+  "budget_chars": 2000,
+  "split": "all",
+  "conversations": {
+    "conv-26": {
+      "turns": 419,
+      "eligible": {
+        "single": 112,
+        "multi": 37
+      },
+      "excluded": {
+        "unlabeled": 2,
+        "unresolved_turn": 1,
+        "adversarial": 47
+      },
+      "questions": 24,
+      "scores": {
+        "hybrid": {
+          "all": 10,
+          "any": 12,
+          "single": 10,
+          "multi": 0
+        },
+        "lexical": {
+          "all": 12,
+          "any": 14,
+          "single": 12,
+          "multi": 0
+        },
+        "metric": {
+          "all": 1,
+          "any": 1,
+          "single": 1,
+          "multi": 0
+        },
+        "uniform": {
+          "all": 11,
+          "any": 13,
+          "single": 11,
+          "multi": 0
+        },
+        "half_decay": {
+          "all": 11,
+          "any": 13,
+          "single": 11,
+          "multi": 0
+        },
+        "previous_source": {
+          "all": 11,
+          "any": 13,
+          "single": 11,
+          "multi": 0
+        },
+        "bm25": {
+          "all": 12,
+          "any": 13,
+          "single": 12,
+          "multi": 0
+        }
+      },
+      "oracle_complete": {
+        "single": 16,
+        "multi": 7
+      },
+      "discordant_bm25_vs_uniform": {
+        "bm25_only": 1
+      }
+    },
+    "conv-30": {
+      "turns": 369,
+      "eligible": {
+        "single": 65,
+        "multi": 16
+      },
+      "excluded": {
+        "adversarial": 24
+      },
+      "questions": 24,
+      "scores": {
+        "hybrid": {
+          "all": 8,
+          "any": 10,
+          "single": 8,
+          "multi": 0
+        },
+        "lexical": {
+          "all": 9,
+          "any": 12,
+          "single": 9,
+          "multi": 0
+        },
+        "metric": {
+          "all": 2,
+          "any": 4,
+          "single": 2,
+          "multi": 0
+        },
+        "uniform": {
+          "all": 8,
+          "any": 10,
+          "single": 8,
+          "multi": 0
+        },
+        "half_decay": {
+          "all": 8,
+          "any": 10,
+          "single": 8,
+          "multi": 0
+        },
+        "previous_source": {
+          "all": 8,
+          "any": 10,
+          "single": 8,
+          "multi": 0
+        },
+        "bm25": {
+          "all": 10,
+          "any": 12,
+          "single": 10,
+          "multi": 0
+        }
+      },
+      "oracle_complete": {
+        "single": 16,
+        "multi": 7
+      },
+      "discordant_bm25_vs_uniform": {
+        "bm25_only": 2
+      }
+    },
+    "conv-41": {
+      "turns": 663,
+      "eligible": {
+        "single": 114,
+        "multi": 38
+      },
+      "excluded": {
+        "adversarial": 41
+      },
+      "questions": 24,
+      "scores": {
+        "hybrid": {
+          "all": 6,
+          "any": 9,
+          "single": 6,
+          "multi": 0
+        },
+        "lexical": {
+          "all": 6,
+          "any": 9,
+          "single": 6,
+          "multi": 0
+        },
+        "metric": {
+          "all": 2,
+          "any": 3,
+          "single": 2,
+          "multi": 0
+        },
+        "uniform": {
+          "all": 6,
+          "any": 9,
+          "single": 6,
+          "multi": 0
+        },
+        "half_decay": {
+          "all": 6,
+          "any": 9,
+          "single": 6,
+          "multi": 0
+        },
+        "previous_source": {
+          "all": 6,
+          "any": 9,
+          "single": 6,
+          "multi": 0
+        },
+        "bm25": {
+          "all": 7,
+          "any": 9,
+          "single": 7,
+          "multi": 0
+        }
+      },
+      "oracle_complete": {
+        "single": 16,
+        "multi": 7
+      },
+      "discordant_bm25_vs_uniform": {
+        "bm25_only": 1
+      }
+    },
+    "conv-42": {
+      "turns": 629,
+      "eligible": {
+        "single": 150,
+        "multi": 47
+      },
+      "excluded": {
+        "unresolved_turn": 2,
+        "adversarial": 61
+      },
+      "questions": 24,
+      "scores": {
+        "hybrid": {
+          "all": 8,
+          "any": 9,
+          "multi": 0,
+          "single": 8
+        },
+        "lexical": {
+          "all": 7,
+          "any": 8,
+          "multi": 0,
+          "single": 7
+        },
+        "metric": {
+          "all": 4,
+          "any": 4,
+          "multi": 0,
+          "single": 4
+        },
+        "uniform": {
+          "all": 8,
+          "any": 9,
+          "multi": 0,
+          "single": 8
+        },
+        "half_decay": {
+          "all": 8,
+          "any": 9,
+          "multi": 0,
+          "single": 8
+        },
+        "previous_source": {
+          "all": 8,
+          "any": 9,
+          "multi": 0,
+          "single": 8
+        },
+        "bm25": {
+          "all": 8,
+          "any": 10,
+          "multi": 0,
+          "single": 8
+        }
+      },
+      "oracle_complete": {
+        "multi": 6,
+        "single": 16
+      },
+      "discordant_bm25_vs_uniform": {
+        "uniform_only": 1,
+        "bm25_only": 1
+      }
+    },
+    "conv-43": {
+      "turns": 680,
+      "eligible": {
+        "single": 127,
+        "multi": 50
+      },
+      "excluded": {
+        "unresolved_turn": 1,
+        "adversarial": 64
+      },
+      "questions": 24,
+      "scores": {
+        "hybrid": {
+          "all": 14,
+          "any": 16,
+          "multi": 1,
+          "single": 13
+        },
+        "lexical": {
+          "all": 13,
+          "any": 15,
+          "multi": 1,
+          "single": 12
+        },
+        "metric": {
+          "all": 3,
+          "any": 7,
+          "multi": 0,
+          "single": 3
+        },
+        "uniform": {
+          "all": 14,
+          "any": 16,
+          "multi": 1,
+          "single": 13
+        },
+        "half_decay": {
+          "all": 14,
+          "any": 16,
+          "multi": 1,
+          "single": 13
+        },
+        "previous_source": {
+          "all": 14,
+          "any": 16,
+          "multi": 1,
+          "single": 13
+        },
+        "bm25": {
+          "all": 13,
+          "any": 16,
+          "multi": 0,
+          "single": 13
+        }
+      },
+      "oracle_complete": {
+        "multi": 8,
+        "single": 16
+      },
+      "discordant_bm25_vs_uniform": {
+        "uniform_only": 1
+      }
+    },
+    "conv-44": {
+      "turns": 675,
+      "eligible": {
+        "single": 82,
+        "multi": 41
+      },
+      "excluded": {
+        "adversarial": 35
+      },
+      "questions": 24,
+      "scores": {
+        "hybrid": {
+          "all": 9,
+          "any": 10,
+          "multi": 0,
+          "single": 9
+        },
+        "lexical": {
+          "all": 9,
+          "any": 10,
+          "multi": 0,
+          "single": 9
+        },
+        "metric": {
+          "all": 2,
+          "any": 2,
+          "multi": 0,
+          "single": 2
+        },
+        "uniform": {
+          "all": 8,
+          "any": 9,
+          "multi": 0,
+          "single": 8
+        },
+        "half_decay": {
+          "all": 8,
+          "any": 9,
+          "multi": 0,
+          "single": 8
+        },
+        "previous_source": {
+          "all": 8,
+          "any": 9,
+          "multi": 0,
+          "single": 8
+        },
+        "bm25": {
+          "all": 8,
+          "any": 9,
+          "multi": 0,
+          "single": 8
+        }
+      },
+      "oracle_complete": {
+        "multi": 6,
+        "single": 16
+      },
+      "discordant_bm25_vs_uniform": {
+        "uniform_only": 2,
+        "bm25_only": 2
+      }
+    },
+    "conv-47": {
+      "turns": 689,
+      "eligible": {
+        "single": 116,
+        "multi": 33
+      },
+      "excluded": {
+        "unresolved_turn": 1,
+        "adversarial": 40
+      },
+      "questions": 24,
+      "scores": {
+        "hybrid": {
+          "all": 8,
+          "any": 12,
+          "multi": 2,
+          "single": 6
+        },
+        "lexical": {
+          "all": 9,
+          "any": 12,
+          "multi": 2,
+          "single": 7
+        },
+        "metric": {
+          "all": 3,
+          "any": 5,
+          "multi": 0,
+          "single": 3
+        },
+        "uniform": {
+          "all": 8,
+          "any": 11,
+          "multi": 2,
+          "single": 6
+        },
+        "half_decay": {
+          "all": 8,
+          "any": 11,
+          "multi": 2,
+          "single": 6
+        },
+        "previous_source": {
+          "all": 8,
+          "any": 11,
+          "multi": 2,
+          "single": 6
+        },
+        "bm25": {
+          "all": 7,
+          "any": 9,
+          "multi": 1,
+          "single": 6
+        }
+      },
+      "oracle_complete": {
+        "multi": 8,
+        "single": 16
+      },
+      "discordant_bm25_vs_uniform": {
+        "uniform_only": 2,
+        "bm25_only": 1
+      }
+    },
+    "conv-48": {
+      "turns": 681,
+      "eligible": {
+        "single": 140,
+        "multi": 51
+      },
+      "excluded": {
+        "adversarial": 48
+      },
+      "questions": 24,
+      "scores": {
+        "hybrid": {
+          "all": 8,
+          "any": 11,
+          "single": 8,
+          "multi": 0
+        },
+        "lexical": {
+          "all": 9,
+          "any": 13,
+          "single": 9,
+          "multi": 0
+        },
+        "metric": {
+          "all": 3,
+          "any": 3,
+          "single": 3,
+          "multi": 0
+        },
+        "uniform": {
+          "all": 8,
+          "any": 12,
+          "single": 8,
+          "multi": 0
+        },
+        "half_decay": {
+          "all": 8,
+          "any": 12,
+          "single": 8,
+          "multi": 0
+        },
+        "previous_source": {
+          "all": 8,
+          "any": 12,
+          "single": 8,
+          "multi": 0
+        },
+        "bm25": {
+          "all": 10,
+          "any": 14,
+          "single": 10,
+          "multi": 0
+        }
+      },
+      "oracle_complete": {
+        "single": 16,
+        "multi": 8
+      },
+      "discordant_bm25_vs_uniform": {
+        "bm25_only": 2
+      }
+    },
+    "conv-49": {
+      "turns": 509,
+      "eligible": {
+        "single": 102,
+        "multi": 51
+      },
+      "excluded": {
+        "unresolved_turn": 3,
+        "adversarial": 40
+      },
+      "questions": 24,
+      "scores": {
+        "hybrid": {
+          "all": 4,
+          "any": 5,
+          "multi": 0,
+          "single": 4
+        },
+        "lexical": {
+          "all": 4,
+          "any": 5,
+          "multi": 0,
+          "single": 4
+        },
+        "metric": {
+          "all": 2,
+          "any": 2,
+          "multi": 0,
+          "single": 2
+        },
+        "uniform": {
+          "all": 4,
+          "any": 5,
+          "multi": 0,
+          "single": 4
+        },
+        "half_decay": {
+          "all": 4,
+          "any": 5,
+          "multi": 0,
+          "single": 4
+        },
+        "previous_source": {
+          "all": 4,
+          "any": 5,
+          "multi": 0,
+          "single": 4
+        },
+        "bm25": {
+          "all": 5,
+          "any": 6,
+          "multi": 0,
+          "single": 5
+        }
+      },
+      "oracle_complete": {
+        "multi": 6,
+        "single": 16
+      },
+      "discordant_bm25_vs_uniform": {
+        "bm25_only": 1
+      }
+    },
+    "conv-50": {
+      "turns": 568,
+      "eligible": {
+        "single": 114,
+        "multi": 41
+      },
+      "excluded": {
+        "unlabeled": 2,
+        "unresolved_turn": 1,
+        "adversarial": 46
+      },
+      "questions": 24,
+      "scores": {
+        "hybrid": {
+          "all": 5,
+          "any": 6,
+          "multi": 0,
+          "single": 5
+        },
+        "lexical": {
+          "all": 5,
+          "any": 6,
+          "multi": 0,
+          "single": 5
+        },
+        "metric": {
+          "all": 0,
+          "any": 0,
+          "multi": 0,
+          "single": 0
+        },
+        "uniform": {
+          "all": 5,
+          "any": 6,
+          "multi": 0,
+          "single": 5
+        },
+        "half_decay": {
+          "all": 5,
+          "any": 6,
+          "multi": 0,
+          "single": 5
+        },
+        "previous_source": {
+          "all": 5,
+          "any": 6,
+          "multi": 0,
+          "single": 5
+        },
+        "bm25": {
+          "all": 6,
+          "any": 7,
+          "multi": 0,
+          "single": 6
+        }
+      },
+      "oracle_complete": {
+        "multi": 8,
+        "single": 16
+      },
+      "discordant_bm25_vs_uniform": {
+        "bm25_only": 1
+      }
+    }
+  }
+}

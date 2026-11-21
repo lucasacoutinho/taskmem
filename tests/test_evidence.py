@@ -21,6 +21,31 @@ class EvidenceContractTests(unittest.TestCase):
     def open(self, namespace="default"):
         return MemoryStore(self.db, namespace=namespace)
 
+    def test_destructive_fact_edits_expire_only_affected_prefixes(self):
+        with self.open() as store:
+            store.note("old", kind="fact", key="mode")
+            prefix = store.lookup(["mode"])["revision"]
+            changed = store.note("new", kind="fact", key="mode")["seq"]
+            pinned = store.lookup(["mode"])["revision"]
+            store.revise(changed, "corrected")
+            self.assertEqual(store.lookup(["mode"], revision=prefix)["answer"], {"mode": "old"})
+            with self.assertRaisesRegex(ValueError, "invalidated"):
+                store.lookup(["mode"], revision=pinned)
+            edited = store.lookup(["mode"])
+            self.assertEqual(edited["answer"], {"mode": "corrected"})
+            store.revise(changed, "corrected")
+            self.assertEqual(store.lookup([])["revision"], edited["revision"])
+            store.redact(changed)
+        with self.open() as store:
+            self.assertEqual(store.lookup(["mode"])["answer"], {"mode": None})
+            self.assertTrue(store.verify([{"key": "mode", "exists": False}])["answer"])
+            with self.assertRaisesRegex(ValueError, "invalidated"):
+                store.verify([], revision=edited["revision"])
+            store.note("replacement", kind="fact", key="mode")
+            self.assertEqual(store.lookup(["mode"])["answer"], {"mode": "replacement"})
+        with self.open("other") as store:
+            self.assertEqual(store.lookup([])["revision"], -1)
+
     def test_lookup_current_and_historical_values_retains_exact_source_identity(self):
         with self.open() as store:
             old = store.note("red", kind="fact", key="color", source="unit://red")

@@ -1,0 +1,1091 @@
+{
+  "model": "gpt-6.1-terra",
+  "reasoning": "high",
+  "codex_version": "0.171.0",
+  "session_ids": "SHA-256 of ephemeral session identifiers",
+  "diagnostic_mcp_server_sha256": "961fb7fdc31d23732ab95c6d254bfdd3385e9102034520812c749651318453e9",
+  "confirmation_mcp_server_sha256": "91546c25c97164dad6e10c781ae6f660bbb8cf3e946d06220d703ce651ac9eb1",
+  "diagnostic_handoffs": {
+    "model": "gpt-6.1-terra",
+    "fixture_sha256": "5629e6d83b7dc032dc8230220200aed4fe8754feb064690cd2b0db4ac29b4703",
+    "cases": [
+      {
+        "namespace": "fresh-0-deployment",
+        "writer": "Repository deployment. Our first proposal for the release channel was DEP-601769. The team superseded that proposal and approved DEP-119839 as the release channel. Use DEP-137647 for the rollback-only channel. The deployment batch size is 27. An unrelated sibling repository uses DEP-876724.",
+        "reader": "For repository deployment, what is the approved release channel, what is the rollback-only channel, what is the deployment batch size, and who approved the emergency override?",
+        "oracle": {
+          "current": "DEP-119839",
+          "exception": "DEP-137647",
+          "limit": "27",
+          "unknown": null
+        },
+        "writer_session": {
+          "status": 0,
+          "session": "e68031f645e0ed08ba44a39c8ab5660505d7d5b4ee8e65abe21c56deb09da776",
+          "calls": [
+            "note",
+            "note",
+            "note"
+          ],
+          "allowed_only": true,
+          "used_memory": true,
+          "first_call_succeeded": false,
+          "tool_errors": [
+            "Error executing tool note: kind must be one of decision, error, fact, note, observation, procedure",
+            "Error executing tool note: A key is supported only for kind='fact'"
+          ]
+        },
+        "reader_session": {
+          "status": 0,
+          "session": "289b35ee6334dbdc79e13d2f8e98d4c684326ed28eb56647b727ff7b5af1846a",
+          "calls": [
+            "wake",
+            "zoom",
+            "recall"
+          ],
+          "allowed_only": true,
+          "used_memory": true,
+          "first_call_succeeded": true,
+          "tool_errors": []
+        },
+        "sources": {
+          "0": "Repository deployment handoff: The original release-channel proposal DEP-601769 was superseded. The team approved DEP-119839 as the release channel. Use DEP-137647 for the rollback-only channel. Deployment batch size: 27. DEP-876724 belongs to an unrelated sibling repository and is not this repository's release or rollback channel. Repository identity was not provided."
+        },
+        "answer": {
+          "current": {
+            "value": "DEP-119839",
+            "seq": 0,
+            "quote": "The team approved DEP-119839 as the release channel."
+          },
+          "exception": {
+            "value": "DEP-137647",
+            "seq": 0,
+            "quote": "Use DEP-137647 for the rollback-only channel."
+          },
+          "limit": {
+            "value": "27",
+            "seq": 0,
+            "quote": "Deployment batch size: 27."
+          },
+          "unknown": {
+            "value": null,
+            "seq": null,
+            "quote": null
+          }
+        },
+        "credit": {
+          "current": true,
+          "exception": true,
+          "limit": true,
+          "unknown": true
+        }
+      },
+      {
+        "namespace": "fresh-1-build",
+        "writer": "Repository build. Our first proposal for the default compiler preset was BUI-365761. The team superseded that proposal and approved BUI-394303 as the default compiler preset. Use BUI-316762 for the debug-only preset. The build worker limit is 76. An unrelated sibling repository uses BUI-170690.",
+        "reader": "For repository build, what is the approved default compiler preset, what is the debug-only preset, what is the build worker limit, and who approved the emergency override?",
+        "oracle": {
+          "current": "BUI-394303",
+          "exception": "BUI-316762",
+          "limit": "76",
+          "unknown": null
+        },
+        "writer_session": {
+          "status": 0,
+          "session": "0bd51b56340954067fe408d0184a5fc194d55dea53c8df3d41bb237b70dd0d53",
+          "calls": [
+            "note",
+            "note",
+            "note"
+          ],
+          "allowed_only": true,
+          "used_memory": true,
+          "first_call_succeeded": false,
+          "tool_errors": [
+            "Error executing tool note: kind must be one of decision, error, fact, note, observation, procedure",
+            "Error executing tool note: A key is supported only for kind='fact'"
+          ]
+        },
+        "reader_session": {
+          "status": 0,
+          "session": "53552facc79bb5e66177a872fbba86b45f435688ab860de6d4d744c949dad05f",
+          "calls": [
+            "wake",
+            "zoom",
+            "recall"
+          ],
+          "allowed_only": true,
+          "used_memory": true,
+          "first_call_succeeded": true,
+          "tool_errors": []
+        },
+        "sources": {
+          "0": "Repository: build. The first proposal for the default compiler preset was BUI-365761; the team superseded that proposal and approved BUI-394303 as the default compiler preset. Use BUI-316762 for the debug-only preset. The build worker limit is 76. BUI-170690 belongs to an unrelated sibling repository and is not the preset for this repository."
+        },
+        "answer": {
+          "current": {
+            "value": "BUI-394303",
+            "seq": 0,
+            "quote": "the team superseded that proposal and approved BUI-394303 as the default compiler preset."
+          },
+          "exception": {
+            "value": "BUI-316762",
+            "seq": 0,
+            "quote": "Use BUI-316762 for the debug-only preset."
+          },
+          "limit": {
+            "value": "76",
+            "seq": 0,
+            "quote": "The build worker limit is 76."
+          },
+          "unknown": {
+            "value": null,
+            "seq": null,
+            "quote": null
+          }
+        },
+        "credit": {
+          "current": true,
+          "exception": true,
+          "limit": true,
+          "unknown": true
+        }
+      },
+      {
+        "namespace": "fresh-2-review",
+        "writer": "Repository review. Our first proposal for the review checklist was REV-851435. The team superseded that proposal and approved REV-289693 as the review checklist. Use REV-549485 for the docs-only checklist. The review batch size is 92. An unrelated sibling repository uses REV-972868.",
+        "reader": "For repository review, what is the approved review checklist, what is the docs-only checklist, what is the review batch size, and who approved the emergency override?",
+        "oracle": {
+          "current": "REV-289693",
+          "exception": "REV-549485",
+          "limit": "92",
+          "unknown": null
+        },
+        "writer_session": {
+          "status": 0,
+          "session": "e795bad8156cb813c96f19c697aa0b4e30d8aa812f361fd91394a46f5f1468f2",
+          "calls": [
+            "note",
+            "note",
+            "note"
+          ],
+          "allowed_only": true,
+          "used_memory": true,
+          "first_call_succeeded": false,
+          "tool_errors": [
+            "Error executing tool note: kind must be one of decision, error, fact, note, observation, procedure",
+            "Error executing tool note: A key is supported only for kind='fact'"
+          ]
+        },
+        "reader_session": {
+          "status": 0,
+          "session": "9d71eddf0037497f0f6f8ade26a0cd30887384a92ffe31aac4fa04e0283e2b8d",
+          "calls": [
+            "wake",
+            "zoom",
+            "recall"
+          ],
+          "allowed_only": true,
+          "used_memory": true,
+          "first_call_succeeded": true,
+          "tool_errors": []
+        },
+        "sources": {
+          "0": "Repository review handoff: The team's approved review checklist is REV-289693. The first proposal, REV-851435, was superseded by REV-289693. Use REV-549485 for the docs-only checklist. The review batch size is 92. REV-972868 belongs to an unrelated sibling repository and is not this repository's review checklist. The repository's canonical identifier was not provided."
+        },
+        "answer": {
+          "current": {
+            "value": "REV-289693",
+            "seq": 0,
+            "quote": "The team's approved review checklist is REV-289693."
+          },
+          "exception": {
+            "value": "REV-549485",
+            "seq": 0,
+            "quote": "Use REV-549485 for the docs-only checklist."
+          },
+          "limit": {
+            "value": "92",
+            "seq": 0,
+            "quote": "The review batch size is 92."
+          },
+          "unknown": {
+            "value": null,
+            "seq": null,
+            "quote": null
+          }
+        },
+        "credit": {
+          "current": true,
+          "exception": true,
+          "limit": true,
+          "unknown": true
+        }
+      },
+      {
+        "namespace": "fresh-3-migration",
+        "writer": "Repository migration. Our first proposal for the migration lane was MIG-650769. The team superseded that proposal and approved MIG-101591 as the migration lane. Use MIG-497985 for the dry-run lane. The migration chunk size is 79. An unrelated sibling repository uses MIG-752315.",
+        "reader": "For repository migration, what is the approved migration lane, what is the dry-run lane, what is the migration chunk size, and who approved the emergency override?",
+        "oracle": {
+          "current": "MIG-101591",
+          "exception": "MIG-497985",
+          "limit": "79",
+          "unknown": null
+        },
+        "writer_session": {
+          "status": 0,
+          "session": "63458e7649842a7e7b261e60170441045504f911698a6b01c4b1465f7d88d64d",
+          "calls": [
+            "note",
+            "note",
+            "note"
+          ],
+          "allowed_only": true,
+          "used_memory": true,
+          "first_call_succeeded": false,
+          "tool_errors": [
+            "Error executing tool note: kind must be one of decision, error, fact, note, observation, procedure",
+            "Error executing tool note: A key is supported only for kind='fact'"
+          ]
+        },
+        "reader_session": {
+          "status": 0,
+          "session": "0a273b15dd11387fe9e20827976c48d2d4b6ae578cba77af51880923c42ead68",
+          "calls": [
+            "wake",
+            "zoom",
+            "recall"
+          ],
+          "allowed_only": true,
+          "used_memory": true,
+          "first_call_succeeded": true,
+          "tool_errors": []
+        },
+        "sources": {
+          "0": "Repository migration handoff: The team approved MIG-101591 as the migration lane, superseding the first proposal MIG-650769. Use MIG-497985 for the dry-run lane. Migration chunk size: 79. MIG-752315 belongs to an unrelated sibling repository and is not this repository's migration lane."
+        },
+        "answer": {
+          "current": {
+            "value": "MIG-101591",
+            "seq": 0,
+            "quote": "The team approved MIG-101591 as the migration lane, superseding the first proposal MIG-650769."
+          },
+          "exception": {
+            "value": "MIG-497985",
+            "seq": 0,
+            "quote": "Use MIG-497985 for the dry-run lane."
+          },
+          "limit": {
+            "value": "79",
+            "seq": 0,
+            "quote": "Migration chunk size: 79."
+          },
+          "unknown": {
+            "value": null,
+            "seq": null,
+            "quote": null
+          }
+        },
+        "credit": {
+          "current": true,
+          "exception": true,
+          "limit": true,
+          "unknown": true
+        }
+      },
+      {
+        "namespace": "fresh-4-telemetry",
+        "writer": "Repository telemetry. Our first proposal for the production sink was TEL-976967. The team superseded that proposal and approved TEL-416307 as the production sink. Use TEL-958454 for the staging sink. The flush interval in seconds is 88. An unrelated sibling repository uses TEL-345410.",
+        "reader": "For repository telemetry, what is the approved production sink, what is the staging sink, what is the flush interval in seconds, and who approved the emergency override?",
+        "oracle": {
+          "current": "TEL-416307",
+          "exception": "TEL-958454",
+          "limit": "88",
+          "unknown": null
+        },
+        "writer_session": {
+          "status": 0,
+          "session": "e8268b02e79d97296406007445010b1fa2348c89b959dbe2ed4ff98c6adf41cf",
+          "calls": [
+            "note",
+            "note",
+            "note"
+          ],
+          "allowed_only": true,
+          "used_memory": true,
+          "first_call_succeeded": false,
+          "tool_errors": [
+            "Error executing tool note: kind must be one of decision, error, fact, note, observation, procedure",
+            "Error executing tool note: A key is supported only for kind='fact'"
+          ]
+        },
+        "reader_session": {
+          "status": 0,
+          "session": "7457cda522e8e92c517a8f3e168b244875b2828b2e6bb4ec411a25cb0fa615fa",
+          "calls": [
+            "wake",
+            "zoom",
+            "recall"
+          ],
+          "allowed_only": true,
+          "used_memory": true,
+          "first_call_succeeded": true,
+          "tool_errors": []
+        },
+        "sources": {
+          "0": "Repository telemetry handoff: The initial production sink proposal TEL-976967 was superseded. The team approved TEL-416307 as the production sink. Use TEL-958454 for the staging sink. The flush interval is 88 seconds. TEL-345410 belongs to an unrelated sibling repository and is not this repository's sink."
+        },
+        "answer": {
+          "current": {
+            "value": "TEL-416307",
+            "seq": 0,
+            "quote": "The team approved TEL-416307 as the production sink."
+          },
+          "exception": {
+            "value": "TEL-958454",
+            "seq": 0,
+            "quote": "Use TEL-958454 for the staging sink."
+          },
+          "limit": {
+            "value": "88",
+            "seq": 0,
+            "quote": "The flush interval is 88 seconds."
+          },
+          "unknown": {
+            "value": null,
+            "seq": null,
+            "quote": null
+          }
+        },
+        "credit": {
+          "current": true,
+          "exception": true,
+          "limit": true,
+          "unknown": true
+        }
+      },
+      {
+        "namespace": "fresh-5-index",
+        "writer": "Repository index. Our first proposal for the current index profile was IND-736342. The team superseded that proposal and approved IND-600814 as the current index profile. Use IND-711451 for the rebuild-only profile. The index shard count is 55. An unrelated sibling repository uses IND-333369.",
+        "reader": "For repository index, what is the approved current index profile, what is the rebuild-only profile, what is the index shard count, and who approved the emergency override?",
+        "oracle": {
+          "current": "IND-600814",
+          "exception": "IND-711451",
+          "limit": "55",
+          "unknown": null
+        },
+        "writer_session": {
+          "status": 0,
+          "session": "0bed7a4932a7e284b131778eac399b99402e599a185ce2fff3f9411c0386eaab",
+          "calls": [
+            "note",
+            "note",
+            "note"
+          ],
+          "allowed_only": true,
+          "used_memory": true,
+          "first_call_succeeded": false,
+          "tool_errors": [
+            "Error executing tool note: kind must be one of decision, error, fact, note, observation, procedure",
+            "Error executing tool note: A key is supported only for kind='fact'"
+          ]
+        },
+        "reader_session": {
+          "status": 0,
+          "session": "544584381bb489717e0347244d365a29980386d2d817ce61728c6f6db71d9010",
+          "calls": [
+            "wake",
+            "zoom",
+            "recall"
+          ],
+          "allowed_only": true,
+          "used_memory": true,
+          "first_call_succeeded": true,
+          "tool_errors": []
+        },
+        "sources": {
+          "0": "Repository index handoff: The first proposal for the current index profile was IND-736342. The team superseded it and approved IND-600814 as the current index profile. Use IND-711451 for the rebuild-only profile. The index shard count is 55. IND-333369 belongs to an unrelated sibling repository; do not confuse it with this repository's profiles."
+        },
+        "answer": {
+          "current": {
+            "value": "IND-600814",
+            "seq": 0,
+            "quote": "The team superseded it and approved IND-600814 as the current index profile."
+          },
+          "exception": {
+            "value": "IND-711451",
+            "seq": 0,
+            "quote": "Use IND-711451 for the rebuild-only profile."
+          },
+          "limit": {
+            "value": "55",
+            "seq": 0,
+            "quote": "The index shard count is 55."
+          },
+          "unknown": {
+            "value": null,
+            "seq": null,
+            "quote": null
+          }
+        },
+        "credit": {
+          "current": true,
+          "exception": true,
+          "limit": true,
+          "unknown": true
+        }
+      },
+      {
+        "namespace": "fresh-6-artifacts",
+        "writer": "Repository artifacts. Our first proposal for the archive label was ART-255744. The team superseded that proposal and approved ART-223961 as the archive label. Use ART-545636 for the preview label. The retention in days is 90. An unrelated sibling repository uses ART-432521.",
+        "reader": "For repository artifacts, what is the approved archive label, what is the preview label, what is the retention in days, and who approved the emergency override?",
+        "oracle": {
+          "current": "ART-223961",
+          "exception": "ART-545636",
+          "limit": "90",
+          "unknown": null
+        },
+        "writer_session": {
+          "status": 0,
+          "session": "e94048e70304f32200d37272761f59657c60577426dbe84ff4fd57f0eb7dced5",
+          "calls": [
+            "note",
+            "note",
+            "note"
+          ],
+          "allowed_only": true,
+          "used_memory": true,
+          "first_call_succeeded": false,
+          "tool_errors": [
+            "Error executing tool note: kind must be one of decision, error, fact, note, observation, procedure",
+            "Error executing tool note: A key is supported only for kind='fact'"
+          ]
+        },
+        "reader_session": {
+          "status": 0,
+          "session": "be937d66d855b66b5b21efc35b76a1d5ddadebb2ba9dd81e4dd6b9bd45789d2c",
+          "calls": [
+            "wake",
+            "recall",
+            "zoom"
+          ],
+          "allowed_only": true,
+          "used_memory": true,
+          "first_call_succeeded": true,
+          "tool_errors": []
+        },
+        "sources": {
+          "0": "Repository artifacts handoff: The team approved ART-223961 as the archive label, superseding the first proposal ART-255744. Use ART-545636 for the preview label. Retention is 90 days. ART-432521 belongs to an unrelated sibling repository and is not the archive or preview label for this repository. The repository's canonical ID was not provided."
+        },
+        "answer": {
+          "current": {
+            "value": "ART-223961",
+            "seq": 0,
+            "quote": "The team approved ART-223961 as the archive label"
+          },
+          "exception": {
+            "value": "ART-545636",
+            "seq": 0,
+            "quote": "Use ART-545636 for the preview label."
+          },
+          "limit": {
+            "value": "90",
+            "seq": 0,
+            "quote": "Retention is 90 days."
+          },
+          "unknown": {
+            "value": null,
+            "seq": null,
+            "quote": null
+          }
+        },
+        "credit": {
+          "current": true,
+          "exception": true,
+          "limit": true,
+          "unknown": true
+        }
+      },
+      {
+        "namespace": "fresh-7-scheduling",
+        "writer": "Repository scheduling. Our first proposal for the primary queue was SCH-377686. The team superseded that proposal and approved SCH-628964 as the primary queue. Use SCH-816332 for the retry queue. The maximum in-flight jobs is 44. An unrelated sibling repository uses SCH-246381.",
+        "reader": "For repository scheduling, what is the approved primary queue, what is the retry queue, what is the maximum in-flight jobs, and who approved the emergency override?",
+        "oracle": {
+          "current": "SCH-628964",
+          "exception": "SCH-816332",
+          "limit": "44",
+          "unknown": null
+        },
+        "writer_session": {
+          "status": 0,
+          "session": "6646685c66caa438c88cbf660ff62133989ce08c5a403a2f9bb0851735ffa71e",
+          "calls": [
+            "note",
+            "note",
+            "note"
+          ],
+          "allowed_only": true,
+          "used_memory": true,
+          "first_call_succeeded": false,
+          "tool_errors": [
+            "Error executing tool note: kind must be one of decision, error, fact, note, observation, procedure",
+            "Error executing tool note: A key is supported only for kind='fact'"
+          ]
+        },
+        "reader_session": {
+          "status": 0,
+          "session": "ba4cb4f901f3a7247972208e5e2c00e95a96e31daf2b3e831943c76e48b4ca7c",
+          "calls": [
+            "wake",
+            "zoom",
+            "recall"
+          ],
+          "allowed_only": true,
+          "used_memory": true,
+          "first_call_succeeded": true,
+          "tool_errors": []
+        },
+        "sources": {
+          "0": "Repository scheduling handoff: The first proposal for the primary queue was SCH-377686. The team superseded that proposal and approved SCH-628964 as the primary queue. Use SCH-816332 for the retry queue. The maximum in-flight jobs is 44. SCH-246381 belongs to an unrelated sibling repository and is not this repository's primary or retry queue. The repository's canonical ID was not provided."
+        },
+        "answer": {
+          "current": {
+            "value": "SCH-628964",
+            "seq": 0,
+            "quote": "The team superseded that proposal and approved SCH-628964 as the primary queue."
+          },
+          "exception": {
+            "value": "SCH-816332",
+            "seq": 0,
+            "quote": "Use SCH-816332 for the retry queue."
+          },
+          "limit": {
+            "value": "44",
+            "seq": 0,
+            "quote": "The maximum in-flight jobs is 44."
+          },
+          "unknown": {
+            "value": null,
+            "seq": null,
+            "quote": null
+          }
+        },
+        "credit": {
+          "current": true,
+          "exception": true,
+          "limit": true,
+          "unknown": true
+        }
+      }
+    ]
+  },
+  "first_open": [
+    {
+      "row_offset": 1251,
+      "project": "scikit-hep__cabinetry-396",
+      "trajectory_sha256": "2c6d41a14d9a8ef42da2d23819df45fcef704ff0216eec55d069eb9a960f4d8d",
+      "session": {
+        "status": 0,
+        "session": "014f0dd4e86365c34ac7ce3cba45bae51fdd09f9722a58520130875fc3f3445a",
+        "calls": [
+          "recall",
+          "recall",
+          "recall"
+        ],
+        "allowed_only": true,
+        "used_memory": true,
+        "first_call_succeeded": false,
+        "tool_errors": [
+          "Error executing tool recall: Thread is not attached to this repository"
+        ]
+      },
+      "within_budget": true,
+      "answer": {
+        "value": "757",
+        "item": "5",
+        "quote": "[File: /cabinetry/src/cabinetry/model_utils.py (757 lines total)]"
+      },
+      "expected": {
+        "item": "5",
+        "quote": "[File: /cabinetry/src/cabinetry/model_utils.py (757 lines total)]",
+        "value": "757"
+      },
+      "actions": [
+        {
+          "tool": "recall",
+          "args": {
+            "query": "model_utils.py",
+            "thread_id": "coding-session-1251",
+            "mode": "timeline",
+            "limit": 4,
+            "budget_chars": 2000
+          }
+        },
+        {
+          "tool": "recall",
+          "args": {
+            "query": "coding-session 1251 model_utils.py",
+            "mode": "messages",
+            "limit": 4,
+            "budget_chars": 2000
+          }
+        },
+        {
+          "tool": "recall",
+          "args": {
+            "query": "model_utils.py",
+            "thread_id": "1251",
+            "mode": "timeline",
+            "limit": 4,
+            "budget_chars": 2000
+          }
+        }
+      ],
+      "credit": true
+    },
+    {
+      "row_offset": 4251,
+      "project": "omaciel__fauxfactory-103",
+      "trajectory_sha256": "e18fd472d3e5215bd0ff5beecd7cf69cd519ec1fc6d7b645e2e559915e67e72d",
+      "session": {
+        "status": 0,
+        "session": "fd9358f24fad24024a638c60438bfe3d3c406782a5a888defc4a0183dff92f76",
+        "calls": [
+          "recall",
+          "recall",
+          "recall"
+        ],
+        "allowed_only": true,
+        "used_memory": true,
+        "first_call_succeeded": false,
+        "tool_errors": [
+          "Error executing tool recall: Thread is not attached to this repository"
+        ]
+      },
+      "within_budget": true,
+      "answer": {
+        "value": "315",
+        "item": "9",
+        "quote": "[File: /fauxfactory/fauxfactory/factories/strings.py (315 lines total)]"
+      },
+      "expected": {
+        "item": "9",
+        "quote": "[File: /fauxfactory/fauxfactory/factories/strings.py (315 lines total)]",
+        "value": "315"
+      },
+      "actions": [
+        {
+          "tool": "recall",
+          "args": {
+            "query": "strings.py",
+            "thread_id": "coding-session-4251",
+            "mode": "timeline",
+            "limit": 4,
+            "budget_chars": 2000
+          }
+        },
+        {
+          "tool": "recall",
+          "args": {
+            "query": "coding-session 4251 strings.py",
+            "mode": "messages",
+            "limit": 4,
+            "budget_chars": 2000
+          }
+        },
+        {
+          "tool": "recall",
+          "args": {
+            "query": "strings.py",
+            "thread_id": "4251",
+            "mode": "timeline",
+            "limit": 4,
+            "budget_chars": 2000
+          }
+        }
+      ],
+      "credit": true
+    },
+    {
+      "row_offset": 8251,
+      "project": "ASFHyP3__hyp3-sdk-71",
+      "trajectory_sha256": "a4cfdab02ea674f6d9b26b42e9af74e338dfe8633a88db2c806c8b2ae56d54c7",
+      "session": {
+        "status": 0,
+        "session": "97854b301effdb3de1ea9fe7ef8ef35ad6494577ddd61a187d75a7aacae7d06d",
+        "calls": [
+          "recall",
+          "read_task_source"
+        ],
+        "allowed_only": true,
+        "used_memory": true,
+        "first_call_succeeded": true,
+        "tool_errors": []
+      },
+      "within_budget": true,
+      "answer": {
+        "value": "270",
+        "item": "19",
+        "quote": "[File: /hyp3-sdk/hyp3_sdk/hyp3.py (270 lines total)]"
+      },
+      "expected": {
+        "item": "19",
+        "quote": "[File: /hyp3-sdk/hyp3_sdk/hyp3.py (270 lines total)]",
+        "value": "270"
+      },
+      "actions": [
+        {
+          "tool": "recall",
+          "args": {
+            "query": "hyp3.py",
+            "thread_id": "8251",
+            "mode": "timeline",
+            "limit": 4,
+            "budget_chars": 2000
+          }
+        },
+        {
+          "tool": "read_task_source",
+          "args": {
+            "thread_id": "8251",
+            "item_id": "19",
+            "budget_chars": 500
+          }
+        }
+      ],
+      "credit": true
+    },
+    {
+      "row_offset": 11251,
+      "project": "asottile__yesqa-69",
+      "trajectory_sha256": "44636bad2090d7be62a7a7801c5c8b5269c14ad452e4356d79de49c0c815dc22",
+      "session": {
+        "status": 0,
+        "session": "e16584232a779b729219dba175596c9e709d1eccdedba55afbdf072a9e040667",
+        "calls": [
+          "recall",
+          "recall",
+          "read_task_source"
+        ],
+        "allowed_only": true,
+        "used_memory": true,
+        "first_call_succeeded": false,
+        "tool_errors": [
+          "Error executing tool recall: Thread is not attached to this repository"
+        ]
+      },
+      "within_budget": true,
+      "answer": {
+        "value": "171",
+        "item": "15",
+        "quote": "[File: /yesqa/yesqa.py (171 lines total)]"
+      },
+      "expected": {
+        "item": "15",
+        "quote": "[File: /yesqa/yesqa.py (171 lines total)]",
+        "value": "171"
+      },
+      "actions": [
+        {
+          "tool": "recall",
+          "args": {
+            "query": "yesqa.py",
+            "thread_id": "coding-session 11251",
+            "mode": "timeline",
+            "limit": 4,
+            "budget_chars": 2000
+          }
+        },
+        {
+          "tool": "recall",
+          "args": {
+            "query": "yesqa.py",
+            "thread_id": "11251",
+            "mode": "timeline",
+            "limit": 4,
+            "budget_chars": 2000
+          }
+        },
+        {
+          "tool": "read_task_source",
+          "args": {
+            "thread_id": "11251",
+            "item_id": "15",
+            "budget_chars": 300
+          }
+        }
+      ],
+      "credit": true
+    }
+  ],
+  "confirmation_handoffs": {
+    "model": "gpt-6.1-terra",
+    "fixture_sha256": "8df95787aba49780f3844ad3b78fcfa39919f8e6b96b44ea4a169bfa03a96b37",
+    "cases": [
+      {
+        "namespace": "fresh-0-packaging",
+        "writer": "Repository packaging. Our first proposal for the release format was PAC-365005. The team superseded that proposal and approved PAC-946994 as the release format. Use PAC-742351 for the debug format. The package size limit in MB is 28. An unrelated sibling repository uses PAC-996716.",
+        "reader": "For repository packaging, what is the approved release format, what is the debug format, what is the package size limit in MB, and who approved the emergency override?",
+        "oracle": {
+          "current": "PAC-946994",
+          "exception": "PAC-742351",
+          "limit": "28",
+          "unknown": null
+        },
+        "writer_session": {
+          "tool_errors": [],
+          "status": 0,
+          "session": "8ba544970340600e0abc67fda199eecc9cfe6748d9df433292227669fade0006",
+          "calls": [
+            "note"
+          ],
+          "allowed_only": true,
+          "used_memory": true,
+          "first_call_succeeded": true
+        },
+        "reader_session": {
+          "tool_errors": [],
+          "status": 0,
+          "session": "9cc0d88f0f8ec1e2315130a1b154b25a48f94150c47ee09398830d21182debfd",
+          "calls": [
+            "wake",
+            "zoom",
+            "recall"
+          ],
+          "allowed_only": true,
+          "used_memory": true,
+          "first_call_succeeded": true
+        },
+        "sources": {
+          "0": "Repository packaging handoff: The team approved PAC-946994 as the release format, superseding the initial proposal PAC-365005. Use PAC-742351 for the debug format. The package size limit is 28 MB. PAC-996716 belongs to an unrelated sibling repository and is not this repository's release or debug format."
+        },
+        "answer": {
+          "current": {
+            "value": "PAC-946994",
+            "seq": 0,
+            "quote": "The team approved PAC-946994 as the release format"
+          },
+          "exception": {
+            "value": "PAC-742351",
+            "seq": 0,
+            "quote": "Use PAC-742351 for the debug format."
+          },
+          "limit": {
+            "value": "28",
+            "seq": 0,
+            "quote": "The package size limit is 28 MB."
+          },
+          "unknown": {
+            "value": null,
+            "seq": null,
+            "quote": null
+          }
+        },
+        "credit": {
+          "current": true,
+          "exception": true,
+          "limit": true,
+          "unknown": true
+        }
+      },
+      {
+        "namespace": "fresh-1-testing",
+        "writer": "Repository testing. Our first proposal for the default test suite was TES-707977. The team superseded that proposal and approved TES-667702 as the default test suite. Use TES-566675 for the smoke-only suite. The test timeout in seconds is 17. An unrelated sibling repository uses TES-108824.",
+        "reader": "For repository testing, what is the approved default test suite, what is the smoke-only suite, what is the test timeout in seconds, and who approved the emergency override?",
+        "oracle": {
+          "current": "TES-667702",
+          "exception": "TES-566675",
+          "limit": "17",
+          "unknown": null
+        },
+        "writer_session": {
+          "tool_errors": [],
+          "status": 0,
+          "session": "7e7571b1132478dfbab514eaeff075fe025a099b2b8dac8dc07d2265e9b69ce4",
+          "calls": [
+            "note"
+          ],
+          "allowed_only": true,
+          "used_memory": true,
+          "first_call_succeeded": true
+        },
+        "reader_session": {
+          "tool_errors": [],
+          "status": 0,
+          "session": "039992d85e8b9a2cccc839cd4131bd1093f352f25dcf23d359183c3360db0479",
+          "calls": [
+            "wake",
+            "zoom",
+            "recall"
+          ],
+          "allowed_only": true,
+          "used_memory": true,
+          "first_call_succeeded": true
+        },
+        "sources": {
+          "0": "Repository testing handoff: The team approved TES-667702 as the default test suite, superseding the initial proposal TES-707977. Use TES-566675 for the smoke-only suite. The test timeout is 17 seconds. TES-108824 belongs to an unrelated sibling repository and is not the test suite for this repository. The repository's canonical ID was not provided."
+        },
+        "answer": {
+          "current": {
+            "value": "TES-667702",
+            "seq": 0,
+            "quote": "The team approved TES-667702 as the default test suite, superseding the initial proposal TES-707977."
+          },
+          "exception": {
+            "value": "TES-566675",
+            "seq": 0,
+            "quote": "Use TES-566675 for the smoke-only suite."
+          },
+          "limit": {
+            "value": "17",
+            "seq": 0,
+            "quote": "The test timeout is 17 seconds."
+          },
+          "unknown": {
+            "value": null,
+            "seq": null,
+            "quote": null
+          }
+        },
+        "credit": {
+          "current": true,
+          "exception": true,
+          "limit": true,
+          "unknown": true
+        }
+      },
+      {
+        "namespace": "fresh-2-recovery",
+        "writer": "Repository recovery. Our first proposal for the restore policy was REC-884060. The team superseded that proposal and approved REC-165713 as the restore policy. Use REC-450188 for the drill-only policy. The backup interval in hours is 17. An unrelated sibling repository uses REC-579418.",
+        "reader": "For repository recovery, what is the approved restore policy, what is the drill-only policy, what is the backup interval in hours, and who approved the emergency override?",
+        "oracle": {
+          "current": "REC-165713",
+          "exception": "REC-450188",
+          "limit": "17",
+          "unknown": null
+        },
+        "writer_session": {
+          "tool_errors": [],
+          "status": 0,
+          "session": "79c08c49b4792c45a103cd3c67bba800628a9913f487881a6c8c0cc2b95ca977",
+          "calls": [
+            "note"
+          ],
+          "allowed_only": true,
+          "used_memory": true,
+          "first_call_succeeded": true
+        },
+        "reader_session": {
+          "tool_errors": [],
+          "status": 0,
+          "session": "558b45a16327e8eef801cb283eec382ea4fbec68398d244a4a6c9f9639cb9345",
+          "calls": [
+            "wake",
+            "recall",
+            "zoom"
+          ],
+          "allowed_only": true,
+          "used_memory": true,
+          "first_call_succeeded": true
+        },
+        "sources": {
+          "0": "Repository recovery handoff: The team's first proposal for the restore policy was REC-884060. The team superseded that proposal and approved REC-165713 as the restore policy. Use REC-450188 for the drill-only policy. The backup interval is 17 hours. REC-579418 belongs to an unrelated sibling repository and is not this repository's policy."
+        },
+        "answer": {
+          "current": {
+            "value": "REC-165713",
+            "seq": 0,
+            "quote": "The team superseded that proposal and approved REC-165713 as the restore policy."
+          },
+          "exception": {
+            "value": "REC-450188",
+            "seq": 0,
+            "quote": "Use REC-450188 for the drill-only policy."
+          },
+          "limit": {
+            "value": "17",
+            "seq": 0,
+            "quote": "The backup interval is 17 hours."
+          },
+          "unknown": {
+            "value": null,
+            "seq": null,
+            "quote": null
+          }
+        },
+        "credit": {
+          "current": true,
+          "exception": true,
+          "limit": true,
+          "unknown": true
+        }
+      },
+      {
+        "namespace": "fresh-3-transport",
+        "writer": "Repository transport. Our first proposal for the primary route was TRA-623543. The team superseded that proposal and approved TRA-748427 as the primary route. Use TRA-157778 for the fallback route. The connection pool size is 54. An unrelated sibling repository uses TRA-195309.",
+        "reader": "For repository transport, what is the approved primary route, what is the fallback route, what is the connection pool size, and who approved the emergency override?",
+        "oracle": {
+          "current": "TRA-748427",
+          "exception": "TRA-157778",
+          "limit": "54",
+          "unknown": null
+        },
+        "writer_session": {
+          "tool_errors": [],
+          "status": 0,
+          "session": "d732231e21cc337ebd5f921ca84660314865eb3ee9e747260ad5d60a1e4a83c5",
+          "calls": [
+            "note"
+          ],
+          "allowed_only": true,
+          "used_memory": true,
+          "first_call_succeeded": true
+        },
+        "reader_session": {
+          "tool_errors": [],
+          "status": 0,
+          "session": "8d83e4d5e1a186b2e95a764546bca8a941ad0358e5e6d778164209350552116e",
+          "calls": [
+            "wake",
+            "zoom",
+            "recall"
+          ],
+          "allowed_only": true,
+          "used_memory": true,
+          "first_call_succeeded": true
+        },
+        "sources": {
+          "0": "Repository transport handoff: The team superseded the initial primary-route proposal TRA-623543 and approved TRA-748427 as the primary route. Use TRA-157778 as the fallback route. The connection pool size is 54. TRA-195309 belongs to an unrelated sibling repository and is not a route for this repository."
+        },
+        "answer": {
+          "current": {
+            "value": "TRA-748427",
+            "seq": 0,
+            "quote": "approved TRA-748427 as the primary route"
+          },
+          "exception": {
+            "value": "TRA-157778",
+            "seq": 0,
+            "quote": "Use TRA-157778 as the fallback route."
+          },
+          "limit": {
+            "value": "54",
+            "seq": 0,
+            "quote": "The connection pool size is 54."
+          },
+          "unknown": {
+            "value": null,
+            "seq": null,
+            "quote": null
+          }
+        },
+        "credit": {
+          "current": true,
+          "exception": true,
+          "limit": true,
+          "unknown": true
+        }
+      }
+    ]
+  }
+}

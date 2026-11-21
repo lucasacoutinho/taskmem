@@ -1,4 +1,8 @@
-# Task-Sufficient Memory — research prototype v0.4
+# Causal Memory Under Future Tasks
+
+Theory v0.8 is the edition used by the TaskMem scoped interpreter. Pages 5–6 develop the example of reading a user instruction in one repository and deciding what carries over to another. [Current paper](Causal_Memory_Theory_v0_8.pdf) · [Standalone LaTeX](Causal_Memory_Theory_v0_8.tex) · [Paper-to-code mapping](../docs/THEORY.md)
+
+## Task-Sufficient Memory — research prototype v0.4
 
 **Revision-Consistent Evidence and Costed Recall** connects the broad foundations
 from v0.3 to a restricted executable memory contract. The manuscript distinguishes

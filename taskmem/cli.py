@@ -27,6 +27,15 @@ def add_store_options(parser: argparse.ArgumentParser) -> None:
         "--namespace", default=os.environ.get("TASKMEM_NAMESPACE", "default"),
         help="Memory scope (TASKMEM_NAMESPACE; default: default)",
     )
+    parser.add_argument("--profile-owner", default=os.environ.get("TASKMEM_PROFILE_OWNER"),
+                        help="Shared user profile in this database (default: the evidence namespace)")
+
+
+def add_create_option(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--no-create", action="store_true",
+        help="Fail when the database file is missing instead of creating it",
+    )
 
 
 def resolve_db(db: str) -> str:
@@ -45,7 +54,7 @@ def _positive_int(value: str) -> int:
 
 def _sequence_number(value: str) -> int:
     try:
-        number = int(value)
+        number = int(value.removeprefix("#"))
     except ValueError as exc:
         raise argparse.ArgumentTypeError("must be an integer") from exc
     if number < 0:
@@ -120,11 +129,50 @@ def build_parser() -> argparse.ArgumentParser:
         description="Local source-preserving memory. Options --db/--namespace precede the command.",
     )
     add_store_options(parser)
+    add_create_option(parser)
     # Report the code being executed even when a source checkout shadows an
     # older distribution's metadata elsewhere on sys.path.
     from . import __version__
     parser.add_argument("--version", action="version", version=f"TaskMem {__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
+
+    lookup = commands.add_parser("read-fact", help="Check one exact current fact key in the selected namespace")
+    lookup.add_argument("key")
+    lookup.add_argument("--budget-chars", default=8000, type=_budget_chars)
+    theory = commands.add_parser("theory", help="Evaluate finite instances of the v0.8 memory theory")
+    theory.add_argument("family", help="Use catalog for operations and examples")
+    theory.add_argument("operation", nargs="?")
+    _payload_options(theory, "arguments")
+    formal = commands.add_parser("export-theory", help="Export the complete pinned Lean proof project")
+    formal.add_argument("directory")
+    models = commands.add_parser("model-list", help="List the named streams in this namespace")
+    models.add_argument("--after", default="")
+    models.add_argument("--limit", type=_positive_int, default=16)
+    model = commands.add_parser("model-create", help="Initialize a register, machine portfolio or finite temporal realization")
+    model.add_argument("name")
+    model.add_argument("family", choices=("register", "machine", "temporal"))
+    _payload_options(model, "specification")
+    advance = commands.add_parser("model-advance", help="Apply one event to a named model")
+    advance.add_argument("name")
+    advance.add_argument("expected_version", type=_sequence_number)
+    _payload_options(advance, "event")
+    read_model = commands.add_parser("model-read", help="Read a temporal statistic, inspect a model, or decode an age or candidate")
+    read_model.add_argument("name")
+    read_model.add_argument("query", type=_sequence_number, nargs="?")
+    commands.add_parser("build-register", help="Build the optional pinned Lean packed-register engine")
+    commands.add_parser("build-profile", help="Build the optional pinned Lean engine in the user cache")
+    profile = commands.add_parser("profile", help="Read effective instructions for one repository")
+    profile.add_argument("repository")
+    interpret = commands.add_parser("interpret", help="Interpret one attributed turn with the scoped Lean engine")
+    interpret.add_argument("--repository", required=True, help="Canonical active repository ID")
+    _payload_options(interpret)
+    interpret.add_argument("--conversation", required=True, help="Stable conversation ID for clarification replies")
+    interpret.add_argument("--turn-id", required=True, help="Stable ID for this turn and its retries")
+    interpret.add_argument("--direct", action="store_true", help="Input is an original direct user instruction")
+    interpret.add_argument("--known", action="append", help="Known repository ID; repeat for additional repositories")
+    interpret.add_argument("--change", help="Active change ID in this repository")
+    interpret.add_argument("--style", action="append", dest="styles", help="Additional style phrase")
+    interpret.add_argument("--check", action="append", dest="checks", help="Additional review-check phrase")
 
     note = commands.add_parser("note", help="Append a source event")
     _payload_options(note)
@@ -147,17 +195,39 @@ def build_parser() -> argparse.ArgumentParser:
     verify.epilog = 'Claims JSON: [{"key":"project.database","equals":"SQLite"}, {"key":"deploy.ready","exists":true}]. Values compare exact text; unresolved is not false.'
 
     recall = commands.add_parser("recall", help="Retrieve evidence for a query")
-    recall.add_argument("query")
-    recall.add_argument("--limit", type=_positive_int, default=8)
-    recall.add_argument("--budget-chars", type=_budget_chars, default=6000)
-    recall.add_argument("--mode", choices=("hybrid", "lexical", "metric"), default="hybrid")
-    recall.add_argument("--include-superseded", action="store_true", help="Include explicitly labeled fact history")
+    _payload_options(recall, "query")
+    original = commands.add_parser("read-task-source", help="Expand a completed message from an attached task")
+    original.add_argument("thread_id")
+    original.add_argument("item_id")
+    original.add_argument("--offset", type=_sequence_number, default=0)
+    original.add_argument("--budget-chars", type=_positive_int, default=4000)
+    status_cmd = commands.add_parser("task-status", help="Read the latest checked report or recent progress")
+    status_cmd.add_argument("thread_id")
+    status_cmd.add_argument("--query", default="status")
+    status_cmd.add_argument("--limit", type=_positive_int, default=4)
+    status_cmd.add_argument("--budget-chars", type=_budget_chars, default=2000)
+    learn = commands.add_parser("learn-recall", help="Record the source that answered a recall query")
+    _payload_options(learn, "query")
+    learn.add_argument("--relevant-seq", type=_sequence_number, required=True)
+    learn.add_argument("--observation-id", required=True, help="Unique key for this labelled demand and its retries")
+    for command in (recall, learn):
+        command.add_argument("--limit", type=_positive_int, default=8)
+        command.add_argument("--budget-chars", type=_budget_chars, default=6000)
+        command.add_argument("--include-superseded", action="store_true", help="Include explicitly labeled fact history")
+    recall.add_argument("--mode", choices=("auto", "hybrid", "lexical", "metric", "bm25", "messages", "passages", "timeline"), default="auto")
     recall.add_argument("--text-only", action="store_true", help="Print only the budgeted context, without JSON metadata")
 
     wake = commands.add_parser("wake", help="Get budgeted startup context")
     wake.add_argument("--budget-chars", type=_budget_chars, default=8000)
     wake.add_argument("--query", help="Optional query to focus startup context")
+    wake.add_argument("--repository", help="Include the effective scoped profile in the JSON result")
     wake.add_argument("--text-only", action="store_true", help="Print only the budgeted context")
+    for command in (wake, learn, recall):
+        command.add_argument("--demand-decay", default="1", help="Discount per observed recall label, e.g. 3/4 (default: uniform)")
+        command.add_argument("--demand-context", choices=("unconditional", "previous_source"), default="unconditional",
+                             help="Optionally condition on the most recent verified source")
+    for command in (wake, recall):
+        command.add_argument("--thread-id", help="Read original evidence from this attached lcode task")
 
     nap = commands.add_parser("nap", help="Offer pending summary tasks; does not generate or write summaries")
     nap.add_argument("--limit", type=_positive_int, default=1)
@@ -183,6 +253,15 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("init", help="Initialize the selected local database and namespace")
     commands.add_parser("codex-block", help="Print the optional AGENTS.md integration text; changes no files")
     commands.add_parser("mcp", help="Run the optional MCP stdio server (requires the [mcp] extra)")
+
+    revise = commands.add_parser("revise", help="Replace one source event's text in place; the previous text is not kept")
+    revise.add_argument("seq", type=_sequence_number, help="Source sequence number, e.g. 17 or '#17'")
+    _payload_options(revise)
+
+    redact = commands.add_parser("redact", help="Overwrite one source event with a tombstone and drop derived views")
+    redact.add_argument("seq", type=_sequence_number, help="Source sequence number, e.g. 17 or '#17'")
+
+    commands.add_parser("scrub", help="Retry the storage rewrite after a revise or redact reported it incomplete")
 
     forget = commands.add_parser("forget-summary", help="Invalidate a cached summary and its ancestors; keep source events")
     forget.add_argument("lo", type=_sequence_number)
@@ -223,16 +302,59 @@ def _run(args: argparse.Namespace) -> Any:
     from .core import MemoryStore
 
     command = args.command
+    if command in ("theory", "export-theory"):
+        from . import theory
+        if command == "export-theory":
+            return theory.export_project(args.directory)
+        if args.family == "catalog":
+            return theory.catalog()
+        return theory.run(args.family, args.operation, json.loads(_read_payload(args, "arguments")))
     payload = None
-    if command in ("note", "fact"):
+    if command in ("note", "fact", "revise", "interpret"):
         payload = _read_payload(args)
     elif command == "merge":
         payload = _read_payload(args, "summary")
     elif command == "verify":
         payload = json.loads(_read_payload(args, "claims"))
+    elif command in ("recall", "learn-recall"):
+        payload = _read_payload(args, "query")
+        if command != "recall" or args.mode != "timeline":
+            payload = payload.strip()
+    if command == "init" and args.no_create:
+        raise ValueError("init creates the database; do not combine it with --no-create")
+    if command == "build-register":
+        from .bounded_engine import build
+        return {"executable": str(build())}
+    if command == "build-profile":
+        from .scoped import build_profile
+        return {"executable": str(build_profile())}
+    if command == "wake" and args.repository and args.text_only:
+        raise ValueError("The repository profile is structured. Use JSON output with --repository.")
 
     db = resolve_db(args.db)
-    with MemoryStore(db, namespace=args.namespace) as store:
+    with MemoryStore(db, namespace=args.namespace, create=not args.no_create, profile_owner=args.profile_owner) as store:
+        if command == "read-task-source":
+            from .conversation import task_source
+            return task_source(store, args.thread_id, args.item_id, args.offset, args.budget_chars)
+        if command == "task-status":
+            from .conversation import retrieve
+            return retrieve(store, args.query, args.limit, args.budget_chars, args.thread_id, task_status=True)
+        if command == "read-fact":
+            return store.read_fact(args.key, args.budget_chars)
+        if command == "model-list":
+            return store.model_list(args.limit, args.after)
+        if command == "model-create":
+            return store.model_create(args.name, args.family, json.loads(_read_payload(args, "specification")))
+        if command == "model-advance":
+            return store.model_advance(args.name, args.expected_version, json.loads(_read_payload(args, "event")))
+        if command == "model-read":
+            return store.model_read(args.name, args.query)
+        if command == "profile":
+            return store.profile(args.repository)
+        if command == "interpret":
+            return store.interpret(payload, args.repository, args.conversation, args.turn_id,
+                                   source="direct" if args.direct else "reported", known=args.known,
+                                   change=args.change, styles=args.styles, checks=args.checks)
         if command in ("note", "fact"):
             return store.note(
                 payload, kind="fact" if command == "fact" else args.kind,
@@ -243,13 +365,18 @@ def _run(args: argparse.Namespace) -> Any:
             return store.lookup(args.keys, max_reads=args.max_reads, revision=args.revision)
         if command == "verify":
             return store.verify(payload, max_reads=args.max_reads, revision=args.revision)
+        if command == "learn-recall":
+            return store.learn_recall(payload, args.relevant_seq, args.observation_id, args.limit,
+                                      args.budget_chars, args.include_superseded, args.demand_decay, args.demand_context)
         if command == "recall":
             return store.recall(
-                args.query, limit=args.limit, budget_chars=args.budget_chars,
-                mode=args.mode, include_superseded=args.include_superseded,
+                payload, limit=args.limit, budget_chars=args.budget_chars,
+                mode=args.mode, include_superseded=args.include_superseded, demand_decay=args.demand_decay,
+                demand_context=args.demand_context, thread_id=args.thread_id,
             )
         if command == "wake":
-            return store.wake(budget_chars=args.budget_chars, query=args.query)
+            return store.wake(budget_chars=args.budget_chars, query=args.query, repository=args.repository,
+                              demand_decay=args.demand_decay, demand_context=args.demand_context, thread_id=args.thread_id)
         if command == "nap":
             return store.nap(limit=args.limit)
         if command == "merge":
@@ -266,6 +393,12 @@ def _run(args: argparse.Namespace) -> Any:
             return {"initialized": True, "db": db, "namespace": args.namespace, "stats": store.stats()}
         if command == "forget-summary":
             return store.forget_summary(args.lo, args.hi)
+        if command == "revise":
+            return store.revise(args.seq, payload)
+        if command == "redact":
+            return store.redact(args.seq)
+        if command == "scrub":
+            return store.scrub()
     raise ValueError(f"unknown command: {command}")
 
 
@@ -275,7 +408,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "mcp":
             from .mcp_server import main as mcp_main
 
-            return mcp_main(["--db", args.db, "--namespace", args.namespace])
+            options = ["--db", args.db, "--namespace", args.namespace]
+            if args.profile_owner is not None:
+                options.extend(["--profile-owner", args.profile_owner])
+            return mcp_main(options)
         if args.command == "codex-block":
             sys.stdout.write(codex_instructions())
             return 0

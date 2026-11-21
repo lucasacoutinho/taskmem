@@ -1,5 +1,12 @@
 # Changes
 
+## 0.3.0 — 20 November 2026
+
+- Integrated all six executable v0.8 model families, repository-scoped profiles, source feedback, and evidence retrieval from attached lcode threads.
+- Added in-place source correction and redaction. Keyed queries reject pins whose source prefix has been invalidated by a destructive fact edit.
+- Published the allowed note kinds and key restrictions in the MCP tool schema. Four fresh confirmation writers saved their handoffs on the first call.
+- Retained revision-consistent lookup and verification for append-only fact histories.
+
 ## 0.2.0 — 16 November 2026
 
 - Added exact `lookup` and `verify` APIs, CLI commands, and MCP tools for recorded

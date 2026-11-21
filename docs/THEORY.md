@@ -1,119 +1,38 @@
-# From formal memory to an executable contract
+# Causal Memory v0.8 in TaskMem
 
-TaskMem 0.2.0 implements a restricted part of *Task-Sufficient Memory:
-Revision-Consistent Evidence and Costed Recall*, manuscript v0.4. The main claim
-is a precise contract over recorded keyed facts. It does not establish a new
-general theory of memory or improved language-agent performance.
+TaskMem ships the paper's Lean sources and executes six families of finite models. Choose a model by specifying the events, admissible queries, loss, and available resources. These choices determine which histories the implementation can distinguish. [Paper](../paper/Causal_Memory_Theory_v0_8.pdf) · [Executable interface](../taskmem/theory_api.md)
 
-## Theory-to-code map
+## What runs
 
-| Formal object | Implementation | Guarantee and boundary |
+- `profile` and host-attributed `interpret` execute the scoped Lean definitions. The owner can share review preferences across repositories. A standing grant for X leaves Y unspecified. SQLite replays durable profile events and suppresses duplicate one-change requests. The host supplies identity and enforces tool permissions. [Profile engine](../taskmem/lean)
+- `build-register` builds the Lean packed-bit kernel. Full-register reads use an integer numerator and denominator for the paper's midpoint at rational decay. Sparse reads use the bit kernel and a rational calculation. The multi-symbol register uses a bounded integer rank, a native update and chronological decode. Lean proves the finite capacity formula, both encoding round trips on their stated domains, and the metric retrospective error bound for the native computation. The response identifies the backend used. SQLite stores one byte-rounded fixed-width payload per named model plus its catalogue, monotone version and latest retry receipt. [Kernel and paper refinement](../taskmem/bounded)
+- `theory_run` on MCP and `taskmem theory` on the CLI evaluate supplied finite instances. The Python optimizers use rational arithmetic for discrete decisions. Numerical estimates and rational upper bounds have distinct output fields. [Operations and examples](../taskmem/theory_api.md)
+- `export-theory` copies a stand-alone pinned project. The whole-project checker audits the declarations and reports the axioms they depend on. The runtime has separate integration tests for numeric conversion, persistence, concurrency and transport. [Lean project](../taskmem/formal) · [Verification record](../VALIDATION.md)
+
+## Paper-to-code map
+
+| Paper | Executable result | Where the result applies |
 | --- | --- | --- |
-| Revisioned typed state `D_r` | Immutable source events; latest fact per namespace/key with `seq <= r` | Admission-order state; timestamps do not reorder corrections |
-| Exact lookup at a revision | `MemoryStore.lookup(keys, max_reads=64, revision=None)` | Resolved keys report exact stored values or verified absence; remaining keys are unresolved |
-| Grounded conjunction verification | `MemoryStore.verify(claims, max_reads=64, revision=None)` | Exact string equality/existence checks; true, false, or unresolved |
-| A common read snapshot | One SQLite read transaction for the complete query | Every source read in the call uses one revision; separate calls need the same explicit revision |
-| Read resource | Cached authoritative key probes | One probe per distinct inspected key, including absence; separate from I/O, CPU, bytes and tokens |
-| Hierarchical views and refinement | Dyadic summaries, `nap/merge/zoom`, original leaves | Agent-authored summaries; semantic preservation remains unverified |
-| Temporal basis bank | One-day/thirty-day exponential and permanent weights | Defaults, not learned optimal retention laws |
-| Content approximation | Lexical feature vectors and prototype groups | Feature-space geometry, not a semantic answer guarantee |
-| Exact source moments | `N,S,Q` refreshed after a frozen source partition | Optimizer replay statistics are distinct; machine arithmetic needs its own conservative error analysis |
-| Metric search stopping | Group centers, conservative radii, branch-and-bound | Exact ranking under the implementation's fixed metric contract; no guarantee of sufficient factual evidence |
+| §1. Problem and resources | Stream metadata reports payload bits, stored bytes and catalogue size. Planning separates storage, construction, expected reads and branch context. | Source text, public tables, the version clock, and database overhead have separate costs. |
+| §2. Sufficient memory | `machine` computes present-answer classes, the minimal online quotient, compositional chunk effects and their monoid. It verifies and searches stable, potentially overlapping covers. | The input specifies a finite total machine, its observables and an answer domain. Exhaustive synthesis distinguishes infeasibility from exceeding its search limit. |
+| §3. Representations | `temporal` realizes scalar recurrences and exponential mixtures, measures finite Hankel rank, approximates inverse age over a chosen horizon, and composes affine or Markov effects. `planning.rate_allocation` allocates a rate budget. | Named finite recurrences survive a restart with their exact rational state. A declared recurrence supplies an infinite continuation. Arbitrary samples determine only a finite section. Error and allocation bounds depend on stated input bounds, contraction or a supplied loss curve. |
+| §4. Retrospective capacity | `register` constructs full, public-clock and stored-phase registers, executes the multi-symbol upper-bound register for separated similarities, solves small indexed-recall instances and evaluates age-weighted error. `machine.window` counts reachable observation windows. | The planner returns the optimum only in established parameter regimes. Fano inversion uses binary64. Exact Hamming codebook search covers at most four source bits. |
+| §5. Future demand | `risk` quantizes a finite task-loss pseudometric, scores candidate designs under exact or encoded masses, and handles a supplied family of alternative demand laws. | The conditional one-step risk guarantee assumes fixed losses, independent demands, deterministic weights and a drift bound. A rational upper bound includes supplied encoding error. |
+| §6. Allocation and migration | `risk.allocation` charges data, demand and controller bits. `machine.static_migration` computes fibers over supplied pairs. Online migration computes all reachable candidate-state vectors and encodes them relative to the retained state. | The exact online auxiliary width applies to readiness for the fixed catalogue. Choosing a design after information has been discarded requires preserving the distinctions needed for that design. |
+| §7. Evidence | `evidence` computes Bayes decisions, finite acquisition policies, compatible answers, a four-stage log-loss decomposition, and costed reads. `read_fact` checks an exact current archive key. | Soundness depends on which worlds and observations are admissible. Acquisition can price complementary sources. Logarithmic estimates use floating point. |
+| §8–9. Scientific scope | The finite APIs expose witnesses, state counts, decisions and costs for reproducible instances. | A comparative claim on future coding tasks requires measured performance and matched resources. |
+| Appendix A. Prototypes | `risk.moments` computes exact weighted centers, distortion and pairwise merge costs. `drifting_aggregate` returns current-time tracking bounds. | Smoothness, variance and drift constants apply to a specified aggregate. The SQLite retrieval index itself uses binary64 lexical features. |
+| Appendix B. Decisions | `evidence.decision_bound` evaluates conditional discounted or finite-horizon policy regret. Given two explicit finite models and a state map, it also derives the reward and transition errors, computes the optimal policies, and returns the actual worst regret of the lifted policy. `robust_reader` finds the worst regret over a convex hull and returns a witness vertex. | Reward and transition errors must hold uniformly. The true full-history posterior must lie inside the declared hull for the reading certificate to apply. |
+| Appendix C. Restricted optimization | `evidence.frontier` solves a fixed forest under one budget. `planning.joint_plans` selects shared views and deterministic or randomized whole plans. | Costs and loss are supplied. The expected-read cap applies to the mixture. Each retained branch must independently satisfy the context limit. |
 
-## The implemented task family
+## Ordinary agent sessions
 
-The query language has two literals:
+`wake` prioritizes current facts and pins. Once an agent labels which source answered a query, the last 32 labels guide retrieval-mode selection and whole-source allocation under a character budget. The optional `demand_decay` discounts older feedback for both decisions. Its age counts intervening labelled queries, irrespective of the age of the evidence they requested. The optional `previous_source` selector conditions the same empirical loss calculation on the preceding verified source. Its behavior on dependent demands has a small prospective scoring example. The independent-demand confidence bound does not apply to that example. `choose_minimizes` proves the selector's claim about its supplied counts. A host can use `model_create`, `model_advance`, and `model_read` for typed streams. `wake` lists the available streams. The source archive can continue growing independently of their fixed-width payloads.
 
-```json
-{"key": "build.runtime", "equals": "Python 3.12"}
-```
+`read_fact` consults the current-key index in a single SQLite read transaction. It returns a source witness, scoped absence, or abstention when the complete value exceeds the text budget. Summaries and retrieved text remain evidence. Their provenance alone cannot establish external truth or grant authority.
 
-```json
-{"key": "deployment.region", "exists": false}
-```
+## Open questions from the paper
 
-`verify` interprets a list of these literals as a conjunction. The keys and typed
-predicates are provided by the caller. Equality is exact and case-sensitive;
-there is no semantic entailment, coercion, general join, or confidence estimate.
-A missing key makes an equality false. `exists: false` means no admitted keyed
-fact exists in the selected prefix. It is not evidence of an external-world
-negative. Since no deletion/retraction API is implemented, a key remains present
-after its first admitted fact, although its value may change.
+The paper leaves open the precise clockless alphabet size in its coarse example, phase costs for larger strides and certain boundary capacities. Other open problems include distinguishable-history growth for overlapping dynamics, optimal expected risk beyond suffix registers, the joint bit cost of learning and switching under irreversible compression, dependent demand, efficient acquisition with complementary evidence, and total finite-precision error under uncertain parameters. TaskMem can settle specified finite instances and bound arithmetic error for selected formulas. Claims about the best general-purpose memory for agents still require broader mathematical results and empirical comparisons.
 
-With `revision=None`, the call pins the current namespace source revision inside
-its transaction. A supplied revision reads that historical prefix; `-1` is the
-empty prefix. A future revision is rejected. The same explicit revision can be
-reused by later calls because admitted events are retained. Each result reports
-its namespace, revision, work accounting, and supporting source metadata.
-
-A verification result has `status: "verified"` and a Boolean `answer` only after
-a complete proof for this query: all literals true, or one false literal. On
-budget exhaustion it has `status: "unresolved"` and `answer: null`. The empty
-conjunction is true without source probes. `lookup` distinguishes `complete`
-from `partial`; partial evidence is preserved but the complete answer is null.
-An unread key is never silently converted into an absent key.
-
-The correctness proposition is conditional on the stored event semantics,
-namespace isolation, consistent snapshot, and correct authoritative lookup.
-Source URLs are provenance metadata, not independent verification of the source.
-A language model can still misinterpret the task or add unsupported prose after
-receiving a correct tool result.
-
-## Resource and evaluation interpretation
-
-For `m` distinct keys, direct verification uses at most `m` authoritative probes;
-a budget of at least `m` is sufficient. A false literal can terminate earlier.
-The corresponding worst-case lower bound assumes one independently variable key
-per probe and no precomputed query answer or other side channel. It is not a
-claim about optimal SQL latency or minimum physical I/O.
-
-For a sound verifier with answer coverage `p_b` and abstention cost `lambda`,
-expected loss is `lambda * (1 - p_b)`. Always abstaining therefore has positive
-loss. The retained synthetic evaluation reports correctness, coverage and work;
-its oracle admission and typed queries do not establish natural-language agent
-performance. A direct typed-state baseline is essential because this task family
-already exposes exact keys.
-
-The manuscript also separates admission/storage, evidence acquisition, context
-packing, and reader loss through a conditional log-loss identity. The identity
-requires a pure-memory conditional Markov chain and complete accounting of side
-information. Live tools can add new information and require an expanded
-comparison. The implementation does not estimate these mutual informations.
-
-## Prototype geometry remains a separate contract
-
-For a weighted aggregate `A_f = sum_i w_i f(z_i)/N`, exact source centroids give
-`|A_f - Ahat_f| <= L sqrt(D)` for an L-Lipschitz score, and `<= beta D/2` under a
-bounded-Hessian contract. These bounds do not apply automatically to a Codex
-answer. Lower distortion can increase a particular supported query's error;
-the manuscript supplies a unit-vector example with a twofold distortion
-improvement and fivefold query-error increase.
-
-The current search loads and validates the complete JSON snapshot. Pruning can
-reduce distance evaluations without reducing the full snapshot-loading cost.
-The metric certificate assumes generated, fresh groups and valid radii. Indexed
-and exhaustive ranking use the same binary64 Euclidean-distance primitive and
-source-ID tie rule. Source changes invalidate the index and trigger fallback.
-The new keyed verifier reads authoritative fact events independently of this
-index.
-
-One-day and thirty-day parameters are e-fold times: weight is `exp(-age/tau)`.
-These weights do not establish whether an assertion remains true. E-means is an
-optional optimizer inspiration; this prototype does not reproduce its official
-kernels, empirical scaling laws, or speedups.
-
-## Prior work and remaining research
-
-The bibliography now includes Approximate Information State, BIRCH, CluStream,
-DenStream, split/merge clustering, hierarchical-memory theory, MemForest,
-FlexA-Mem, AgeMem, anisotropic quantization, and database certificate complexity.
-See [the manuscript](../paper/memory_foundations.pdf) and its
-[references](../paper/references.bib) for primary sources and exact versions.
-
-The next research objective is the cost of obtaining a valid task certificate
-under storage, maintenance, context and read limits. The additive aggregate
-selection model is covering knapsack; relational evidence requires complete
-witness plans. A nontrivial policy bound and an agent-level accuracy–cost
-improvement remain open. Future comparisons must match extraction/admission,
-reader, evidence, budgets and update costs, and must test the agent's actual
-choice to invoke memory.
+The [keyed evidence contract](REVISION_CONTRACT.md) describes revision-pinned lookup, verification and their read budgets.

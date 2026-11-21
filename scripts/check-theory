@@ -1,0 +1,33 @@
+#!/bin/sh
+# Compare the executable inputs before adopting a new edition of the theory.
+set -eu
+if [ "$#" != 1 ]; then
+    echo "Usage: scripts/check-theory PATH_TO_MEMORY_THEORY" >&2
+    exit 2
+fi
+project=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+theory=$(CDPATH= cd -- "$1" && pwd)
+python3 - "$theory" "$project/taskmem/formal" <<'PY'
+from pathlib import Path
+import sys
+source, package = map(Path, sys.argv[1:])
+fixed = {"CausalMemory.lean", "ScopedMemoryCLI.lean", "lakefile.toml", "lake-manifest.json",
+         "lean-toolchain", "scripts/Audit.lean", "scripts/check-wsl"}
+def sources(root):
+    return fixed | {str(p.relative_to(root)) for directory in ("CausalMemory", "examples")
+                    for p in (root / directory).glob("*.lean")}
+if sources(source) != sources(package):
+    sys.exit("Packaged proof project has missing or additional Lean modules")
+for name in sorted(sources(source)):
+    if (source / name).read_bytes() != (package / name).read_bytes():
+        sys.exit(f"Packaged proof source differs: {name}")
+print(f"All {len(sources(source))} proof project files match.")
+PY
+for source in lean-toolchain CausalMemory/ScopedProfile.lean CausalMemory/ScopedInterpretation.lean CausalMemory/RecallSelection.lean CausalMemory/TaskStatus.lean; do
+    cmp -- "$theory/$source" "$project/taskmem/lean/$source"
+done
+for extension in pdf tex; do
+    name=Causal_Memory_Theory_v0_8.$extension
+    cmp -- "$theory/$name" "$project/paper/$name"
+done
+echo "The v0.8 manuscript, executable Lean modules, and toolchain pin match the theory checkout."

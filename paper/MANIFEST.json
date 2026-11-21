@@ -1,5 +1,5 @@
 {
-  "version": "0.4",
+  "version": "0.8",
   "files": [
     {
       "path": ".gitignore",
@@ -7,9 +7,29 @@
       "sha256": "637483b33fa4d8809f81b605829d30f3288552ed0fadfd6b98318711d001324a"
     },
     {
+      "path": "Causal_Memory_Theory_v0_8.pdf",
+      "bytes": 552184,
+      "sha256": "a8abe8085abf6566c5291b68872bf6463a08dffa041d2480016495961ea03231"
+    },
+    {
+      "path": "Causal_Memory_Theory_v0_8.tex",
+      "bytes": 101295,
+      "sha256": "91e5308f02cc4f77b104781d2286d2c8eeaebbf155b5e43b71fe587d4ac78e59"
+    },
+    {
       "path": "README.md",
-      "bytes": 4815,
-      "sha256": "77b17f33c16d88815d02f3f35f80de7331a45dd45c67f13812ad3d942aac96f9"
+      "bytes": 5189,
+      "sha256": "a4ea3ac958ec00a4d1dec8a17e8f581580de490cc7ba8087b214348b3ca7fb1c"
+    },
+    {
+      "path": "README.md",
+      "bytes": 5189,
+      "sha256": "a4ea3ac958ec00a4d1dec8a17e8f581580de490cc7ba8087b214348b3ca7fb1c"
+    },
+    {
+      "path": "README.md",
+      "bytes": 5189,
+      "sha256": "a4ea3ac958ec00a4d1dec8a17e8f581580de490cc7ba8087b214348b3ca7fb1c"
     },
     {
       "path": "VALIDATION.json",
@@ -81,5 +101,9 @@
       "bytes": 26063,
       "sha256": "a59358818f1a333985e17673153550d68ea2fe12c1d475f50555c0700212e1f6"
     }
-  ]
+  ],
+  "editions": {
+    "Causal_Memory_Theory_v0_8.pdf": "0.8",
+    "memory_foundations.pdf": "0.4"
+  }
 }

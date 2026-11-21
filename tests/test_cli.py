@@ -40,6 +40,55 @@ class CommandLineTests(unittest.TestCase):
         except json.JSONDecodeError:
             self.fail(f"Expected one JSON value on stdout: {completed.stdout!r}; stderr={completed.stderr!r}")
 
+    def test_theory_and_model_commands_from_separate_processes(self):
+        result = self.json_cli("theory", "temporal", "realize", "--stdin", input_text='{"kind":"window","width":4}')
+        self.assertEqual(result["dimension"], 4)
+        self.assertIn("StrideCapacity", self.json_cli("theory", "catalog")["lean_modules"])
+        self.assertFalse(self.db.exists())
+        exported = self.directory / "Lean"
+        self.json_cli("export-theory", exported)
+        self.assertTrue((exported / "CausalMemory" / "Capacity.lean").is_file())
+        spec = '{"family":"phase","horizon":8,"rho":"1/4","epsilon":"13/32","stride":2}'
+        self.assertEqual(self.json_cli("model-create", "review", "register", spec)["payload_bits"], 6)
+        self.json_cli("model-advance", "review", "0", "1")
+        read = self.json_cli("model-read", "review", "0")
+        self.assertEqual(read["answer"]["error_bound"], {"numerator": 13, "denominator": 32})
+        self.assertEqual(self.json_cli("model-list")["models"][0]["version"], 1)
+        self.assertEqual(self.json_cli("read-fact", "git.push")["status"], "absent")
+        self.assertNotEqual(self.cli("model-advance", "review", "0", "0", check=False).returncode, 0)
+
+    def test_label_and_recall_from_separate_processes(self):
+        seq = self.json_cli("note", "Rollback tested.")["seq"]
+        result = self.json_cli("learn-recall", "--relevant-seq", seq, "--observation-id", "review", "--stdin",
+                               input_text="rollback\n")
+        self.assertEqual(result["observation_misses"], {"hybrid": 0, "lexical": 0, "metric": 0})
+        self.assertEqual(self.json_cli("recall", "rollback")["retrieval"]["selection"]["observations"], 1)
+        self.assertEqual(self.json_cli("recall", "rollback", "--mode", "bm25")["matches"][0]["seq"], seq)
+        self.assertEqual(self.json_cli("wake", "--query", "rollback", "--demand-decay", "2/3")["query_selection"]["demand_decay"], "2/3")
+        backoff = self.json_cli("recall", "rollback", "--demand-context", "previous_source")
+        self.assertEqual(backoff["retrieval"]["selection"]["demand_context"], "unconditional_backoff")
+
+    def test_temporal_statistic_from_separate_processes(self):
+        self.json_cli("model-create", "last-two", "temporal", '{"kind":"window","width":2}')
+        for i, x in enumerate(["3", '"-1/2"', "7"]):
+            self.json_cli("model-advance", "last-two", str(i), x)
+        self.assertEqual(self.json_cli("model-read", "last-two")["answer"], {"dimension": 2, "output": "13/2"})
+
+    def test_cli_reads_direct_turn_and_shared_profile(self):
+        from taskmem.scoped import executable
+        if not executable().is_file():
+            self.skipTest("Run taskmem build-profile first")
+        owner = ["--profile-owner", "case-owner"]
+        ctx = ["interpret", "--repository", "X", "--conversation", "chat"]
+        quoted = self.json_cli(*owner, *ctx, "--turn-id", "1", "You may push in X.")
+        self.assertEqual(quoted["decision"]["kind"], "reported")
+        direct = self.json_cli(*owner, *ctx, "--turn-id", "2", "--direct", "--stdin",
+                               input_text="In every code review, check migrations.\n")
+        self.assertEqual(direct["profile"]["review_checks"], ["migrations"])
+        wake = self.json_cli(*owner, "wake", "--repository", "Y", namespace="another-project")
+        self.assertEqual(wake["profile"]["review_checks"], ["migrations"])
+        self.assertEqual(wake["profile"]["push"], "unspecified")
+
     def test_note_recall_and_export_persist_across_processes(self):
         note = self.json_cli(
             "note", "CLI source café 🔬 remains exact.", "--source", "unit://cli/source",
@@ -244,6 +293,59 @@ class CommandLineTests(unittest.TestCase):
         )
         self.assertEqual(resource.returncode, 0, resource.stdout + resource.stderr)
         self.assertTrue(resource.stdout.strip())
+        from taskmem.scoped import INPUTS, SOURCE
+        for name in INPUTS:
+            self.assertEqual((target / "taskmem" / "lean" / name).read_bytes(), (SOURCE / name).read_bytes())
+
+    def test_no_create_reads_never_make_a_database(self):
+        missing = self.directory / "absent" / "memory.sqlite3"
+        completed = subprocess.run(
+            [sys.executable, "-m", "taskmem", "--db", str(missing), "--no-create", "recall", "anything"],
+            capture_output=True, text=True, cwd=self.directory, env=self.env, timeout=30,
+        )
+        self.assertEqual(completed.returncode, 1, completed.stdout + completed.stderr)
+        self.assertEqual(json.loads(completed.stderr)["type"], "FileNotFoundError")
+        self.assertFalse(missing.parent.exists())
+        refused = self.cli("--no-create", "init", check=False)
+        self.assertEqual(refused.returncode, 2)
+        self.assertFalse(self.db.exists())
+
+    def test_heredoc_query_matches_as_a_phrase(self):
+        self.json_cli("note", "The cache key is $(whoami)-`date` exactly.")
+        self.json_cli("note", "An unrelated remark, exactly once.")
+        script = (
+            '"$1" -m taskmem --db "$2" --namespace cli-test recall --stdin --mode lexical <<\'TASKMEM_QUERY\'\n'
+            "$(whoami)-`date` exactly\n"
+            "TASKMEM_QUERY\n"
+        )
+        completed = subprocess.run(
+            ["sh", "-c", script, "sh", sys.executable, str(self.db)],
+            capture_output=True, text=True, cwd=self.directory, env=self.env, timeout=30,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+        matches = json.loads(completed.stdout)["matches"]
+        self.assertEqual(matches[0]["seq"], 0)
+        # Full token coverage scores 2; only the exact phrase lifts a match past 3.
+        self.assertGreater(matches[0]["score"], 3)
+        self.assertLess(matches[1]["score"], 2)
+
+    def test_revise_and_redact_accept_displayed_sequence_references(self):
+        self.json_cli("note", "The first value is amberheron5521.")
+        self.json_cli("note", "The second value is slatefinch8842.")
+        revised = self.json_cli("revise", "#0", "--stdin", input_text="The first value is corrected.")
+        self.assertTrue(revised["changed"])
+        self.assertTrue(revised["storage_scrub"]["complete"])
+        redacted = self.json_cli("redact", "#1")
+        self.assertTrue(redacted["redacted"])
+        exported = self.json_cli("export")
+        self.assertEqual([event["text"] for event in exported], ["The first value is corrected.", "[redacted by user]"])
+        self.assertEqual(self.json_cli("zoom", "#1")["items"][0]["kind"], "redacted")
+        self.assertTrue(self.json_cli("scrub")["storage_scrub"]["complete"])
+        stored = b"".join(
+            path.read_bytes() for path in self.directory.iterdir() if path.name.startswith(self.db.name)
+        )
+        self.assertNotIn(b"amberheron5521", stored)
+        self.assertNotIn(b"slatefinch8842", stored)
 
 
 if __name__ == "__main__":

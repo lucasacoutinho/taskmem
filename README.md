@@ -14,16 +14,17 @@ work.
 TaskMem keeps an OptMem-like `wake → note → nap → recall/zoom` workflow and adds
 versioned facts, source-preserving prototype indexing, multiple time horizons,
 and revision-consistent verification of exact keyed claims.
-Memory lives in a local SQLite database and survives agent sessions. The core and
-CLI need only Python 3.10+; the optional MCP interface uses the official Python MCP
+Memory lives in a local SQLite database and survives agent sessions. The evidence
+store needs only Python 3.10+. Scoped profiles use a bundled Lean program. The optional MCP interface uses the official Python MCP
 SDK. There are no embedding API calls, model API keys, background model jobs, or
 telemetry in the package.
 
-Version **0.2.0** is a research prototype, with correctness tests and explicit limits.
+Version **0.3.0** is a research prototype, with correctness tests and explicit limits.
 It has not demonstrated better conversational recall than OptMem or other systems.
 
 ## Research manuscript
 
+TaskMem ships the v0.8 Lean project and exposes six families of executable finite models from *Causal Memory Under Future Tasks*. [Read the current paper](paper/Causal_Memory_Theory_v0_8.pdf) · [Editable LaTeX](paper/Causal_Memory_Theory_v0_8.tex)
 The repository includes the **v0.4 evidence-contract manuscript**,
 [available as a PDF](paper/memory_foundations.pdf).
 The [paper directory](paper/) contains the editable LaTeX, bibliography, analytical
@@ -35,6 +36,44 @@ decomposition, a consistent-revision verification contract, and a reproducible
 [synthetic evaluation](docs/EVALUATION.md). The evaluation tests the restricted
 contract; it does not establish improved natural-language memory or a new clustering
 algorithm. Existing detailed mathematical foundations remain in the appendices.
+
+## Using a memory stream
+
+For original evidence in an lcode thread, attach it once from its Git checkout with `taskmem-harness attach-lcode THREAD_ID`. An agent can then read earlier messages, cite exact sources, and recover the latest checked progress after a restart. [Conversation evidence and task status](docs/HARNESSES.md#original-lcode-conversation-evidence)
+
+For a stream of review outcomes, use 1 when a review found a regression and 0 otherwise. This example uses a decay of 1/4 and supports queries up to eight reviews ago with absolute error at most 13/32. The public-clock construction needs five history bits. Changing the family to `phase` charges a sixth bit for the clock phase.
+
+```sh
+taskmem --namespace reviews model-create regressions register '{"family":"stride","rho":"1/4","epsilon":"13/32","horizon":8,"stride":2}'
+taskmem --namespace reviews model-advance regressions 0 1
+taskmem --namespace reviews model-advance regressions 1 0
+taskmem --namespace reviews model-read regressions 1
+```
+
+The number before each event is its expected version. Resending the most recent successful update returns the same version. SQLite stores the register in one byte. The model catalogue, version, and retry receipt have separate storage costs. Agents can discover streams with `wake` or `model_list` and call the same operations through MCP.
+
+A named temporal stream keeps an exact statistic across sessions. A two-observation rolling sum can be created with `model-create totals temporal '{"kind":"window","width":2}'`. After inputs `3`, `"-1/2"`, and `7`, `model-read totals` returns `13/2`. Its dimension stays two while the encoded byte count depends on the rational values.
+
+To prioritize recent verified demand, pass `--demand-decay 1/2` to `wake` or `recall`. Each new label then weighs twice as much as the previous one. The default weights are uniform. The JSON result exposes the resulting empirical risks. For workloads where the previous verified source helps predict the next one, `--demand-context previous_source` uses past transitions with that predecessor. It falls back to unconditional weighting when there are no matching transitions.
+
+For supplied models, `taskmem theory catalog` describes machine minimization, capacity, migration, temporal kernels, demand estimation, evidence acquisition and planning. `taskmem export-theory NEW_DIRECTORY` exports the Lean sources. [API and runnable examples](taskmem/theory_api.md) · [Theorem coverage and assumptions](docs/THEORY.md)
+
+## General preferences and repository permissions
+
+An agent working in Y can inherit your general review checks while a standing push grant for X stays in X. Set the same profile owner and database for projects that should share preferences. Each project's evidence remains in its own namespace. With the pinned Lean toolchain and Lake installed, run the following from the checkout or use the installed `taskmem` command.
+
+```sh
+python3 -m taskmem build-profile
+export TASKMEM_DB=/path/to/your/taskmem.sqlite3 TASKMEM_PROFILE_OWNER=alex
+python3 -m taskmem --namespace project-X interpret --repository X --direct --conversation chat --turn-id 1 'You may commit and push in X.'
+python3 -m taskmem --namespace project-X interpret --repository X --direct --conversation chat --turn-id 2 'I prefer early returns.'
+python3 -m taskmem --namespace project-X interpret --repository X --direct --conversation chat --turn-id 3 'All my projects.'
+python3 -m taskmem --namespace project-Y profile Y
+```
+
+Y returns `style: "early returns"`, `commit: "unspecified"`, and `push: "unspecified"`. A direct “Push this change to Y” with `--change diff-42` produces a decision for that push only. A retry with the same conversation and turn ID suppresses a second action. Use the direct input path only for a turn whose user authorship the host established. Archived notes, quotations and model-written summaries stay on the evidence path. MCP exposes the profile for reading, and `wake --repository Y` includes it beside the budgeted evidence. The local engine returns decisions to the host, which controls tool execution.
+
+The wheel includes the scoped interpreter, its SQLite replay theorem, a separate packed-register executable, and the full proof project. The two native executables use Lean 4.34.1 and its standard library. Checking the paper and the register refinement also requires the pinned mathlib cache. On WSL, the build takes the shared Lean lock and runs under a 1,536 MiB hard cap with swap disabled. [Implementation and proof boundaries](docs/THEORY.md)
 
 ## One-time Codex setup
 
@@ -76,10 +115,10 @@ bug or continuing an earlier implementation. Memory management belongs to the ag
 Codex's MCP and `AGENTS.md` mechanisms are documented in the official
 [MCP guide](https://learn.chatgpt.com/docs/extend/mcp?surface=cli) and
 [instructions guide](https://learn.chatgpt.com/docs/agent-configuration/agents-md).
-This version implements the workflow through agent instructions and MCP tools.
-It does not install lifecycle hooks, capture entire conversations, or run a second
-model in the background. Tool availability and the agent following the project
-instructions determine whether those calls occur.
+These setup commands enable project evidence through MCP. The optional WSL
+harness adapter also interprets direct user instructions and shares scoped
+profiles among clients. See [Harness setup](docs/HARNESSES.md) for repository
+binding, prompt hooks, and interactive use.
 
 See [docs/CODEX.md](docs/CODEX.md) for setup alternatives, scopes, optional CLI
 inspection, and removal. A network-free core install is possible when
@@ -101,11 +140,15 @@ Run `python3 -m taskmem --help` or `taskmem COMMAND --help` for exact options.
 | `lookup KEY [KEY ...]` | Read exact keyed values at one revision; distinguish absent from unread |
 | `verify CLAIMS_JSON` | Check an exact keyed conjunction, with explicit unresolved status at the read cap |
 | `wake` | Bounded startup context: current/pinned facts, query evidence, recent/history views |
-| `recall QUERY` | Retrieve source excerpts with hybrid, lexical, or metric ranking |
+| `recall QUERY` | Retrieve source excerpts using the selected or explicitly requested ranking |
+| `learn-recall QUERY` | Record a verified source label for retrieval selection and startup allocation |
 | `nap` | Ask for the next tree summaries that are ready to be written |
 | `merge LO HI --summary TEXT --expected-digest HASH` | Save an agent-written summary with a stale-input check |
 | `zoom LO [HI]` | Read a raw source or descend one level through a tree interval |
 | `forget-summary LO HI` | Invalidate a summary and its ancestors; retain all sources |
+| `revise SEQ TEXT` | Replace one source record's text in place; the previous text is not kept |
+| `redact SEQ` | Overwrite one source record with a tombstone and drop the summaries and index built from it |
+| `scrub` | Retry the storage rewrite when `revise` or `redact` reported it incomplete |
 | `consolidate` | Build/refresh the prototype snapshot and its temporal views |
 | `stats` | Inspect source counts, index freshness, storage, and limitations |
 | `export` | Export this namespace's original records and fact history as JSON |
@@ -114,7 +157,22 @@ Run `python3 -m taskmem --help` or `taskmem COMMAND --help` for exact options.
 
 Global options `--db` and `--namespace` precede the command. Defaults can also be
 set through `TASKMEM_DB` and `TASKMEM_NAMESPACE`. The default database is
-`~/.taskmem/memory.sqlite3`; the default namespace is `default`.
+`~/.taskmem/memory.sqlite3`; the default namespace is `default`. Add the global
+`--no-create` option to make a command fail when the database file is missing
+instead of creating it. `note`, `fact`, `revise`, `merge`, and `recall` read
+their text from `--stdin` or `--file PATH` as an alternative to an argument.
+
+`revise` and `redact` are the only commands that change a stored source record,
+and they exist for corrections the user asks for. A keyed `fact` update is the
+normal way to change a value and keeps its history. `revise` keeps no earlier
+text. `redact` leaves a `[redacted by user]` record at the same sequence number
+and removes its text, key, source, and tags. Redacting the current value of a fact
+leaves that key without a current value; earlier values stay as history until they
+are redacted too. Both commands delete the summaries covering that record and the
+prototype index, then rewrite the database file and truncate its write-ahead log.
+The result's `storage_scrub.complete` is false when another open connection
+blocked that rewrite; run `scrub` once it has closed. Neither command can reach
+backups, filesystem snapshots, or synchronized copies of the database.
 
 Use one namespace per project. A namespace organizes a shared database; it is not
 an authorization boundary against someone who can read that file. Separate database
@@ -148,7 +206,8 @@ revision is captured at query start; `-1` denotes an empty history prefix.
 
 ### 1. Original evidence and current facts
 
-Notes are append-only through the public API. Each has a stable source ID, a
+Notes are appended; a stored note changes only through the explicit `revise` and
+`redact` corrections described above. Each has a stable source ID, a
 namespace-local sequence, event timestamp, insertion timestamp, optional source,
 tags, and pinned status. Keyed fact updates create a new event and change the active
 pointer. Prior values remain in history and are excluded from ordinary retrieval.
@@ -168,14 +227,12 @@ Repeating the same current fact without a new idempotency key is a no-op.
 conjunction of `{"key":"...","equals":"exact stored text"}` or
 `{"key":"...","exists":true}` claims. One SQLite read transaction covers every
 probe, so a correction between two reads cannot produce a claim assembled from
-different snapshots. Explicit old revisions recover the earlier keyed state.
+different snapshots. Appended corrections preserve earlier pinned values. An in-place fact edit expires pins whose prefix included the edited event.
 
 A verified true answer includes all necessary keyed evidence; a verified false
 answer includes a counterexample. Exhausting the read budget yields
 `status="unresolved", answer=null`. A partial lookup similarly leaves unread keys
-unresolved. A missing key means no fact for that key was recorded by the chosen
-revision. It does not establish absence in the external world. There is no
-source-deletion or key-retraction operation in this version.
+unresolved. A missing key means the store has no active fact for that key at the chosen revision. Redacting the current fact keeps the key absent until another value is recorded.
 
 The contract is deliberately restricted to exact recorded values. Key selection,
 extraction, semantic equivalence, arbitrary joins, and prose produced by the reader
@@ -196,6 +253,21 @@ typed state and recent leaves, with coarser summaries for older intervals.
 Generated summaries are approximate and are not verified for factual fidelity.
 Source preservation and revision checks do not prove that a model's summary is good.
 
+### Learning from recall outcomes
+
+When a source answers a query, record its sequence number with the query's
+actual limits and a unique observation ID. For example, if source 17 answered
+a migration review, the CLI command is
+
+```sh
+taskmem learn-recall "migration rollback" --relevant-seq 17 --observation-id review-42 --limit 4 --budget-chars 1200
+```
+
+The next `recall` uses the retrieval mode with the fewest full-source misses
+on the last 32 labels in this namespace. At startup, `wake` uses those labels
+to allocate spare context to frequently needed sources that fit in full.
+The MCP tool is `learn_recall`. [Selection and allocation](docs/THEORY.md)
+
 ### 4. Multiple temporal views
 
 The prototype snapshot includes three event-time weighting modes: exponential
@@ -205,6 +277,10 @@ is recorded explicitly. A replayed record retains its source timestamp.
 Hybrid retrieval combines lexical coverage, local feature similarity, pinned
 status, and a small mixture of these age weights. It is a heuristic ranking. Age
 weight changes relevance; it does not delete source events or negate assertions.
+
+Use `taskmem recall "search terms" --mode bm25` or pass `mode="bm25"` to the
+MCP recall tool to rank by SQLite FTS5. The active namespace and fact-history
+setting determine which sources may be returned. [Independent retrieval comparison](VALIDATION.md#locomo-evidence-retrieval)
 
 ### 5. Prototype indexing inspired by e-means
 
@@ -244,6 +320,10 @@ of an agent session. It never automatically searches credential files or chat lo
 
 ```sh
 python3 examples/demo.py
+./scripts/check-theory ../memory
+python3 -m taskmem build-profile
+python3 -m taskmem build-register
+./scripts/check-register-wsl ../memory
 python3 -m unittest discover -s tests -v
 ```
 

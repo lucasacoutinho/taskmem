@@ -99,7 +99,7 @@ The following reference and examples are for inspecting memory, troubleshooting,
 
 ### Command reference
 
-The MCP tools are `note`, `fact`, `lookup`, `verify`, `recall`, `wake`, `nap`, `merge`, `zoom`, `consolidate`, and `stats`. Tool names may be displayed with the configured server prefix by the client. Each tool opens its own database connection and operates in the configured namespace.
+In a bound repository the MCP tools include `profile`, `note`, `fact`, `lookup`, `verify`, `recall`, `learn_recall`, `wake`, `nap`, `merge`, `zoom`, `consolidate`, and `stats`. Tool names may be displayed with the configured server prefix by the client. Each call uses the configured namespace.
 
 | CLI command | Purpose | Important options |
 |---|---|---|
@@ -107,7 +107,8 @@ The MCP tools are `note`, `fact`, `lookup`, `verify`, `recall`, `wake`, `nap`, `
 | `fact KEY TEXT` | Revise a stable fact key and retain previous versions | Same provenance, pin and deduplication options |
 | `lookup KEY [KEY ...]` | Read exact recorded values together | `--revision`, `--max-reads` |
 | `verify CLAIMS_JSON` | Verify an AND of exact-value/existence claims | `--file` / `--stdin` for JSON; `--revision`, `--max-reads` |
-| `recall QUERY` | Find evidence | `--mode hybrid\|lexical\|metric`, `--limit`, `--budget-chars`, `--include-superseded`, `--text-only` |
+| `recall QUERY` | Find evidence | `--mode auto\|hybrid\|lexical\|metric\|bm25\|messages\|passages\|timeline`, `--limit`, `--budget-chars`, `--include-superseded`, `--text-only`, `--stdin` or `--file` |
+| `learn-recall QUERY` | Label a verified source | `--relevant-seq`, `--observation-id`, original recall limits |
 | `wake` | Read startup context | `--query`, `--budget-chars`, `--text-only` |
 | `nap` | Read pending summary tasks | `--limit` |
 | `merge LO HI SUMMARY` | Store a summary | `--summary TEXT` as an alternative input; `--expected-digest`; inclusive zero-based interval |
@@ -116,7 +117,10 @@ The MCP tools are `note`, `fact`, `lookup`, `verify`, `recall`, `wake`, `nap`, `
 | `stats` | Inspect status and limitations | Selected namespace |
 | `export` | Export original events and fact history as a JSON list | Selected namespace |
 | `forget-summary LO HI` | Invalidate a summary and its ancestors | Original events remain |
-| `init` | Initialize the selected database | Global `--db`, `--namespace` |
+| `revise SEQ TEXT` | Replace one source event's text in place | `--stdin` or `--file`; no earlier text is kept; CLI only |
+| `redact SEQ` | Overwrite one source event with a tombstone | Drops covering summaries and the index; CLI only |
+| `scrub` | Retry the storage rewrite after an incomplete `revise` or `redact` | Selected database |
+| `init` | Initialize the selected database | Global `--db`, `--namespace`; not with `--no-create` |
 | `codex-block` | Print the optional project instructions | No database access or file changes |
 | `mcp` | Start the optional MCP server over stdio | Global `--db`, `--namespace`; requires `[mcp]` |
 

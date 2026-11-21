@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "taskmem-prototype"
-version = "0.2.0"
+version = "0.3.0"
 description = "Local source-preserving, multiscale memory for coding agents"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -16,9 +16,13 @@ mcp = ["mcp>=1.29,<2"]
 
 [project.scripts]
 taskmem = "taskmem.cli:main"
+taskmem-harness = "taskmem.harness:main"
 
 [tool.setuptools.packages.find]
 include = ["taskmem*"]
 
 [tool.setuptools.package-data]
-taskmem = ["*.md"]
+taskmem = ["*.md", "lean/*.lean", "lean/*.toml", "lean/lean-toolchain", "lean/CausalMemory/*.lean",
+           "bounded/*.lean", "bounded/*.toml", "bounded/lean-toolchain",
+           "formal/*.lean", "formal/*.toml", "formal/*.json", "formal/lean-toolchain",
+           "formal/CausalMemory/*.lean", "formal/examples/*.lean", "formal/scripts/*"]

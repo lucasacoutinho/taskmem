@@ -67,12 +67,94 @@ class MCPStdioTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(texts, str(result))
         return json.loads("\n".join(texts))
 
+    async def test_finite_theory_and_persistence_on_the_wire(self):
+        async with self.session(via_cli=True) as client:
+            tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+            self.assertTrue(tools["theory_run"].annotations.readOnlyHint)
+            self.assertFalse(tools["model_advance"].annotations.readOnlyHint)
+            catalog = self.payload(await client.call_tool("theory_catalog", {}))
+            self.assertEqual(set(catalog["families"]), {"register", "machine", "risk", "temporal", "planning", "evidence"})
+            spec = {"family": "full", "rho": "1/2", "horizon": 2, "epsilon": "1/8"}
+            plan = self.payload(await client.call_tool("theory_run", {"family": "register", "operation": "plan", "arguments": spec}))
+            self.assertEqual(plan["minimum_bits"], 4)
+            model = self.payload(await client.call_tool("model_create", {"name": "review", "family": "register", "specification": spec}))
+            self.assertEqual(model["payload_bits"], 4)
+            step = {"name": "review", "expected_version": 0, "event": 1}
+            self.assertTrue((await client.call_tool("model_advance", {**step, "event": True})).isError)
+            self.assertFalse(self.payload(await client.call_tool("model_advance", step))["duplicate"])
+        async with self.session() as reopened:
+            self.assertTrue(self.payload(await reopened.call_tool("model_advance", step))["duplicate"])
+            answer = self.payload(await reopened.call_tool("model_read", {"name": "review", "query": 0}))
+            self.assertEqual(answer["answer"]["value"], {"numerator": 5, "denominator": 8})
+            self.assertEqual(self.payload(await reopened.call_tool("model_list", {}))["models"][0]["name"], "review")
+            last = {"initial": 0, "transitions": [[0, 1], [0, 1]], "outputs": [0, 1]}
+            model = {"alphabet": ["null", "[]"], "old": last, "candidates": [last]}
+            self.payload(await reopened.call_tool("model_create", {"name": "symbols", "family": "machine", "specification": model}))
+            for version, symbol in enumerate(model["alphabet"]):
+                self.payload(await reopened.call_tool("model_advance", {"name": "symbols", "expected_version": version, "event": symbol}))
+            self.assertEqual(self.payload(await reopened.call_tool("model_read", {"name": "symbols", "query": 0}))["answer"]["output"], 1)
+            absent = self.payload(await reopened.call_tool("read_fact", {"key": "git.push"}))
+            self.assertEqual(absent["status"], "absent")
+        async with self.session(namespace="other") as other:
+            self.assertTrue((await other.call_tool("model_read", {"name": "review"})).isError)
+
+    async def test_temporal_and_discounted_demand_on_the_wire(self):
+        step = {"name": "total", "expected_version": 1, "event": "-3/4"}
+        async with self.session() as client:
+            self.payload(await client.call_tool("model_create", {"name": "total", "family": "temporal",
+                                                                  "specification": {"kind": "sum"}}))
+            self.payload(await client.call_tool("model_advance", {"name": "total", "expected_version": 0, "event": 5}))
+            self.payload(await client.call_tool("model_advance", step))
+        async with self.session() as reopened:
+            self.assertTrue(self.payload(await reopened.call_tool("model_advance", step))["duplicate"])
+            self.assertEqual(self.payload(await reopened.call_tool("model_read", {"name": "total"}))["answer"]["output"], "17/4")
+            note = self.payload(await reopened.call_tool("note", {"text": "Evidence for temporal statistics."}))
+            args = {"query": "temporal", "relevant_seq": note["seq"], "observation_id": "math", "demand_decay": "2/3"}
+            learned = self.payload(await reopened.call_tool("learn_recall", args))["selection"]
+            self.assertEqual(learned["demand_decay"], "2/3")
+            wake = self.payload(await reopened.call_tool("wake", {"query": "temporal", "demand_decay": "2/3"}))
+            self.assertEqual(wake["query_selection"], learned)
+            conditional = self.payload(await reopened.call_tool("recall", {"query": "temporal", "demand_context": "previous_source"}))
+            self.assertEqual(conditional["retrieval"]["selection"]["demand_context"], "unconditional_backoff")
+
+    async def test_learn_recall_on_the_wire(self):
+        async with self.session() as client:
+            note = self.payload(await client.call_tool("note", {"text": "Verified migration procedure."}))
+            args = {"query": "migration", "relevant_seq": note["seq"], "observation_id": "issue-42"}
+            labelled = self.payload(await client.call_tool("learn_recall", args))
+            self.assertEqual(labelled["selection"]["observations"], 1)
+            recall = self.payload(await client.call_tool("recall", {"query": "procedure"}))
+            self.assertEqual(recall["retrieval"]["selection"]["observations"], 1)
+            self.assertEqual(recall["matches"][0]["seq"], note["seq"])
+            bm25 = self.payload(await client.call_tool("recall", {"query": "procedure", "mode": "bm25"}))
+            self.assertEqual(bm25["retrieval"]["method"], "bm25")
+            self.assertEqual(bm25["matches"][0]["seq"], note["seq"])
+
+    async def test_scoped_profile_on_the_wire(self):
+        from taskmem.core import MemoryStore
+        from taskmem.scoped import executable
+        if not executable().is_file():
+            self.skipTest("Run taskmem build-profile first")
+        with MemoryStore(self.db, "mcp-test") as store:
+            store.interpret("You may push in X.", "X", "chat", "1", source="direct")
+        async with self.session(via_cli=True) as client:
+            tools = {t.name: t for t in (await client.list_tools()).tools}
+            self.assertTrue(tools["profile"].annotations.readOnlyHint)
+            self.assertNotIn("interpret", tools)
+            self.assertEqual(self.payload(await client.call_tool("profile", {"repository": "X"}))["push"], "granted")
+            wake = self.payload(await client.call_tool("wake", {"repository": "Y"}))
+            self.assertEqual(wake["profile"]["push"], "unspecified")
+
     async def test_initialize_discover_call_and_reopen(self):
         async with self.session(via_cli=True) as client:
             listing = await client.list_tools()
             tools = {tool.name: tool for tool in listing.tools}
             self.assertTrue({"note", "fact", "recall", "wake", "nap", "merge", "zoom", "stats", "consolidate", "lookup", "verify"}.issubset(tools))
             self.assertIn("text", tools["note"].inputSchema.get("required", []))
+            from taskmem.core import KINDS
+            properties = tools["note"].inputSchema["properties"]
+            self.assertEqual(set(properties["kind"]["enum"]), KINDS)
+            self.assertIn("Only for kind='fact'", properties["key"]["description"])
             self.assertTrue(tools["recall"].annotations.readOnlyHint)
             self.assertTrue(tools["verify"].annotations.readOnlyHint)
             self.assertTrue(tools["lookup"].annotations.readOnlyHint)
