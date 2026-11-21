@@ -1,0 +1,2506 @@
+{
+  "budget": {
+    "source_slots": 4,
+    "characters_with_citations": 2000
+  },
+  "selection": {
+    "frozen_trial": "r11-True-True-True",
+    "experimental_runs_including_baseline": 148,
+    "trial_score_columns": [
+      "exact_out_of_30",
+      "mean_token_f1"
+    ],
+    "trials": {
+      "base": [
+        23,
+        0.7814814813333334
+      ],
+      "content": [
+        21,
+        0.7414814813333332
+      ],
+      "exact": [
+        24,
+        0.8222222223333334
+      ],
+      "near": [
+        22,
+        0.8044444446666666
+      ],
+      "links": [
+        23,
+        0.7814814813333334
+      ],
+      "weak25": [
+        23,
+        0.7814814813333334
+      ],
+      "weak50": [
+        21,
+        0.7560846560000001
+      ],
+      "whole420": [
+        23,
+        0.7814814813333334
+      ],
+      "whole900": [
+        22,
+        0.7703703703333333
+      ],
+      "overlap64": [
+        21,
+        0.7637037036666666
+      ],
+      "overlap120": [
+        20,
+        0.7525925926666667
+      ],
+      "r10-adjacent-180-False": [
+        17,
+        0.6303703703333333
+      ],
+      "r10-adjacent-180-True": [
+        21,
+        0.724074074
+      ],
+      "r10-adjacent-320-False": [
+        17,
+        0.6303703703333333
+      ],
+      "r10-adjacent-320-True": [
+        21,
+        0.724074074
+      ],
+      "r10-adjacent-80-False": [
+        21,
+        0.7148148146666667
+      ],
+      "r10-adjacent-80-True": [
+        22,
+        0.803121693
+      ],
+      "r10-broken-180-False": [
+        23,
+        0.7814814813333334
+      ],
+      "r10-broken-180-True": [
+        24,
+        0.8555555556666667
+      ],
+      "r10-broken-320-False": [
+        23,
+        0.7814814813333334
+      ],
+      "r10-broken-320-True": [
+        24,
+        0.8555555556666667
+      ],
+      "r10-broken-80-False": [
+        23,
+        0.7814814813333334
+      ],
+      "r10-broken-80-True": [
+        24,
+        0.8555555556666667
+      ],
+      "r10-new-180-False": [
+        22,
+        0.7333333333333333
+      ],
+      "r10-new-180-True": [
+        24,
+        0.8555555556666667
+      ],
+      "r10-new-320-False": [
+        22,
+        0.7333333333333333
+      ],
+      "r10-new-320-True": [
+        24,
+        0.8555555556666667
+      ],
+      "r10-new-80-False": [
+        23,
+        0.7666666666666667
+      ],
+      "r10-new-80-True": [
+        24,
+        0.8555555556666667
+      ],
+      "r10-related-180-False": [
+        20,
+        0.6933333333333334
+      ],
+      "r10-related-180-True": [
+        25,
+        0.8666666666666667
+      ],
+      "r10-related-320-False": [
+        20,
+        0.6933333333333334
+      ],
+      "r10-related-320-True": [
+        25,
+        0.8666666666666667
+      ],
+      "r10-related-80-False": [
+        21,
+        0.7266666666666667
+      ],
+      "r10-related-80-True": [
+        24,
+        0.8555555556666667
+      ],
+      "r11-False-False-False": [
+        24,
+        0.8222222223333334
+      ],
+      "r11-False-False-True": [
+        25,
+        0.8333333333333334
+      ],
+      "r11-False-True-False": [
+        24,
+        0.8222222223333334
+      ],
+      "r11-False-True-True": [
+        25,
+        0.8333333333333334
+      ],
+      "r11-True-False-False": [
+        24,
+        0.8222222223333334
+      ],
+      "r11-True-False-True": [
+        25,
+        0.8333333333333334
+      ],
+      "r11-True-True-False": [
+        24,
+        0.8222222223333334
+      ],
+      "r11-True-True-True": [
+        25,
+        0.8333333333333334
+      ],
+      "r2-all2": [
+        22,
+        0.7333333333333333
+      ],
+      "r2-all3": [
+        21,
+        0.7166666666666667
+      ],
+      "r2-all_content": [
+        23,
+        0.7888888890000001
+      ],
+      "r2-content2": [
+        24,
+        0.8222222223333334
+      ],
+      "r2-content2-300": [
+        18,
+        0.6822222223333333
+      ],
+      "r2-content2-360": [
+        20,
+        0.7525925926666667
+      ],
+      "r2-content2-480": [
+        19,
+        0.669047619
+      ],
+      "r2-content2-560": [
+        19,
+        0.711851852
+      ],
+      "r2-edges": [
+        24,
+        0.8222222223333334
+      ],
+      "r2-edges3": [
+        23,
+        0.7888888890000001
+      ],
+      "r2-edges4": [
+        23,
+        0.7888888890000001
+      ],
+      "r2-none": [
+        23,
+        0.7814814813333334
+      ],
+      "r2-nostop2": [
+        23,
+        0.7888888890000001
+      ],
+      "r2-one2": [
+        22,
+        0.7555555556666668
+      ],
+      "r2-overlap": [
+        20,
+        0.7155555556666666
+      ],
+      "r2-stem": [
+        23,
+        0.8155555556666666
+      ],
+      "r3-False-12-0": [
+        21,
+        0.7296296296666667
+      ],
+      "r3-False-12-0.4": [
+        21,
+        0.7562962963333334
+      ],
+      "r3-False-12-1": [
+        22,
+        0.7970370370000001
+      ],
+      "r3-False-32-0": [
+        21,
+        0.7296296296666667
+      ],
+      "r3-False-32-0.4": [
+        21,
+        0.7296296296666667
+      ],
+      "r3-False-32-1": [
+        22,
+        0.7970370370000001
+      ],
+      "r3-True-12-0": [
+        21,
+        0.7296296296666667
+      ],
+      "r3-True-12-0.4": [
+        20,
+        0.7322222223333333
+      ],
+      "r3-True-12-1": [
+        22,
+        0.7970370370000001
+      ],
+      "r3-True-32-0": [
+        21,
+        0.7296296296666667
+      ],
+      "r3-True-32-0.4": [
+        21,
+        0.738888889
+      ],
+      "r3-True-32-1": [
+        22,
+        0.7970370370000001
+      ],
+      "r4-adjacent-0.3": [
+        21,
+        0.7222222223333333
+      ],
+      "r4-adjacent-0.5": [
+        23,
+        0.7888888890000001
+      ],
+      "r4-adjacent-0.75": [
+        24,
+        0.8222222223333334
+      ],
+      "r4-gap-0.4": [
+        24,
+        0.8222222223333334
+      ],
+      "r4-gap-0.6": [
+        23,
+        0.7666666666666667
+      ],
+      "r4-gap-0.8": [
+        22,
+        0.75
+      ],
+      "r4-threshold-0.15": [
+        24,
+        0.8222222223333334
+      ],
+      "r4-threshold-0.35": [
+        23,
+        0.8079365079999999
+      ],
+      "r4-threshold-0.65": [
+        23,
+        0.7666666666666667
+      ],
+      "r4-top-1": [
+        17,
+        0.61
+      ],
+      "r4-top-2": [
+        17,
+        0.6512698413333333
+      ],
+      "r4-top-3": [
+        21,
+        0.748888889
+      ],
+      "r5-line-0": [
+        19,
+        0.7155555556666666
+      ],
+      "r5-line-0.25": [
+        22,
+        0.7822222223333333
+      ],
+      "r5-line-1": [
+        22,
+        0.7822222223333333
+      ],
+      "r5-overlap-0": [
+        23,
+        0.774074074
+      ],
+      "r5-overlap-0.25": [
+        20,
+        0.7287698413333333
+      ],
+      "r5-overlap-1": [
+        18,
+        0.6787698413333333
+      ],
+      "r5-packed-0": [
+        24,
+        0.8222222223333334
+      ],
+      "r5-packed-0.25": [
+        22,
+        0.7822222223333333
+      ],
+      "r5-packed-1": [
+        22,
+        0.7822222223333333
+      ],
+      "r5-paragraph-0": [
+        20,
+        0.7322222223333333
+      ],
+      "r5-paragraph-0.25": [
+        20,
+        0.7322222223333333
+      ],
+      "r5-paragraph-1": [
+        20,
+        0.7322222223333333
+      ],
+      "r5-sentence-0": [
+        23,
+        0.7888888890000001
+      ],
+      "r5-sentence-0.25": [
+        20,
+        0.7155555556666666
+      ],
+      "r5-sentence-1": [
+        18,
+        0.6430555556666667
+      ],
+      "r6-linear-0.15-content2": [
+        24,
+        0.8222222223333334
+      ],
+      "r6-linear-0.15-none": [
+        24,
+        0.8222222223333334
+      ],
+      "r6-linear-0.35-content2": [
+        21,
+        0.748888889
+      ],
+      "r6-linear-0.35-none": [
+        23,
+        0.7888888890000001
+      ],
+      "r6-linear-0.6-content2": [
+        22,
+        0.7822222223333333
+      ],
+      "r6-linear-0.6-none": [
+        23,
+        0.7888888890000001
+      ],
+      "r6-linear-1-content2": [
+        22,
+        0.7822222223333333
+      ],
+      "r6-linear-1-none": [
+        23,
+        0.7814814813333334
+      ],
+      "r6-rank-0.15-content2": [
+        24,
+        0.8222222223333334
+      ],
+      "r6-rank-0.15-none": [
+        24,
+        0.8222222223333334
+      ],
+      "r6-rank-0.35-content2": [
+        22,
+        0.7822222223333333
+      ],
+      "r6-rank-0.35-none": [
+        23,
+        0.7888888890000001
+      ],
+      "r6-rank-0.6-content2": [
+        22,
+        0.798888889
+      ],
+      "r6-rank-0.6-none": [
+        22,
+        0.7722222223333334
+      ],
+      "r6-rank-1-content2": [
+        22,
+        0.798888889
+      ],
+      "r6-rank-1-none": [
+        22,
+        0.762962963
+      ],
+      "r7-0.05-False-0": [
+        23,
+        0.7814814813333334
+      ],
+      "r7-0.05-False-2": [
+        24,
+        0.8
+      ],
+      "r7-0.05-True-0": [
+        23,
+        0.7814814813333334
+      ],
+      "r7-0.1-False-0": [
+        21,
+        0.7637037036666666
+      ],
+      "r7-0.1-False-2": [
+        22,
+        0.7822222223333333
+      ],
+      "r7-0.1-True-0": [
+        21,
+        0.7637037036666666
+      ],
+      "r7-0.2-False-0": [
+        22,
+        0.7822222223333333
+      ],
+      "r7-0.2-False-2": [
+        23,
+        0.8155555556666666
+      ],
+      "r7-0.2-True-0": [
+        22,
+        0.7822222223333333
+      ],
+      "r7-0.35-False-0": [
+        21,
+        0.748888889
+      ],
+      "r7-0.35-False-2": [
+        22,
+        0.7822222223333333
+      ],
+      "r7-0.35-True-0": [
+        22,
+        0.7822222223333333
+      ],
+      "r7-0.5-False-0": [
+        22,
+        0.7555555556666668
+      ],
+      "r7-0.5-False-2": [
+        22,
+        0.7555555556666668
+      ],
+      "r7-0.5-True-0": [
+        24,
+        0.8222222223333334
+      ],
+      "r8-content2-chronological": [
+        22,
+        0.7722222223333334
+      ],
+      "r8-content2-edges": [
+        20,
+        0.7303703703333333
+      ],
+      "r8-content2-primary_first": [
+        22,
+        0.76
+      ],
+      "r8-content2-primary_last": [
+        23,
+        0.8322222223333333
+      ],
+      "r8-content2-reverse_rank": [
+        22,
+        0.8263888893333333
+      ],
+      "r8-content2-reverse_time": [
+        19,
+        0.7401587303333332
+      ],
+      "r8-none-chronological": [
+        20,
+        0.7351851853333333
+      ],
+      "r8-none-edges": [
+        21,
+        0.7655555556666667
+      ],
+      "r8-none-primary_first": [
+        21,
+        0.7266666666666667
+      ],
+      "r8-none-primary_last": [
+        24,
+        0.8555555556666667
+      ],
+      "r8-none-reverse_rank": [
+        22,
+        0.820175439
+      ],
+      "r8-none-reverse_time": [
+        19,
+        0.7301587303333333
+      ],
+      "r9-keep_first": [
+        23,
+        0.7888888890000001
+      ],
+      "r9-keep_match": [
+        23,
+        0.7888888890000001
+      ],
+      "r9-phrase_first": [
+        23,
+        0.7888888890000001
+      ],
+      "r9-phrase_last": [
+        24,
+        0.838888889
+      ],
+      "r9-primary_last": [
+        24,
+        0.8555555556666667
+      ],
+      "r9-same_short": [
+        23,
+        0.7888888890000001
+      ],
+      "r9-same_short_last": [
+        24,
+        0.8555555556666667
+      ]
+    }
+  },
+  "project": {
+    "baseline": [
+      23,
+      0.7814814813333334
+    ],
+    "shipped": [
+      25,
+      0.8333333333333334
+    ],
+    "status_evidence": {
+      "prompt:run:8f24ee0b-be30-4c8f-a937-414e9e2d7252": true,
+      "run:85b88e5f-9a61-4982-a1fb-0769aed48c7c/steered:0": true,
+      "prompt:run:2616e094-7de1-493b-9555-ad1620afa0d2": true,
+      "prompt:run:cc6ac0c2-5d88-45f3-aa85-a2f05c0b35e6": true,
+      "prompt:run:822e39f3-1651-4ebb-bcf2-876158db10a8": true,
+      "prompt:run:84a5649a-2dfa-43e8-aa51-ca64cd29e602": true,
+      "prompt:run:f6408466-aaa4-4fc4-8b60-b2bc3628ca9b": true
+    },
+    "cases": [
+      {
+        "id": "paper-1",
+        "terms": {
+          "exact": false,
+          "f1": 0.0
+        },
+        "phrases": {
+          "exact": false,
+          "f1": 0.0
+        },
+        "sources": [
+          "run:8f24ee0b-be30-4c8f-a937-414e9e2d7252/steered:0",
+          "run:8f24ee0b-be30-4c8f-a937-414e9e2d7252/msg_09b64e4791af1469016afcfb02d85887d2a9134e4bf57dfd97",
+          "run:8f24ee0b-be30-4c8f-a937-414e9e2d7252/msg_09b64e4791af1469016afcfbae002c87d2bac96f9112a9ee18",
+          "run:2d102d37-70ab-4b4f-b226-4719a1923105/msg_0f1a75b5cbb431a7016afce5dd006087d2b935f5807a3006ef"
+        ]
+      },
+      {
+        "id": "paper-2",
+        "terms": {
+          "exact": false,
+          "f1": 0.0
+        },
+        "phrases": {
+          "exact": false,
+          "f1": 0.0
+        },
+        "sources": [
+          "run:828eb6a7-eae6-4bd6-a95d-83e49b04c8a6/msg_09b64e4791af1469016afd044c882887d2bcb7eaf6066b248e",
+          "run:828eb6a7-eae6-4bd6-a95d-83e49b04c8a6/msg_09b64e4791af1469016afd0422cbf887d2911b8f55de00beec",
+          "task-done:ca557334-0f6b-4f2a-b4f8-a1caf7c1c1b4%252Fcouncil:memory-lean-theory-r1-git-baseline%2Fpacking/msg_0f1a75b5cbb431a7016afcf3bf89dc87d290efdf7fbdd70085",
+          "run:82630781-a130-44d4-81e9-b8ca340c109d/msg_09b64e4791af1469016afd6e36c3c887d2a3b227ff833fc89a"
+        ]
+      },
+      {
+        "id": "paper-3",
+        "terms": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "phrases": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "sources": [
+          "run:2616e094-7de1-493b-9555-ad1620afa0d2/msg_09b64e4791af1469016afd082c980887d28f07946d115151d8",
+          "run:f6fd684d-fc57-497f-a36e-f8678e45d41b/msg_09b64e4791af1469016afd06a5104087d2b72de1191146e3c4",
+          "run:84a5649a-2dfa-43e8-aa51-ca64cd29e602/msg_02ae8f2a17b7dfcd016aff6449e57c87d2a4eb08d5d2c1a2d8",
+          "run:f6fd684d-fc57-497f-a36e-f8678e45d41b/msg_09b64e4791af1469016afd04a652c487d2bb18dc35093db25c"
+        ]
+      },
+      {
+        "id": "paper-4",
+        "terms": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "phrases": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "sources": [
+          "run:f6fd684d-fc57-497f-a36e-f8678e45d41b/msg_09b64e4791af1469016afd06a5104087d2b72de1191146e3c4",
+          "run:2616e094-7de1-493b-9555-ad1620afa0d2/msg_09b64e4791af1469016afd082c980887d28f07946d115151d8",
+          "prompt:run:f6fd684d-fc57-497f-a36e-f8678e45d41b",
+          "run:f6fd684d-fc57-497f-a36e-f8678e45d41b/msg_09b64e4791af1469016afd04a652c487d2bb18dc35093db25c"
+        ]
+      },
+      {
+        "id": "paper-5",
+        "terms": {
+          "exact": false,
+          "f1": 0.0
+        },
+        "phrases": {
+          "exact": false,
+          "f1": 0.0
+        },
+        "sources": [
+          "run:4526c804-62e8-4b69-83f4-ea6a01245f3f/msg_09b64e4791af1469016afd0af21ed087d2930d18f46f0b2f84",
+          "run:4526c804-62e8-4b69-83f4-ea6a01245f3f/msg_09b64e4791af1469016afd0f9918c487d2b015d63db9262348",
+          "run:4526c804-62e8-4b69-83f4-ea6a01245f3f/msg_09b64e4791af1469016afd0f5fb8b087d2a666addf7923b897",
+          "run:4526c804-62e8-4b69-83f4-ea6a01245f3f/msg_09b64e4791af1469016afd0a8e61f487d299bf277c99de3330"
+        ]
+      },
+      {
+        "id": "paper-6",
+        "terms": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "phrases": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "sources": [
+          "run:8f24ee0b-be30-4c8f-a937-414e9e2d7252/msg_09b64e4791af1469016afcfbae002c87d2bac96f9112a9ee18",
+          3,
+          "run:8f24ee0b-be30-4c8f-a937-414e9e2d7252/steered:0",
+          1
+        ]
+      },
+      {
+        "id": "proof-1",
+        "terms": {
+          "exact": false,
+          "f1": 0.44444444
+        },
+        "phrases": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "sources": [
+          "run:85b88e5f-9a61-4982-a1fb-0769aed48c7c/msg_09b64e4791af1469016afd03ecf68c87d29704e0d5695c7dd3",
+          "task-done:ca557334-0f6b-4f2a-b4f8-a1caf7c1c1b4%252Fcouncil:memory-lean-theory-r1-git-baseline%2Fpacking/msg_0f1a75b5cbb431a7016afcf371b20487d2a12748610412a52b",
+          "task-done:ca557334-0f6b-4f2a-b4f8-a1caf7c1c1b4%252Fcouncil:memory-lean-theory-r1-git-baseline%2Fpacking/msg_0f1a75b5cbb431a7016afcf3bf89dc87d290efdf7fbdd70085",
+          "run:8f24ee0b-be30-4c8f-a937-414e9e2d7252/msg_09b64e4791af1469016afcfbae002c87d2bac96f9112a9ee18"
+        ]
+      },
+      {
+        "id": "proof-2",
+        "terms": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "phrases": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "sources": [
+          "run:85b88e5f-9a61-4982-a1fb-0769aed48c7c/msg_09b64e4791af1469016afd03ecf68c87d29704e0d5695c7dd3",
+          "run:85b88e5f-9a61-4982-a1fb-0769aed48c7c/msg_09b64e4791af1469016afd034e568887d2a0bfd3d06bb589c4",
+          3,
+          "run:continue:run:50ae1db6-a80d-4972-a4f0-f2cb18a2dfbb/msg_0350be2bfb300d6a016aff9850d28887d290747f2da656dbbe"
+        ]
+      },
+      {
+        "id": "proof-3",
+        "terms": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "phrases": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "sources": [
+          "run:8f24ee0b-be30-4c8f-a937-414e9e2d7252/msg_09b64e4791af1469016afcfbae002c87d2bac96f9112a9ee18",
+          3,
+          "task-done:ca557334-0f6b-4f2a-b4f8-a1caf7c1c1b4%252Fcouncil:memory-lean-theory-r1-git-baseline%2Fpacking/msg_0f1a75b5cbb431a7016afcf3bf89dc87d290efdf7fbdd70085",
+          "run:8f24ee0b-be30-4c8f-a937-414e9e2d7252/msg_09b64e4791af1469016afcfaeeaa6487d288725c044bd682d2"
+        ]
+      },
+      {
+        "id": "proof-4",
+        "terms": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "phrases": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "sources": [
+          "task-done:ca557334-0f6b-4f2a-b4f8-a1caf7c1c1b4%252Fcouncil:memory-lean-theory-r1-git-baseline%2Fpacking/msg_0f1a75b5cbb431a7016afcf19e532887d2a8d107815a509c04",
+          "task-done:ca557334-0f6b-4f2a-b4f8-a1caf7c1c1b4%252Fcouncil:memory-lean-theory-r1-git-baseline%2Fpacking/msg_0f1a75b5cbb431a7016afcf3bf89dc87d290efdf7fbdd70085",
+          "run:continue:run:50ae1db6-a80d-4972-a4f0-f2cb18a2dfbb/msg_0350be2bfb300d6a016aff8e672a3c87d2b67c57e09e056221",
+          "run:85b88e5f-9a61-4982-a1fb-0769aed48c7c/msg_09b64e4791af1469016afcff9b03a887d28a59f5b850e37163"
+        ]
+      },
+      {
+        "id": "proof-5",
+        "terms": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "phrases": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "sources": [
+          "task-done:ca557334-0f6b-4f2a-b4f8-a1caf7c1c1b4%252Fcouncil:memory-lean-theory-r1-git-baseline%2Fpacking/msg_0f1a75b5cbb431a7016afcf3bf89dc87d290efdf7fbdd70085",
+          "task-done:ca557334-0f6b-4f2a-b4f8-a1caf7c1c1b4%252Fcouncil:memory-lean-theory-r1-git-baseline%2Fpacking/msg_0f1a75b5cbb431a7016afce96185a087d290a84858f4588abf",
+          "run:71a0b6d3-cc1f-413e-83cd-55f9f53c3cc1/msg_09b64e4791af1469016afcfeefa09087d2a86e117c16419655",
+          "run:4526c804-62e8-4b69-83f4-ea6a01245f3f/msg_09b64e4791af1469016afd0a8e61f487d299bf277c99de3330"
+        ]
+      },
+      {
+        "id": "proof-6",
+        "terms": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "phrases": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "sources": [
+          "run:4526c804-62e8-4b69-83f4-ea6a01245f3f/msg_09b64e4791af1469016afd0a8e61f487d299bf277c99de3330",
+          "run:4526c804-62e8-4b69-83f4-ea6a01245f3f/msg_09b64e4791af1469016afd0f9918c487d2b015d63db9262348",
+          "task-done:ca557334-0f6b-4f2a-b4f8-a1caf7c1c1b4%252Fcouncil:memory-lean-theory-r1-git-baseline%2Fpacking/msg_0f1a75b5cbb431a7016afcf3bf89dc87d290efdf7fbdd70085",
+          "run:continue:run:50ae1db6-a80d-4972-a4f0-f2cb18a2dfbb/msg_0350be2bfb300d6a016aff8cd23a7c87d2916e677410756461"
+        ]
+      },
+      {
+        "id": "harness-1",
+        "terms": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "phrases": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "sources": [
+          "run:d63e39f1-21e3-4b89-8cda-f0b73d319a22/msg_09b64e4791af1469016afd734a374887d29625d5f89fada09a",
+          "run:02507718-098c-4831-982a-3bf6ecca0847/msg_0da183bf109a78dc016afe5f8da82087d2adf14005dc3ef3a2",
+          "run:d63e39f1-21e3-4b89-8cda-f0b73d319a22/msg_09b64e4791af1469016afd740ac1bc87d29c493c6b5f238dc8",
+          "run:822e39f3-1651-4ebb-bcf2-876158db10a8/msg_0abe2411e71d1aa7016afdd6583f0887d28f342f07bf265b32"
+        ]
+      },
+      {
+        "id": "harness-2",
+        "terms": {
+          "exact": false,
+          "f1": 0.0
+        },
+        "phrases": {
+          "exact": false,
+          "f1": 0.0
+        },
+        "sources": [
+          "run:cc6ac0c2-5d88-45f3-aa85-a2f05c0b35e6/msg_06937d971442f0f9016afd65e8ac3087d2ad5fdd9b0e5c49b8",
+          "run:02507718-098c-4831-982a-3bf6ecca0847/msg_0da183bf109a78dc016afe5f8da82087d2adf14005dc3ef3a2",
+          "run:d63e39f1-21e3-4b89-8cda-f0b73d319a22/msg_09b64e4791af1469016afd734a374887d29625d5f89fada09a",
+          "run:4526c804-62e8-4b69-83f4-ea6a01245f3f/msg_09b64e4791af1469016afd0f5fb8b087d2a666addf7923b897"
+        ]
+      },
+      {
+        "id": "harness-3",
+        "terms": {
+          "exact": false,
+          "f1": 0.0
+        },
+        "phrases": {
+          "exact": false,
+          "f1": 0.0
+        },
+        "sources": [
+          "run:4526c804-62e8-4b69-83f4-ea6a01245f3f/msg_09b64e4791af1469016afd0e1c469087d2b017210ceb01dddf",
+          "run:4526c804-62e8-4b69-83f4-ea6a01245f3f/msg_09b64e4791af1469016afd0f9918c487d2b015d63db9262348",
+          "run:cc6ac0c2-5d88-45f3-aa85-a2f05c0b35e6/msg_06937d971442f0f9016afd65e8ac3087d2ad5fdd9b0e5c49b8",
+          "run:4526c804-62e8-4b69-83f4-ea6a01245f3f/msg_09b64e4791af1469016afd0f5fb8b087d2a666addf7923b897"
+        ]
+      },
+      {
+        "id": "harness-4",
+        "terms": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "phrases": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "sources": [
+          "run:6da21a3e-c902-49d8-be4c-43b45e28ba1b/msg_09b64e4791af1469016afde14c4ab887d2a9dbb85412b6feb4",
+          "run:02507718-098c-4831-982a-3bf6ecca0847/msg_0da183bf109a78dc016afe5f8da82087d2adf14005dc3ef3a2",
+          "run:56dac8b4-c356-4f2d-b094-1b9e4c38b5c5/msg_0abe2411e71d1aa7016afdd7e65a4c87d2a5cfb1615b460c43",
+          "run:cc6ac0c2-5d88-45f3-aa85-a2f05c0b35e6/msg_06937d971442f0f9016afd65e8ac3087d2ad5fdd9b0e5c49b8"
+        ]
+      },
+      {
+        "id": "harness-5",
+        "terms": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "phrases": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "sources": [
+          "run:6da21a3e-c902-49d8-be4c-43b45e28ba1b/msg_09b64e4791af1469016afde14c4ab887d2a9dbb85412b6feb4",
+          "run:6da21a3e-c902-49d8-be4c-43b45e28ba1b/msg_09b64e4791af1469016afddf9115b487d2bad4a3b27edc2f0a",
+          "run:02507718-098c-4831-982a-3bf6ecca0847/msg_0da183bf109a78dc016afe5f8da82087d2adf14005dc3ef3a2",
+          "run:6da21a3e-c902-49d8-be4c-43b45e28ba1b/msg_09b64e4791af1469016afde075dfc087d2b7c9ff967aab715e"
+        ]
+      },
+      {
+        "id": "harness-6",
+        "terms": {
+          "exact": false,
+          "f1": 0.0
+        },
+        "phrases": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "sources": [
+          "run:continue:run:50ae1db6-a80d-4972-a4f0-f2cb18a2dfbb/msg_0350be2bfb300d6a016aff97b739c887d2805b8376983b8323",
+          "run:continue:run:50ae1db6-a80d-4972-a4f0-f2cb18a2dfbb/msg_0350be2bfb300d6a016aff9850d28887d290747f2da656dbbe",
+          2,
+          "run:continue:run:50ae1db6-a80d-4972-a4f0-f2cb18a2dfbb/msg_0350be2bfb300d6a016aff9699251c87d28d4608cf869a8248"
+        ]
+      },
+      {
+        "id": "runtime-1",
+        "terms": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "phrases": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "sources": [
+          "run:continue:run:50ae1db6-a80d-4972-a4f0-f2cb18a2dfbb/msg_0350be2bfb300d6a016aff90b7e99c87d2b853c86ee14a5a8b",
+          "run:continue:run:50ae1db6-a80d-4972-a4f0-f2cb18a2dfbb/msg_0350be2bfb300d6a016aff8b814ba487d2aeaac1e1287d4d39",
+          1,
+          "run:6da21a3e-c902-49d8-be4c-43b45e28ba1b/msg_09b64e4791af1469016afdde0cdb4487d29e17bd96a8987d00"
+        ]
+      },
+      {
+        "id": "runtime-2",
+        "terms": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "phrases": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "sources": [
+          "run:continue:run:50ae1db6-a80d-4972-a4f0-f2cb18a2dfbb/msg_0350be2bfb300d6a016aff9850d28887d290747f2da656dbbe",
+          2,
+          "run:f6408466-aaa4-4fc4-8b60-b2bc3628ca9b/msg_02c766da0cc49390016affa326c78c87d2b9afbfdbda7a6516",
+          3
+        ]
+      },
+      {
+        "id": "runtime-3",
+        "terms": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "phrases": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "sources": [
+          "run:continue:run:064d529e-ef62-465e-ac90-1fc26dce2791/msg_02c766da0cc49390016aff9f6aee8487d290506ecc9ae98a10",
+          3,
+          "run:continue:run:50ae1db6-a80d-4972-a4f0-f2cb18a2dfbb/msg_0350be2bfb300d6a016aff9850d28887d290747f2da656dbbe",
+          "run:continue:run:50ae1db6-a80d-4972-a4f0-f2cb18a2dfbb/msg_0350be2bfb300d6a016aff8cd23a7c87d2916e677410756461"
+        ]
+      },
+      {
+        "id": "runtime-4",
+        "terms": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "phrases": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "sources": [
+          "run:continue:run:064d529e-ef62-465e-ac90-1fc26dce2791/msg_02c766da0cc49390016aff9f6aee8487d290506ecc9ae98a10",
+          3,
+          "run:continue:run:50ae1db6-a80d-4972-a4f0-f2cb18a2dfbb/msg_0350be2bfb300d6a016aff90b7e99c87d2b853c86ee14a5a8b",
+          "run:continue:run:50ae1db6-a80d-4972-a4f0-f2cb18a2dfbb/msg_0350be2bfb300d6a016aff95e72d9c87d29ecb694238442ef1"
+        ]
+      },
+      {
+        "id": "runtime-5",
+        "terms": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "phrases": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "sources": [
+          "run:continue:run:064d529e-ef62-465e-ac90-1fc26dce2791/msg_02c766da0cc49390016aff9dd8bdd887d29fdad51230fbbd44",
+          3,
+          "run:continue:run:064d529e-ef62-465e-ac90-1fc26dce2791/msg_02c766da0cc49390016aff9d25170087d2a30c919ad31b7347",
+          "run:064d529e-ef62-465e-ac90-1fc26dce2791/msg_0350be2bfb300d6a016aff9b09ce9887d2b994eb4526b5d8b9"
+        ]
+      },
+      {
+        "id": "runtime-6",
+        "terms": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "phrases": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "sources": [
+          "run:continue:run:064d529e-ef62-465e-ac90-1fc26dce2791/msg_02c766da0cc49390016aff9dd8bdd887d29fdad51230fbbd44",
+          3,
+          "run:continue:run:064d529e-ef62-465e-ac90-1fc26dce2791/msg_02c766da0cc49390016aff9f6aee8487d290506ecc9ae98a10",
+          "run:064d529e-ef62-465e-ac90-1fc26dce2791/msg_0350be2bfb300d6a016aff9b09ce9887d2b994eb4526b5d8b9"
+        ]
+      },
+      {
+        "id": "retrieval-1",
+        "terms": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "phrases": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "sources": [
+          "run:84a5649a-2dfa-43e8-aa51-ca64cd29e602/msg_02ae8f2a17b7dfcd016aff667b0fdc87d29e3d00ddae960ecd",
+          "run:f6408466-aaa4-4fc4-8b60-b2bc3628ca9b/msg_02c766da0cc49390016affa326c78c87d2b9afbfdbda7a6516",
+          "run:84a5649a-2dfa-43e8-aa51-ca64cd29e602/msg_02ae8f2a17b7dfcd016aff6449e57c87d2a4eb08d5d2c1a2d8",
+          "run:84a5649a-2dfa-43e8-aa51-ca64cd29e602/msg_02ae8f2a17b7dfcd016aff6511712087d286f62154d1738149"
+        ]
+      },
+      {
+        "id": "retrieval-2",
+        "terms": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "phrases": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "sources": [
+          "run:84a5649a-2dfa-43e8-aa51-ca64cd29e602/msg_02ae8f2a17b7dfcd016aff667b0fdc87d29e3d00ddae960ecd",
+          "run:4526c804-62e8-4b69-83f4-ea6a01245f3f/steered:1",
+          "task-done:ca557334-0f6b-4f2a-b4f8-a1caf7c1c1b4%252Fcouncil:memory-lean-theory-r1-git-baseline%2Fpacking/msg_0f1a75b5cbb431a7016afce6d8452c87d2a8fe411781b56c13",
+          "run:8f24ee0b-be30-4c8f-a937-414e9e2d7252/msg_09b64e4791af1469016afcfbae002c87d2bac96f9112a9ee18"
+        ]
+      },
+      {
+        "id": "retrieval-3",
+        "terms": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "phrases": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "sources": [
+          "run:continue:run:064d529e-ef62-465e-ac90-1fc26dce2791/msg_02c766da0cc49390016aff9f6aee8487d290506ecc9ae98a10",
+          "run:continue:run:064d529e-ef62-465e-ac90-1fc26dce2791/msg_02c766da0cc49390016aff9f2bb06887d2a457958f2d6f6af7",
+          "run:continue:run:064d529e-ef62-465e-ac90-1fc26dce2791/msg_02c766da0cc49390016aff9dd8bdd887d29fdad51230fbbd44",
+          3
+        ]
+      },
+      {
+        "id": "retrieval-4",
+        "terms": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "phrases": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "sources": [
+          4,
+          "run:f6408466-aaa4-4fc4-8b60-b2bc3628ca9b/msg_02c766da0cc49390016affa121912887d2b838d520220331f5",
+          "run:f6408466-aaa4-4fc4-8b60-b2bc3628ca9b/msg_02c766da0cc49390016affa326c78c87d2b9afbfdbda7a6516",
+          "run:f6408466-aaa4-4fc4-8b60-b2bc3628ca9b/msg_02c766da0cc49390016affa207295487d2ae3af433f3f5e9a9"
+        ]
+      },
+      {
+        "id": "retrieval-5",
+        "terms": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "phrases": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "sources": [
+          4,
+          "run:f6408466-aaa4-4fc4-8b60-b2bc3628ca9b/msg_02c766da0cc49390016affa326c78c87d2b9afbfdbda7a6516",
+          "run:f6408466-aaa4-4fc4-8b60-b2bc3628ca9b/msg_02c766da0cc49390016affa0e01cf087d2b09f2ef2ba6c1963",
+          "run:f6408466-aaa4-4fc4-8b60-b2bc3628ca9b/msg_02c766da0cc49390016affa121912887d2b838d520220331f5"
+        ]
+      },
+      {
+        "id": "retrieval-6",
+        "terms": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "phrases": {
+          "exact": true,
+          "f1": 1.0
+        },
+        "sources": [
+          "run:f6408466-aaa4-4fc4-8b60-b2bc3628ca9b/msg_02c766da0cc49390016affa207295487d2ae3af433f3f5e9a9",
+          "run:f6408466-aaa4-4fc4-8b60-b2bc3628ca9b/msg_02c766da0cc49390016affa326c78c87d2b9afbfdbda7a6516",
+          4,
+          "run:84a5649a-2dfa-43e8-aa51-ca64cd29e602/msg_02ae8f2a17b7dfcd016aff667b0fdc87d29e3d00ddae960ecd"
+        ]
+      }
+    ],
+    "remaining_errors": [
+      {
+        "id": "paper-1",
+        "expected": "47b8ae8",
+        "prediction": "Claude Fable 5.2",
+        "annotated_source_returned": true,
+        "answer_string_in_annotated_excerpt": true,
+        "answer_string_in_any_excerpt": true
+      },
+      {
+        "id": "paper-2",
+        "expected": "29",
+        "prediction": "5\u20136",
+        "annotated_source_returned": true,
+        "answer_string_in_annotated_excerpt": true,
+        "answer_string_in_any_excerpt": true
+      },
+      {
+        "id": "paper-5",
+        "expected": "11",
+        "prediction": "5",
+        "annotated_source_returned": true,
+        "answer_string_in_annotated_excerpt": true,
+        "answer_string_in_any_excerpt": true
+      },
+      {
+        "id": "harness-2",
+        "expected": "early returns",
+        "prediction": "scoped",
+        "annotated_source_returned": false,
+        "answer_string_in_annotated_excerpt": false,
+        "answer_string_in_any_excerpt": false
+      },
+      {
+        "id": "harness-3",
+        "expected": "nested conditionals",
+        "prediction": "Lean",
+        "annotated_source_returned": true,
+        "answer_string_in_annotated_excerpt": false,
+        "answer_string_in_any_excerpt": false
+      }
+    ]
+  },
+  "public": {
+    "locomo": {
+      "data_sha256": "79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4",
+      "diagnostic": {
+        "questions": 120,
+        "scores": {
+          "terms": {
+            "exact": 11,
+            "evidence": 50,
+            "mean_f1": 0.24463084908333338
+          },
+          "phrases": {
+            "exact": 11,
+            "evidence": 50,
+            "mean_f1": 0.24463084908333338
+          }
+        },
+        "exact_transitions": {
+          "0 to 0": 109,
+          "1 to 1": 11
+        },
+        "changed_cases": [],
+        "sample_ids_sha256": "fe7046269e584fbff3bad143c5c24e2b1fd2e09f6f5cfe6db7d3f82c28191c60"
+      },
+      "confirmation": {
+        "questions": 464,
+        "scores": {
+          "terms": {
+            "exact": 47,
+            "evidence": 179,
+            "mean_f1": 0.247177662737069
+          },
+          "phrases": {
+            "exact": 47,
+            "evidence": 179,
+            "mean_f1": 0.247177662737069
+          }
+        },
+        "exact_transitions": {
+          "0 to 0": 417,
+          "1 to 1": 47
+        },
+        "changed_cases": [],
+        "sample_ids_sha256": "9659784faff8edce03e831dd00db7167098aa3a19e5b2f729f91d2ea61a52e0c"
+      }
+    },
+    "squad": {
+      "data_sha256": "95aa6a52d5d6a735563366753ca50492a658031da74f301ac5238b03966972c9",
+      "diagnostic": {
+        "questions": 192,
+        "scores": {
+          "terms": {
+            "exact": 125,
+            "evidence": 160,
+            "mean_f1": 0.7274498890104167
+          },
+          "phrases": {
+            "exact": 125,
+            "evidence": 163,
+            "mean_f1": 0.7331051027604166
+          }
+        },
+        "exact_transitions": {
+          "1 to 1": 123,
+          "0 to 0": 65,
+          "0 to 1": 2,
+          "1 to 0": 2
+        },
+        "changed_cases": [
+          {
+            "id": "56e0bb9f7aa994140058e6cb",
+            "terms": {
+              "exact": false,
+              "f1": 0.0,
+              "annotated_span": false
+            },
+            "phrases": {
+              "exact": false,
+              "f1": 0.0,
+              "annotated_span": true
+            }
+          },
+          {
+            "id": "57094a79efce8f15003a7dc7",
+            "terms": {
+              "exact": false,
+              "f1": 0.0,
+              "annotated_span": false
+            },
+            "phrases": {
+              "exact": true,
+              "f1": 1.0,
+              "annotated_span": true
+            }
+          },
+          {
+            "id": "57097051ed30961900e84134",
+            "terms": {
+              "exact": false,
+              "f1": 0.5,
+              "annotated_span": false
+            },
+            "phrases": {
+              "exact": false,
+              "f1": 0.57142857,
+              "annotated_span": true
+            }
+          },
+          {
+            "id": "571a484210f8ca1400304fbf",
+            "terms": {
+              "exact": true,
+              "f1": 1.0,
+              "annotated_span": true
+            },
+            "phrases": {
+              "exact": false,
+              "f1": 0.8,
+              "annotated_span": true
+            }
+          },
+          {
+            "id": "571cb010dd7acb1400e4c12b",
+            "terms": {
+              "exact": false,
+              "f1": 0.0,
+              "annotated_span": false
+            },
+            "phrases": {
+              "exact": false,
+              "f1": 0.25,
+              "annotated_span": false
+            }
+          },
+          {
+            "id": "5726e179dd62a815002e93b0",
+            "terms": {
+              "exact": false,
+              "f1": 0.13333333,
+              "annotated_span": false
+            },
+            "phrases": {
+              "exact": false,
+              "f1": 0.15384615,
+              "annotated_span": false
+            }
+          },
+          {
+            "id": "5728dafe3acd2414000e005f",
+            "terms": {
+              "exact": true,
+              "f1": 1.0,
+              "annotated_span": true
+            },
+            "phrases": {
+              "exact": false,
+              "f1": 0.0,
+              "annotated_span": true
+            }
+          },
+          {
+            "id": "572a1046af94a219006aa78d",
+            "terms": {
+              "exact": false,
+              "f1": 0.26666667,
+              "annotated_span": true
+            },
+            "phrases": {
+              "exact": false,
+              "f1": 0.21052632,
+              "annotated_span": true
+            }
+          },
+          {
+            "id": "572944e03f37b319004781e2",
+            "terms": {
+              "exact": false,
+              "f1": 0.0,
+              "annotated_span": true
+            },
+            "phrases": {
+              "exact": true,
+              "f1": 1.0,
+              "annotated_span": true
+            }
+          }
+        ],
+        "sample_ids_sha256": "689a2e87b1e5f33b19ea65fe47967237bc703ed9e0d3ea59634057813b17a56c"
+      },
+      "confirmation": {
+        "questions": 768,
+        "scores": {
+          "terms": {
+            "exact": 526,
+            "evidence": 643,
+            "mean_f1": 0.7524854995312499
+          },
+          "phrases": {
+            "exact": 526,
+            "evidence": 646,
+            "mean_f1": 0.7524727761718749
+          }
+        },
+        "exact_transitions": {
+          "1 to 1": 520,
+          "0 to 1": 6,
+          "0 to 0": 236,
+          "1 to 0": 6
+        },
+        "changed_cases": [
+          {
+            "id": "56bf4e1b3aeaaa14008c95c1",
+            "terms": {
+              "exact": false,
+              "f1": 0.0,
+              "annotated_span": false
+            },
+            "phrases": {
+              "exact": true,
+              "f1": 1.0,
+              "annotated_span": false
+            }
+          },
+          {
+            "id": "56e1c2eee3433e1400423137",
+            "terms": {
+              "exact": false,
+              "f1": 0.0,
+              "annotated_span": true
+            },
+            "phrases": {
+              "exact": true,
+              "f1": 1.0,
+              "annotated_span": true
+            }
+          },
+          {
+            "id": "5729e500af94a219006aa6b8",
+            "terms": {
+              "exact": false,
+              "f1": 0.0,
+              "annotated_span": true
+            },
+            "phrases": {
+              "exact": false,
+              "f1": 0.8,
+              "annotated_span": true
+            }
+          },
+          {
+            "id": "57264e2f708984140094c1e4",
+            "terms": {
+              "exact": false,
+              "f1": 0.0,
+              "annotated_span": false
+            },
+            "phrases": {
+              "exact": false,
+              "f1": 0.36363636,
+              "annotated_span": false
+            }
+          },
+          {
+            "id": "572657d9dd62a815002e8231",
+            "terms": {
+              "exact": true,
+              "f1": 1.0,
+              "annotated_span": false
+            },
+            "phrases": {
+              "exact": false,
+              "f1": 0.5,
+              "annotated_span": false
+            }
+          },
+          {
+            "id": "5726dd71f1498d1400e8eddb",
+            "terms": {
+              "exact": false,
+              "f1": 0.0,
+              "annotated_span": false
+            },
+            "phrases": {
+              "exact": false,
+              "f1": 0.0,
+              "annotated_span": true
+            }
+          },
+          {
+            "id": "572fc41f947a6a140053cc81",
+            "terms": {
+              "exact": false,
+              "f1": 0.11111111,
+              "annotated_span": false
+            },
+            "phrases": {
+              "exact": false,
+              "f1": 0.76923077,
+              "annotated_span": true
+            }
+          },
+          {
+            "id": "5730ebe0a5e9cc1400cdbae6",
+            "terms": {
+              "exact": true,
+              "f1": 1.0,
+              "annotated_span": true
+            },
+            "phrases": {
+              "exact": false,
+              "f1": 0.5,
+              "annotated_span": true
+            }
+          },
+          {
+            "id": "5733db8dd058e614000b6428",
+            "terms": {
+              "exact": true,
+              "f1": 1.0,
+              "annotated_span": true
+            },
+            "phrases": {
+              "exact": false,
+              "f1": 0.66666667,
+              "annotated_span": true
+            }
+          },
+          {
+            "id": "56be4db0acb8001400a502ee",
+            "terms": {
+              "exact": false,
+              "f1": 0.53333333,
+              "annotated_span": false
+            },
+            "phrases": {
+              "exact": false,
+              "f1": 0.0,
+              "annotated_span": false
+            }
+          },
+          {
+            "id": "56e190bce3433e1400422fca",
+            "terms": {
+              "exact": false,
+              "f1": 0.0,
+              "annotated_span": false
+            },
+            "phrases": {
+              "exact": true,
+              "f1": 1.0,
+              "annotated_span": true
+            }
+          },
+          {
+            "id": "57268bf9dd62a815002e890d",
+            "terms": {
+              "exact": false,
+              "f1": 0.21052632,
+              "annotated_span": true
+            },
+            "phrases": {
+              "exact": true,
+              "f1": 1.0,
+              "annotated_span": true
+            }
+          },
+          {
+            "id": "572758e0f1498d1400e8f6af",
+            "terms": {
+              "exact": false,
+              "f1": 0.0,
+              "annotated_span": true
+            },
+            "phrases": {
+              "exact": false,
+              "f1": 0.57142857,
+              "annotated_span": true
+            }
+          },
+          {
+            "id": "573092088ab72b1400f9c598",
+            "terms": {
+              "exact": false,
+              "f1": 0.5,
+              "annotated_span": true
+            },
+            "phrases": {
+              "exact": true,
+              "f1": 1.0,
+              "annotated_span": true
+            }
+          },
+          {
+            "id": "5733647e4776f419006609ae",
+            "terms": {
+              "exact": false,
+              "f1": 0.0,
+              "annotated_span": true
+            },
+            "phrases": {
+              "exact": false,
+              "f1": 0.30769231,
+              "annotated_span": true
+            }
+          },
+          {
+            "id": "56e1d9fee3433e14004231cd",
+            "terms": {
+              "exact": false,
+              "f1": 0.85714286,
+              "annotated_span": true
+            },
+            "phrases": {
+              "exact": false,
+              "f1": 0.15384615,
+              "annotated_span": true
+            }
+          },
+          {
+            "id": "5705f7c875f01819005e77dc",
+            "terms": {
+              "exact": false,
+              "f1": 0.25,
+              "annotated_span": true
+            },
+            "phrases": {
+              "exact": false,
+              "f1": 0.0,
+              "annotated_span": true
+            }
+          },
+          {
+            "id": "57108d69b654c5140001f987",
+            "terms": {
+              "exact": false,
+              "f1": 0.28571429,
+              "annotated_span": false
+            },
+            "phrases": {
+              "exact": false,
+              "f1": 0.22222222,
+              "annotated_span": false
+            }
+          },
+          {
+            "id": "56e1ec83cd28a01900c67c0e",
+            "terms": {
+              "exact": false,
+              "f1": 0.66666667,
+              "annotated_span": true
+            },
+            "phrases": {
+              "exact": false,
+              "f1": 0.0,
+              "annotated_span": true
+            }
+          },
+          {
+            "id": "56e74faf00c9c71400d76f98",
+            "terms": {
+              "exact": true,
+              "f1": 1.0,
+              "annotated_span": true
+            },
+            "phrases": {
+              "exact": false,
+              "f1": 0.0,
+              "annotated_span": true
+            }
+          },
+          {
+            "id": "5727404b708984140094db5c",
+            "terms": {
+              "exact": false,
+              "f1": 0.66666667,
+              "annotated_span": true
+            },
+            "phrases": {
+              "exact": false,
+              "f1": 0.0,
+              "annotated_span": true
+            }
+          },
+          {
+            "id": "5726f96ddd62a815002e969c",
+            "terms": {
+              "exact": true,
+              "f1": 1.0,
+              "annotated_span": true
+            },
+            "phrases": {
+              "exact": false,
+              "f1": 0.0,
+              "annotated_span": false
+            }
+          },
+          {
+            "id": "572a14af3f37b319004786c4",
+            "terms": {
+              "exact": false,
+              "f1": 0.0,
+              "annotated_span": false
+            },
+            "phrases": {
+              "exact": false,
+              "f1": 0.13333333,
+              "annotated_span": false
+            }
+          },
+          {
+            "id": "5728ebcb3acd2414000e01dc",
+            "terms": {
+              "exact": true,
+              "f1": 1.0,
+              "annotated_span": true
+            },
+            "phrases": {
+              "exact": false,
+              "f1": 0.0,
+              "annotated_span": true
+            }
+          },
+          {
+            "id": "572756265951b619008f886e",
+            "terms": {
+              "exact": false,
+              "f1": 0.66666667,
+              "annotated_span": true
+            },
+            "phrases": {
+              "exact": false,
+              "f1": 0.0,
+              "annotated_span": true
+            }
+          },
+          {
+            "id": "57286c8cff5b5019007da21a",
+            "terms": {
+              "exact": false,
+              "f1": 0.0,
+              "annotated_span": false
+            },
+            "phrases": {
+              "exact": true,
+              "f1": 1.0,
+              "annotated_span": true
+            }
+          },
+          {
+            "id": "57340111d058e614000b677d",
+            "terms": {
+              "exact": false,
+              "f1": 0.25,
+              "annotated_span": false
+            },
+            "phrases": {
+              "exact": false,
+              "f1": 0.0,
+              "annotated_span": false
+            }
+          }
+        ],
+        "sample_ids_sha256": "f7a56a67979f089f7559460b2305f237c9c7922ed03976b0bd0734a6f5c4a548"
+      }
+    }
+  },
+  "coding": {
+    "diagnostic": {
+      "cases": [
+        {
+          "project": "networkx__networkx-7024",
+          "question": "Which Python version did the reporter use for the multi-component graph example?",
+          "answer": "3.11.2",
+          "source": "1",
+          "baseline": {
+            "exact": false,
+            "f1": 0.33333333,
+            "prediction": "Environment\r\n\r\nPython version: 3.11.2\r\nNetworkX",
+            "source_evidence": true
+          },
+          "candidate": {
+            "exact": false,
+            "f1": 0.0,
+            "prediction": "Environment\r\n\r\nPython",
+            "source_evidence": true
+          }
+        },
+        {
+          "project": "networkx__networkx-7024",
+          "question": "Which NetworkX version appears in the reporter's environment?",
+          "answer": "3.1",
+          "source": "1",
+          "baseline": {
+            "exact": false,
+            "f1": 0.0,
+            "prediction": "3.11.2",
+            "source_evidence": true
+          },
+          "candidate": {
+            "exact": false,
+            "f1": 0.0,
+            "prediction": "3.11.2",
+            "source_evidence": true
+          }
+        },
+        {
+          "project": "networkx__networkx-7024",
+          "question": "What backend name appeared in the runtime warning about duplicate registration?",
+          "answer": "nx-loopback",
+          "source": "7",
+          "baseline": {
+            "exact": false,
+            "f1": 0.0,
+            "prediction": "networkx",
+            "source_evidence": true
+          },
+          "candidate": {
+            "exact": false,
+            "f1": 0.0,
+            "prediction": "networkx",
+            "source_evidence": true
+          }
+        },
+        {
+          "project": "networkx__networkx-7024",
+          "question": "How many lines did the file viewer report for edge_augmentation.py?",
+          "answer": "1269",
+          "source": "15",
+          "baseline": {
+            "exact": true,
+            "f1": 1.0,
+            "prediction": "1269",
+            "source_evidence": true
+          },
+          "candidate": {
+            "exact": true,
+            "f1": 1.0,
+            "prediction": "1269",
+            "source_evidence": true
+          }
+        },
+        {
+          "project": "ESSS__conda-devenv-51",
+          "question": "Which conda-devenv release did the reporter say stopped generating activation scripts?",
+          "answer": "0.9.3",
+          "source": "1",
+          "baseline": {
+            "exact": false,
+            "f1": 0.0,
+            "prediction": "conda_env.cli",
+            "source_evidence": true
+          },
+          "candidate": {
+            "exact": false,
+            "f1": 0.0,
+            "prediction": "Open file",
+            "source_evidence": true
+          }
+        },
+        {
+          "project": "ESSS__conda-devenv-51",
+          "question": "Which function did the report say conda-devenv now calls directly?",
+          "answer": "conda_env.main",
+          "source": "1",
+          "baseline": {
+            "exact": false,
+            "f1": 0.0,
+            "prediction": "sys.exit",
+            "source_evidence": true
+          },
+          "candidate": {
+            "exact": false,
+            "f1": 0.0,
+            "prediction": "sys.exit",
+            "source_evidence": true
+          }
+        },
+        {
+          "project": "ESSS__conda-devenv-51",
+          "question": "Which call did the reporter suspect terminated script generation early?",
+          "answer": "sys.exit()",
+          "source": "1",
+          "baseline": {
+            "exact": true,
+            "f1": 1.0,
+            "prediction": "`sys.exit",
+            "source_evidence": true
+          },
+          "candidate": {
+            "exact": true,
+            "f1": 1.0,
+            "prediction": "`sys.exit",
+            "source_evidence": true
+          }
+        },
+        {
+          "project": "ESSS__conda-devenv-51",
+          "question": "How many matches did the search for conda_env find in devenv.py?",
+          "answer": "8",
+          "source": "13",
+          "baseline": {
+            "exact": false,
+            "f1": 0.0,
+            "prediction": "No",
+            "source_evidence": false
+          },
+          "candidate": {
+            "exact": false,
+            "f1": 0.0,
+            "prediction": "No",
+            "source_evidence": false
+          }
+        },
+        {
+          "project": "sscpac__statick-436",
+          "question": "What command-line flag did the issue request to override the profile setting?",
+          "answer": "--level",
+          "source": "1",
+          "baseline": {
+            "exact": false,
+            "f1": 0.66666667,
+            "prediction": "`--level` flag",
+            "source_evidence": true
+          },
+          "candidate": {
+            "exact": false,
+            "f1": 0.66666667,
+            "prediction": "`--level` flag",
+            "source_evidence": true
+          }
+        },
+        {
+          "project": "sscpac__statick-436",
+          "question": "How many matches did the repository search for import argparse return?",
+          "answer": "47",
+          "source": "3",
+          "baseline": {
+            "exact": true,
+            "f1": 1.0,
+            "prediction": "47",
+            "source_evidence": true
+          },
+          "candidate": {
+            "exact": true,
+            "f1": 1.0,
+            "prediction": "47",
+            "source_evidence": true
+          }
+        },
+        {
+          "project": "sscpac__statick-436",
+          "question": "How many lines were in args.py when the agent first opened it?",
+          "answer": "46",
+          "source": "5",
+          "baseline": {
+            "exact": true,
+            "f1": 1.0,
+            "prediction": "46",
+            "source_evidence": false
+          },
+          "candidate": {
+            "exact": true,
+            "f1": 1.0,
+            "prediction": "46",
+            "source_evidence": false
+          }
+        },
+        {
+          "project": "sscpac__statick-436",
+          "question": "How many matches did searching the Statick repository for profile return?",
+          "answer": "106",
+          "source": "17",
+          "baseline": {
+            "exact": false,
+            "f1": 0.0,
+            "prediction": "11",
+            "source_evidence": false
+          },
+          "candidate": {
+            "exact": false,
+            "f1": 0.0,
+            "prediction": "11",
+            "source_evidence": false
+          }
+        }
+      ],
+      "scores": {
+        "baseline": {
+          "exact": 4,
+          "annotated_span": 9,
+          "mean_f1": 0.4166666666666667
+        },
+        "candidate": {
+          "exact": 4,
+          "annotated_span": 9,
+          "mean_f1": 0.38888888916666664
+        }
+      }
+    },
+    "confirmation": {
+      "cases": [
+        {
+          "project": "fair-workflows__nanopub-140",
+          "question": "Which Click release did the deprecation warning say would remove the two-argument callback style?",
+          "answer": "8.0",
+          "source": "1",
+          "baseline": {
+            "exact": false,
+            "f1": 0.0,
+            "prediction": "click API",
+            "source_evidence": false
+          },
+          "candidate": {
+            "exact": false,
+            "f1": 0.0,
+            "prediction": "click API",
+            "source_evidence": false
+          }
+        },
+        {
+          "project": "fair-workflows__nanopub-140",
+          "question": "What three callback arguments does the warning list in order?",
+          "answer": "ctx, param, value",
+          "source": "1",
+          "baseline": {
+            "exact": false,
+            "f1": 0.85714286,
+            "prediction": "`ctx`, `param`, and `value",
+            "source_evidence": false
+          },
+          "candidate": {
+            "exact": false,
+            "f1": 0.85714286,
+            "prediction": "`ctx`, `param`, and `value",
+            "source_evidence": false
+          }
+        },
+        {
+          "project": "fair-workflows__nanopub-140",
+          "question": "How many lines were in test_setup_profile.py when the agent opened it?",
+          "answer": "115",
+          "source": "5",
+          "baseline": {
+            "exact": false,
+            "f1": 0.0,
+            "prediction": "1",
+            "source_evidence": false
+          },
+          "candidate": {
+            "exact": false,
+            "f1": 0.0,
+            "prediction": "15",
+            "source_evidence": false
+          }
+        },
+        {
+          "project": "fair-workflows__nanopub-140",
+          "question": "Which line in click/core.py emitted the warning in the issue report?",
+          "answer": "1048",
+          "source": "1",
+          "baseline": {
+            "exact": true,
+            "f1": 1.0,
+            "prediction": "1048",
+            "source_evidence": true
+          },
+          "candidate": {
+            "exact": true,
+            "f1": 1.0,
+            "prediction": "1048",
+            "source_evidence": true
+          }
+        },
+        {
+          "project": "numpy__numpy-financial-54",
+          "question": "What approximate speedup did the NPV issue report for the proposed implementation?",
+          "answer": "200 times",
+          "source": "1",
+          "baseline": {
+            "exact": false,
+            "f1": 0.0,
+            "prediction": "faster",
+            "source_evidence": false
+          },
+          "candidate": {
+            "exact": false,
+            "f1": 0.0,
+            "prediction": "faster",
+            "source_evidence": false
+          }
+        },
+        {
+          "project": "numpy__numpy-financial-54",
+          "question": "What cash-flow length was used in the reported million-simulation comparison?",
+          "answer": "10",
+          "source": "1",
+          "baseline": {
+            "exact": true,
+            "f1": 1.0,
+            "prediction": "10",
+            "source_evidence": true
+          },
+          "candidate": {
+            "exact": true,
+            "f1": 1.0,
+            "prediction": "10",
+            "source_evidence": true
+          }
+        },
+        {
+          "project": "numpy__numpy-financial-54",
+          "question": "What filename contained the match for def npv in the package directory search?",
+          "answer": "_financial.py",
+          "source": "13",
+          "baseline": {
+            "exact": false,
+            "f1": 0.0,
+            "prediction": "Found 1",
+            "source_evidence": false
+          },
+          "candidate": {
+            "exact": false,
+            "f1": 0.0,
+            "prediction": "Found 1",
+            "source_evidence": false
+          }
+        },
+        {
+          "project": "numpy__numpy-financial-54",
+          "question": "How many lines did the file viewer show for reproduce.py after the initial edit?",
+          "answer": "33",
+          "source": "5",
+          "baseline": {
+            "exact": false,
+            "f1": 0.0,
+            "prediction": "1",
+            "source_evidence": false
+          },
+          "candidate": {
+            "exact": false,
+            "f1": 0.0,
+            "prediction": "1",
+            "source_evidence": false
+          }
+        },
+        {
+          "project": "somm15__PyViCare-313",
+          "question": "What minimum temperature did the example API command allow?",
+          "answer": "20",
+          "source": "1",
+          "baseline": {
+            "exact": false,
+            "f1": 0.0,
+            "prediction": "range",
+            "source_evidence": false
+          },
+          "candidate": {
+            "exact": false,
+            "f1": 0.0,
+            "prediction": "range",
+            "source_evidence": false
+          }
+        },
+        {
+          "project": "somm15__PyViCare-313",
+          "question": "What maximum temperature did the example API command allow?",
+          "answer": "82",
+          "source": "1",
+          "baseline": {
+            "exact": false,
+            "f1": 0.0,
+            "prediction": "range",
+            "source_evidence": false
+          },
+          "candidate": {
+            "exact": false,
+            "f1": 0.0,
+            "prediction": "range",
+            "source_evidence": false
+          }
+        },
+        {
+          "project": "somm15__PyViCare-313",
+          "question": "What stepping did the command constraints specify for temperature?",
+          "answer": "1",
+          "source": "1",
+          "baseline": {
+            "exact": false,
+            "f1": 0.0,
+            "prediction": "Specify the correct start/end line arguments",
+            "source_evidence": false
+          },
+          "candidate": {
+            "exact": false,
+            "f1": 0.0,
+            "prediction": "Specify the correct start/end line arguments",
+            "source_evidence": false
+          }
+        },
+        {
+          "project": "somm15__PyViCare-313",
+          "question": "On which line did the file search locate the setProgramTemperature definition?",
+          "answer": "419",
+          "source": "13",
+          "baseline": {
+            "exact": true,
+            "f1": 1.0,
+            "prediction": "419",
+            "source_evidence": false
+          },
+          "candidate": {
+            "exact": true,
+            "f1": 1.0,
+            "prediction": "419",
+            "source_evidence": false
+          }
+        }
+      ],
+      "scores": {
+        "baseline": {
+          "exact": 3,
+          "annotated_span": 2,
+          "mean_f1": 0.32142857166666666
+        },
+        "candidate": {
+          "exact": 3,
+          "annotated_span": 2,
+          "mean_f1": 0.32142857166666666
+        }
+      }
+    },
+    "blind_codex_confirmation": {
+      "model": "gpt-6.1-terra",
+      "reasoning_effort": "high",
+      "protocol": "One fresh blinded session per arm per group of three public questions. One question from each project per group. Arm run order alternated by group. No retry or tool call. Correct value plus a literal quote from a returned source entailing the answer. Corroborating sources and direct arithmetic count.",
+      "terms": {
+        "counts": {
+          "grounded_correct": 6,
+          "abstained": 5,
+          "wrong": 1
+        },
+        "groups": [
+          {
+            "group": 0,
+            "prompt_sha256": "93163c614765dcb2034579f0f011db65bc637c73c8a82c0f036e613783897e4d",
+            "answer_sha256": "53004f05c5f728fbfbf38e2b5113049e353680782eb62771ce102f9573035597",
+            "tool_calls": 0
+          },
+          {
+            "group": 1,
+            "prompt_sha256": "f8ee3987f4ba86dd680d1799dad956c949993fb93abb53716d4b41599ba6f89c",
+            "answer_sha256": "02f154d3cb9bf60d3a8a0b35a48ee687a6c765535c1266c2d6ccbfc66bbfbce9",
+            "tool_calls": 0
+          },
+          {
+            "group": 2,
+            "prompt_sha256": "c169b6f1871039d9adbf5e758f0de5a511b1ecc8967cc9f24a764f2f0ea84b56",
+            "answer_sha256": "f85e67d24964a374d4483a6ae5d4340f3768962cba63139b7ef4a06e06c0169f",
+            "tool_calls": 0
+          },
+          {
+            "group": 3,
+            "prompt_sha256": "a4f51ef51dd80e6800a943966521f13da1039547c5fdfe6c367469ccded0a23b",
+            "answer_sha256": "c71f127a018e94c4856dab7a0dbd3ccf13575e5895f4b87fb7f4bb232880ad69",
+            "tool_calls": 0
+          }
+        ],
+        "cases": [
+          {
+            "id": "1850-0",
+            "answer": "UNKNOWN",
+            "source": null,
+            "quote": null,
+            "literal_quote_in_cited_excerpt": null,
+            "judgment": "abstained"
+          },
+          {
+            "id": "5950-0",
+            "answer": "UNKNOWN",
+            "source": null,
+            "quote": null,
+            "literal_quote_in_cited_excerpt": null,
+            "judgment": "abstained"
+          },
+          {
+            "id": "12050-0",
+            "answer": "UNKNOWN",
+            "source": null,
+            "quote": null,
+            "literal_quote_in_cited_excerpt": null,
+            "judgment": "abstained"
+          },
+          {
+            "id": "1850-1",
+            "answer": "ctx, param, value",
+            "source": "12",
+            "quote": "parameter callbacks should take three arguments: `ctx`, `param`, and `value`",
+            "literal_quote_in_cited_excerpt": true,
+            "judgment": "grounded_correct"
+          },
+          {
+            "id": "5950-1",
+            "answer": "10",
+            "source": "1",
+            "quote": "1e6 simulations for a cash-flow of length 10",
+            "literal_quote_in_cited_excerpt": true,
+            "judgment": "grounded_correct"
+          },
+          {
+            "id": "12050-1",
+            "answer": "UNKNOWN",
+            "source": null,
+            "quote": null,
+            "literal_quote_in_cited_excerpt": null,
+            "judgment": "abstained"
+          },
+          {
+            "id": "1850-2",
+            "answer": "115",
+            "source": "5",
+            "quote": "100:\n(15 more lines below)",
+            "literal_quote_in_cited_excerpt": true,
+            "judgment": "grounded_correct"
+          },
+          {
+            "id": "5950-2",
+            "answer": "_financial.py",
+            "source": "17",
+            "quote": "Found 1 matches for \"def npv\" in /numpy-financial/numpy_financial/_financial.py:",
+            "literal_quote_in_cited_excerpt": true,
+            "judgment": "grounded_correct"
+          },
+          {
+            "id": "12050-2",
+            "answer": "UNKNOWN",
+            "source": null,
+            "quote": null,
+            "literal_quote_in_cited_excerpt": null,
+            "judgment": "abstained"
+          },
+          {
+            "id": "1850-3",
+            "answer": "1048",
+            "source": "1",
+            "quote": "/usr/local/lib/python3.9/site-packages/click/core.py:1048: DeprecationWarning",
+            "literal_quote_in_cited_excerpt": true,
+            "judgment": "grounded_correct"
+          },
+          {
+            "id": "5950-3",
+            "answer": "1",
+            "source": "3",
+            "quote": "[File: /numpy-financial/reproduce.py (1 lines total)]",
+            "literal_quote_in_cited_excerpt": true,
+            "judgment": "wrong"
+          },
+          {
+            "id": "12050-3",
+            "answer": "419",
+            "source": "14",
+            "quote": "We have located the `setProgramTemperature` function on line 419.",
+            "literal_quote_in_cited_excerpt": true,
+            "judgment": "grounded_correct"
+          }
+        ]
+      },
+      "phrases": {
+        "counts": {
+          "grounded_correct": 6,
+          "abstained": 6,
+          "wrong": 0
+        },
+        "groups": [
+          {
+            "group": 0,
+            "prompt_sha256": "b3cd655e03cd4ad52edf650a149a57be1bcc5f038895ac4f2cefc15c49a5ffbe",
+            "answer_sha256": "53004f05c5f728fbfbf38e2b5113049e353680782eb62771ce102f9573035597",
+            "tool_calls": 0
+          },
+          {
+            "group": 1,
+            "prompt_sha256": "f8ee3987f4ba86dd680d1799dad956c949993fb93abb53716d4b41599ba6f89c",
+            "answer_sha256": "14eeb4a8dbaef243fcb1f7878740eabe146655d9b7e49931df603b8762079316",
+            "tool_calls": 0
+          },
+          {
+            "group": 2,
+            "prompt_sha256": "20ed0082765f5ab85d8ef91756c78906b6ccb74cdb8b19f38fc20c50cff96dad",
+            "answer_sha256": "19d5cb2db8f837ae6e718dc36e5ffbb36a33c95045a113e21eaeb3d498a92176",
+            "tool_calls": 0
+          },
+          {
+            "group": 3,
+            "prompt_sha256": "0a36182d1432c7aada80f5214eb35a44747c59a15823b69802722a8c754bcdd7",
+            "answer_sha256": "11cd5435fc8a8881fd83aea053bb751daaaeca6b340e7faf2004d33217326583",
+            "tool_calls": 0
+          }
+        ],
+        "cases": [
+          {
+            "id": "1850-0",
+            "answer": "UNKNOWN",
+            "source": null,
+            "quote": null,
+            "literal_quote_in_cited_excerpt": null,
+            "judgment": "abstained"
+          },
+          {
+            "id": "5950-0",
+            "answer": "UNKNOWN",
+            "source": null,
+            "quote": null,
+            "literal_quote_in_cited_excerpt": null,
+            "judgment": "abstained"
+          },
+          {
+            "id": "12050-0",
+            "answer": "UNKNOWN",
+            "source": null,
+            "quote": null,
+            "literal_quote_in_cited_excerpt": null,
+            "judgment": "abstained"
+          },
+          {
+            "id": "1850-1",
+            "answer": "ctx, param, value",
+            "source": "12",
+            "quote": "parameter callbacks should take three arguments: `ctx`, `param`, and `value`",
+            "literal_quote_in_cited_excerpt": true,
+            "judgment": "grounded_correct"
+          },
+          {
+            "id": "5950-1",
+            "answer": "10",
+            "source": "1",
+            "quote": "1e6 simulations for a cash-flow of length 10",
+            "literal_quote_in_cited_excerpt": true,
+            "judgment": "grounded_correct"
+          },
+          {
+            "id": "12050-1",
+            "answer": "UNKNOWN",
+            "source": null,
+            "quote": null,
+            "literal_quote_in_cited_excerpt": null,
+            "judgment": "abstained"
+          },
+          {
+            "id": "1850-2",
+            "answer": "115",
+            "source": "5",
+            "quote": "100:\n(15 more lines below)",
+            "literal_quote_in_cited_excerpt": true,
+            "judgment": "grounded_correct"
+          },
+          {
+            "id": "5950-2",
+            "answer": "_financial.py",
+            "source": "17",
+            "quote": "Found 1 matches for \"def npv\" in /numpy-financial/numpy_financial/_financial.py:",
+            "literal_quote_in_cited_excerpt": true,
+            "judgment": "grounded_correct"
+          },
+          {
+            "id": "12050-2",
+            "answer": "UNKNOWN",
+            "source": null,
+            "quote": null,
+            "literal_quote_in_cited_excerpt": null,
+            "judgment": "abstained"
+          },
+          {
+            "id": "1850-3",
+            "answer": "1048",
+            "source": "1",
+            "quote": "click/core.py:1048: DeprecationWarning",
+            "literal_quote_in_cited_excerpt": true,
+            "judgment": "grounded_correct"
+          },
+          {
+            "id": "5950-3",
+            "answer": "UNKNOWN",
+            "source": null,
+            "quote": null,
+            "literal_quote_in_cited_excerpt": null,
+            "judgment": "abstained"
+          },
+          {
+            "id": "12050-3",
+            "answer": "419",
+            "source": "14",
+            "quote": "the `setProgramTemperature` function on line 419",
+            "literal_quote_in_cited_excerpt": true,
+            "judgment": "grounded_correct"
+          }
+        ]
+      },
+      "identical_group_prompts": [
+        1
+      ]
+    }
+  },
+  "resource_check": {
+    "cpu_max": "100000 100000",
+    "memory_max_bytes": 805306368,
+    "memory_swap_max_bytes": 0,
+    "confirmation_peak_bytes": 215973888,
+    "packaged_policy_replay_peak_bytes": 222212096
+  },
+  "inputs": {
+    "local_reader_sha256": "fb134f63a53c22ce070ccaedd3a299b57ed546e71ab391579e418e8d0bd69ee6",
+    "coding_rubric_sha256": "6eff99cbbd60b123a299110bc9d49a190bc53e66c0488850d0d7757c9f2de203"
+  },
+  "installed": {
+    "installed_source": "@6712941ae9c0088556d3",
+    "citation_matches": true,
+    "cross_repository_denied": true,
+    "recorded_check_survived_reopen": true,
+    "conversation_module_sha256": "9912c04d7f992883a8b51b736f7ba2bacbd30027000d3b09b81e2b154369b413",
+    "differentiating_probe_item": {
+      "terms": "0",
+      "phrases": "1"
+    },
+    "unit_tests_passed": 164
+  }
+}

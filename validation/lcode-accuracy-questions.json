@@ -1,0 +1,460 @@
+{
+  "thread_id": "ca557334-0f6b-4f2a-b4f8-a1caf7c1c1b4",
+  "last_item": "run:f6408466-aaa4-4fc4-8b60-b2bc3628ca9b/msg_02c766da0cc49390016affa326c78c87d2b9afbfdbda7a6516",
+  "check_ins": [
+    {
+      "query_item": "prompt:run:8f24ee0b-be30-4c8f-a937-414e9e2d7252",
+      "support": [
+        [
+          "task-done:ca557334-0f6b-4f2a-b4f8-a1caf7c1c1b4%252Fcouncil:memory-lean-theory-r1-git-baseline%2Fpacking/msg_0f1a75b5cbb431a7016afcf3bf89dc87d290efdf7fbdd70085",
+          "All 18 theory modules passed"
+        ]
+      ]
+    },
+    {
+      "query_item": "run:85b88e5f-9a61-4982-a1fb-0769aed48c7c/steered:0",
+      "support": [
+        [
+          "run:85b88e5f-9a61-4982-a1fb-0769aed48c7c/msg_09b64e4791af1469016afd0244109487d2917d4139eeb24af8",
+          "Lean has checked the general capacity equivalence"
+        ],
+        [
+          "run:85b88e5f-9a61-4982-a1fb-0769aed48c7c/msg_09b64e4791af1469016afd034e568887d2a0bfd3d06bb589c4",
+          "All 19 theory modules have compiled"
+        ]
+      ]
+    },
+    {
+      "query_item": "prompt:run:2616e094-7de1-493b-9555-ad1620afa0d2",
+      "support": [
+        [
+          "run:f6fd684d-fc57-497f-a36e-f8678e45d41b/msg_09b64e4791af1469016afd06a5104087d2b72de1191146e3c4",
+          "Download the standalone v0.6 paper"
+        ]
+      ]
+    },
+    {
+      "query_item": "prompt:run:cc6ac0c2-5d88-45f3-aa85-a2f05c0b35e6",
+      "support": [
+        [
+          "run:4526c804-62e8-4b69-83f4-ea6a01245f3f/msg_09b64e4791af1469016afd0f5fb8b087d2a666addf7923b897",
+          "the general review check applies and Git authorization remains *unspecified*"
+        ],
+        [
+          "run:4526c804-62e8-4b69-83f4-ea6a01245f3f/msg_09b64e4791af1469016afd0f9918c487d2b015d63db9262348",
+          "A general preference can follow you into repository Y while a permission you granted in X stays in X"
+        ]
+      ]
+    },
+    {
+      "query_item": "prompt:run:822e39f3-1651-4ebb-bcf2-876158db10a8",
+      "support": [
+        [
+          "run:d63e39f1-21e3-4b89-8cda-f0b73d319a22/msg_09b64e4791af1469016afd734a374887d29625d5f89fada09a",
+          "The X/Y example now passes through SQLite, the CLI, and a real MCP client"
+        ],
+        [
+          "run:d63e39f1-21e3-4b89-8cda-f0b73d319a22/msg_09b64e4791af1469016afd740ac1bc87d29c493c6b5f238dc8",
+          "same scoped-memory interpreter that Lean checked for v0.8"
+        ]
+      ]
+    },
+    {
+      "query_item": "prompt:run:84a5649a-2dfa-43e8-aa51-ca64cd29e602",
+      "support": [
+        [
+          "run:02507718-098c-4831-982a-3bf6ecca0847/msg_0da183bf109a78dc016afe5f8da82087d2adf14005dc3ef3a2",
+          "only part of the broader memory theory"
+        ],
+        [
+          "run:822e39f3-1651-4ebb-bcf2-876158db10a8/msg_0abe2411e71d1aa7016afdd6583f0887d28f342f07bf265b32",
+          "the paper’s demand-learning and compressed-state migration results remain outside the runtime"
+        ]
+      ]
+    },
+    {
+      "query_item": "prompt:run:f6408466-aaa4-4fc4-8b60-b2bc3628ca9b",
+      "support": [
+        [
+          "run:continue:run:064d529e-ef62-465e-ac90-1fc26dce2791/msg_02c766da0cc49390016aff9f6aee8487d290506ecc9ae98a10",
+          "installed three changes"
+        ],
+        [
+          "run:continue:run:064d529e-ef62-465e-ac90-1fc26dce2791/msg_02c766da0cc49390016aff9f2bb06887d2a457958f2d6f6af7",
+          "All 156 tests passed"
+        ]
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "id": "paper-1",
+      "question": "Which Git revision was submitted for the Cursor peer review?",
+      "answers": [
+        "47b8ae8"
+      ],
+      "source": "run:8f24ee0b-be30-4c8f-a937-414e9e2d7252/msg_09b64e4791af1469016afcfbae002c87d2bac96f9112a9ee18",
+      "saved_support": []
+    },
+    {
+      "id": "paper-2",
+      "question": "How many pages did the combined paper and addendum have?",
+      "answers": [
+        "29",
+        "29 pages",
+        "29-page"
+      ],
+      "source": "run:828eb6a7-eae6-4bd6-a95d-83e49b04c8a6/msg_09b64e4791af1469016afd044c882887d2bcb7eaf6066b248e",
+      "saved_support": []
+    },
+    {
+      "id": "paper-3",
+      "question": "What theorem number did the standalone v0.6 paper assign to the whole-family result?",
+      "answers": [
+        "4.4",
+        "Theorem 4.4"
+      ],
+      "source": "run:2616e094-7de1-493b-9555-ad1620afa0d2/msg_09b64e4791af1469016afd082c980887d28f07946d115151d8",
+      "saved_support": []
+    },
+    {
+      "id": "paper-4",
+      "question": "On which page of v0.6 was the cost of switching memory designs given?",
+      "answers": [
+        "17",
+        "page 17"
+      ],
+      "source": "run:f6fd684d-fc57-497f-a36e-f8678e45d41b/msg_09b64e4791af1469016afd06a5104087d2b72de1191146e3c4",
+      "saved_support": []
+    },
+    {
+      "id": "paper-5",
+      "question": "Which page of the v0.7 paper contained the clockless proof and worked example?",
+      "answers": [
+        "11",
+        "page 11"
+      ],
+      "source": "run:4526c804-62e8-4b69-83f4-ea6a01245f3f/msg_09b64e4791af1469016afd0af21ed087d2930d18f46f0b2f84",
+      "saved_support": []
+    },
+    {
+      "id": "paper-6",
+      "question": "What account limit kept Cursor from completing the Fable review?",
+      "answers": [
+        "weekly allowance",
+        "the account’s weekly allowance",
+        "account allowance",
+        "current account allowance"
+      ],
+      "source": "run:8f24ee0b-be30-4c8f-a937-414e9e2d7252/msg_09b64e4791af1469016afcfbae002c87d2bac96f9112a9ee18",
+      "saved_support": [
+        [
+          1,
+          "current account allowance"
+        ],
+        [
+          3,
+          "under the allowance"
+        ]
+      ]
+    },
+    {
+      "id": "proof-1",
+      "question": "When all 18 initial theory modules first passed serial verification, what was the reported peak memory charge?",
+      "answers": [
+        "494 MiB",
+        "494 mebibytes"
+      ],
+      "source": "task-done:ca557334-0f6b-4f2a-b4f8-a1caf7c1c1b4%252Fcouncil:memory-lean-theory-r1-git-baseline%2Fpacking/msg_0f1a75b5cbb431a7016afcf3bf89dc87d290efdf7fbdd70085",
+      "saved_support": []
+    },
+    {
+      "id": "proof-2",
+      "question": "How many theorem declarations did the 19-module stride-family audit check?",
+      "answers": [
+        "464",
+        "464 theorem declarations"
+      ],
+      "source": "run:85b88e5f-9a61-4982-a1fb-0769aed48c7c/msg_09b64e4791af1469016afd03ecf68c87d29704e0d5695c7dd3",
+      "saved_support": []
+    },
+    {
+      "id": "proof-3",
+      "question": "How many modules passed the saved verification run at the commit selected for Fable review?",
+      "answers": [
+        "18",
+        "18 modules"
+      ],
+      "source": "run:8f24ee0b-be30-4c8f-a937-414e9e2d7252/msg_09b64e4791af1469016afcfbae002c87d2bac96f9112a9ee18",
+      "saved_support": []
+    },
+    {
+      "id": "proof-4",
+      "question": "What hard memory limit did the project set per WSL proof check?",
+      "answers": [
+        "1.5 GiB",
+        "1536 MiB",
+        "1,536 MiB",
+        "1.5 GiB hard memory limit"
+      ],
+      "source": "task-done:ca557334-0f6b-4f2a-b4f8-a1caf7c1c1b4%252Fcouncil:memory-lean-theory-r1-git-baseline%2Fpacking/msg_0f1a75b5cbb431a7016afcf371b20487d2a12748610412a52b",
+      "saved_support": [
+        [
+          3,
+          "1536 MiB WSL cap"
+        ]
+      ]
+    },
+    {
+      "id": "proof-5",
+      "question": "With public time, how many bits did the verified coarse-error example at horizon eight require?",
+      "answers": [
+        "five",
+        "5",
+        "five bits",
+        "5 bits"
+      ],
+      "source": "run:85b88e5f-9a61-4982-a1fb-0769aed48c7c/msg_09b64e4791af1469016afd03ecf68c87d29704e0d5695c7dd3",
+      "saved_support": []
+    },
+    {
+      "id": "proof-6",
+      "question": "How many bits did the final proof require without a clock for the horizon-eight case?",
+      "answers": [
+        "six",
+        "6",
+        "six bits",
+        "6 bits"
+      ],
+      "source": "run:4526c804-62e8-4b69-83f4-ea6a01245f3f/msg_09b64e4791af1469016afd0a8e61f487d299bf277c99de3330",
+      "saved_support": []
+    },
+    {
+      "id": "harness-1",
+      "question": "After reopening the scoped-memory database, what standing push status did Y have when only X had received a grant?",
+      "answers": [
+        "unspecified"
+      ],
+      "source": "run:d63e39f1-21e3-4b89-8cda-f0b73d319a22/msg_09b64e4791af1469016afd734a374887d29625d5f89fada09a",
+      "saved_support": []
+    },
+    {
+      "id": "harness-2",
+      "question": "In the X/Y style example, which general coding preference applied when reviewing Y?",
+      "answers": [
+        "early returns",
+        "use early returns"
+      ],
+      "source": "run:4526c804-62e8-4b69-83f4-ea6a01245f3f/msg_09b64e4791af1469016afd0f9918c487d2b015d63db9262348",
+      "saved_support": []
+    },
+    {
+      "id": "harness-3",
+      "question": "Which coding style overrode the user's general preference inside X in the worked example?",
+      "answers": [
+        "nested conditionals",
+        "use nested conditionals"
+      ],
+      "source": "run:4526c804-62e8-4b69-83f4-ea6a01245f3f/msg_09b64e4791af1469016afd0f9918c487d2b015d63db9262348",
+      "saved_support": []
+    },
+    {
+      "id": "harness-4",
+      "question": "Which named hook did standalone Codex ask the user to trust for TaskMem?",
+      "answers": [
+        "UserPromptSubmit"
+      ],
+      "source": "run:6da21a3e-c902-49d8-be4c-43b45e28ba1b/msg_09b64e4791af1469016afde14c4ab887d2a9dbb85412b6feb4",
+      "saved_support": []
+    },
+    {
+      "id": "harness-5",
+      "question": "How many WSL harness configurations returned the shared repository profile during initial setup?",
+      "answers": [
+        "seven",
+        "7",
+        "seven configurations"
+      ],
+      "source": "run:6da21a3e-c902-49d8-be4c-43b45e28ba1b/msg_09b64e4791af1469016afde075dfc087d2b7c9ff967aab715e",
+      "saved_support": []
+    },
+    {
+      "id": "harness-6",
+      "question": "What lcode issue number tracked the duplicate TaskMem server warning?",
+      "answers": [
+        "801",
+        "#801",
+        "lcode #801"
+      ],
+      "source": "run:continue:run:50ae1db6-a80d-4972-a4f0-f2cb18a2dfbb/msg_0350be2bfb300d6a016aff9850d28887d290747f2da656dbbe",
+      "saved_support": [
+        [
+          2,
+          "lcode issue 801"
+        ]
+      ]
+    },
+    {
+      "id": "runtime-1",
+      "question": "How many theory operations did the installed lcode-configured MCP server expose?",
+      "answers": [
+        "42",
+        "42 theory operations"
+      ],
+      "source": "run:continue:run:50ae1db6-a80d-4972-a4f0-f2cb18a2dfbb/msg_0350be2bfb300d6a016aff90b7e99c87d2b853c86ee14a5a8b",
+      "saved_support": [
+        [
+          2,
+          "42 operations"
+        ]
+      ]
+    },
+    {
+      "id": "runtime-2",
+      "question": "How many paper theorem declarations were audited for the v0.8 verification?",
+      "answers": [
+        "691",
+        "691 paper theorem declarations"
+      ],
+      "source": "run:continue:run:50ae1db6-a80d-4972-a4f0-f2cb18a2dfbb/msg_0350be2bfb300d6a016aff9850d28887d290747f2da656dbbe",
+      "saved_support": [
+        [
+          2,
+          "691 audited paper theorem declarations"
+        ]
+      ]
+    },
+    {
+      "id": "runtime-3",
+      "question": "After multi-symbol support, how many kernel and refinement declarations did Lean audit?",
+      "answers": [
+        "63",
+        "63 kernel and refinement declarations"
+      ],
+      "source": "run:continue:run:064d529e-ef62-465e-ac90-1fc26dce2791/msg_02c766da0cc49390016aff9f6aee8487d290506ecc9ae98a10",
+      "saved_support": [
+        [
+          3,
+          "63 theorem declarations"
+        ]
+      ]
+    },
+    {
+      "id": "runtime-4",
+      "question": "What exact rolling sum did the two fresh MCP sessions recover?",
+      "answers": [
+        "13/2"
+      ],
+      "source": "run:continue:run:064d529e-ef62-465e-ac90-1fc26dce2791/msg_02c766da0cc49390016aff9f6aee8487d290506ecc9ae98a10",
+      "saved_support": [
+        [
+          3,
+          "13/2 rolling sum"
+        ]
+      ]
+    },
+    {
+      "id": "runtime-5",
+      "question": "Which rational value did the restarted lcode thread get from the multi-symbol decoder?",
+      "answers": [
+        "44/75"
+      ],
+      "source": "run:continue:run:064d529e-ef62-465e-ac90-1fc26dce2791/msg_02c766da0cc49390016aff9dd8bdd887d29fdad51230fbbd44",
+      "saved_support": []
+    },
+    {
+      "id": "runtime-6",
+      "question": "What certified error bound accompanied the multi-symbol decoder value in the restarted lcode thread?",
+      "answers": [
+        "1/25"
+      ],
+      "source": "run:continue:run:064d529e-ef62-465e-ac90-1fc26dce2791/msg_02c766da0cc49390016aff9dd8bdd887d29fdad51230fbbd44",
+      "saved_support": []
+    },
+    {
+      "id": "retrieval-1",
+      "question": "How many recent verified outcomes does TaskMem use when choosing a retrieval method?",
+      "answers": [
+        "32",
+        "32 outcomes",
+        "last 32 outcomes"
+      ],
+      "source": "run:84a5649a-2dfa-43e8-aa51-ca64cd29e602/msg_02ae8f2a17b7dfcd016aff667b0fdc87d29e3d00ddae960ecd",
+      "saved_support": []
+    },
+    {
+      "id": "retrieval-2",
+      "question": "How many exhaustive test cases were used to check the context allocator?",
+      "answers": [
+        "100",
+        "100 test cases"
+      ],
+      "source": "run:84a5649a-2dfa-43e8-aa51-ca64cd29e602/msg_02ae8f2a17b7dfcd016aff667b0fdc87d29e3d00ddae960ecd",
+      "saved_support": []
+    },
+    {
+      "id": "retrieval-3",
+      "question": "In the alternating-target experiment, how many misses remained after conditioning on the previous source?",
+      "answers": [
+        "3",
+        "three",
+        "3 misses",
+        "three misses"
+      ],
+      "source": "run:continue:run:064d529e-ef62-465e-ac90-1fc26dce2791/msg_02c766da0cc49390016aff9f2bb06887d2a457958f2d6f6af7",
+      "saved_support": [
+        [
+          3,
+          "alternation 24/24/3"
+        ]
+      ]
+    },
+    {
+      "id": "retrieval-4",
+      "question": "Across all 240 LoCoMo questions, on how many did automatic recall return all the cited turns?",
+      "answers": [
+        "80",
+        "80/240",
+        "80 of 240"
+      ],
+      "source": "run:f6408466-aaa4-4fc4-8b60-b2bc3628ca9b/msg_02c766da0cc49390016affa207295487d2ae3af433f3f5e9a9",
+      "saved_support": [
+        [
+          4,
+          "80/240 automatic"
+        ]
+      ]
+    },
+    {
+      "id": "retrieval-5",
+      "question": "For how many multi-turn LoCoMo questions could the complete evidence fit within the budget?",
+      "answers": [
+        "71",
+        "71/80",
+        "71 of 80"
+      ],
+      "source": "run:f6408466-aaa4-4fc4-8b60-b2bc3628ca9b/msg_02c766da0cc49390016affa326c78c87d2b9afbfdbda7a6516",
+      "saved_support": [
+        [
+          4,
+          "71/80 could fit"
+        ]
+      ]
+    },
+    {
+      "id": "retrieval-6",
+      "question": "What was the median lexical replay time after the unused vector work was removed?",
+      "answers": [
+        "169 ms",
+        "169 milliseconds"
+      ],
+      "source": "run:f6408466-aaa4-4fc4-8b60-b2bc3628ca9b/msg_02c766da0cc49390016affa326c78c87d2b9afbfdbda7a6516",
+      "saved_support": [
+        [
+          4,
+          "169 ms"
+        ]
+      ]
+    }
+  ]
+}

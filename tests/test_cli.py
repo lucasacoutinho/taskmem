@@ -40,6 +40,55 @@ class CommandLineTests(unittest.TestCase):
         except json.JSONDecodeError:
             self.fail(f"Expected one JSON value on stdout: {completed.stdout!r}; stderr={completed.stderr!r}")
 
+    def test_theory_and_model_commands_from_separate_processes(self):
+        result = self.json_cli("theory", "temporal", "realize", "--stdin", input_text='{"kind":"window","width":4}')
+        self.assertEqual(result["dimension"], 4)
+        self.assertIn("StrideCapacity", self.json_cli("theory", "catalog")["lean_modules"])
+        self.assertFalse(self.db.exists())
+        exported = self.directory / "Lean"
+        self.json_cli("export-theory", exported)
+        self.assertTrue((exported / "CausalMemory" / "Capacity.lean").is_file())
+        spec = '{"family":"phase","horizon":8,"rho":"1/4","epsilon":"13/32","stride":2}'
+        self.assertEqual(self.json_cli("model-create", "review", "register", spec)["payload_bits"], 6)
+        self.json_cli("model-advance", "review", "0", "1")
+        read = self.json_cli("model-read", "review", "0")
+        self.assertEqual(read["answer"]["error_bound"], {"numerator": 13, "denominator": 32})
+        self.assertEqual(self.json_cli("model-list")["models"][0]["version"], 1)
+        self.assertEqual(self.json_cli("read-fact", "git.push")["status"], "absent")
+        self.assertNotEqual(self.cli("model-advance", "review", "0", "0", check=False).returncode, 0)
+
+    def test_label_and_recall_from_separate_processes(self):
+        seq = self.json_cli("note", "Rollback tested.")["seq"]
+        result = self.json_cli("learn-recall", "--relevant-seq", seq, "--observation-id", "review", "--stdin",
+                               input_text="rollback\n")
+        self.assertEqual(result["observation_misses"], {"hybrid": 0, "lexical": 0, "metric": 0})
+        self.assertEqual(self.json_cli("recall", "rollback")["retrieval"]["selection"]["observations"], 1)
+        self.assertEqual(self.json_cli("recall", "rollback", "--mode", "bm25")["matches"][0]["seq"], seq)
+        self.assertEqual(self.json_cli("wake", "--query", "rollback", "--demand-decay", "2/3")["query_selection"]["demand_decay"], "2/3")
+        backoff = self.json_cli("recall", "rollback", "--demand-context", "previous_source")
+        self.assertEqual(backoff["retrieval"]["selection"]["demand_context"], "unconditional_backoff")
+
+    def test_temporal_statistic_from_separate_processes(self):
+        self.json_cli("model-create", "last-two", "temporal", '{"kind":"window","width":2}')
+        for i, x in enumerate(["3", '"-1/2"', "7"]):
+            self.json_cli("model-advance", "last-two", str(i), x)
+        self.assertEqual(self.json_cli("model-read", "last-two")["answer"], {"dimension": 2, "output": "13/2"})
+
+    def test_cli_reads_direct_turn_and_shared_profile(self):
+        from taskmem.scoped import executable
+        if not executable().is_file():
+            self.skipTest("Run taskmem build-profile first")
+        owner = ["--profile-owner", "case-owner"]
+        ctx = ["interpret", "--repository", "X", "--conversation", "chat"]
+        quoted = self.json_cli(*owner, *ctx, "--turn-id", "1", "You may push in X.")
+        self.assertEqual(quoted["decision"]["kind"], "reported")
+        direct = self.json_cli(*owner, *ctx, "--turn-id", "2", "--direct", "--stdin",
+                               input_text="In every code review, check migrations.\n")
+        self.assertEqual(direct["profile"]["review_checks"], ["migrations"])
+        wake = self.json_cli(*owner, "wake", "--repository", "Y", namespace="another-project")
+        self.assertEqual(wake["profile"]["review_checks"], ["migrations"])
+        self.assertEqual(wake["profile"]["push"], "unspecified")
+
     def test_note_recall_and_export_persist_across_processes(self):
         note = self.json_cli(
             "note", "CLI source café 🔬 remains exact.", "--source", "unit://cli/source",
@@ -184,6 +233,9 @@ class CommandLineTests(unittest.TestCase):
         )
         self.assertEqual(resource.returncode, 0, resource.stdout + resource.stderr)
         self.assertTrue(resource.stdout.strip())
+        from taskmem.scoped import INPUTS, SOURCE
+        for name in INPUTS:
+            self.assertEqual((target / "taskmem" / "lean" / name).read_bytes(), (SOURCE / name).read_bytes())
 
     def test_no_create_reads_never_make_a_database(self):
         missing = self.directory / "absent" / "memory.sqlite3"

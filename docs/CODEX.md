@@ -99,13 +99,14 @@ The following reference and examples are for inspecting memory, troubleshooting,
 
 ### Command reference
 
-The MCP tools are `note`, `fact`, `recall`, `wake`, `nap`, `merge`, `zoom`, `consolidate`, and `stats`. Tool names may be displayed with the configured server prefix by the client. Each tool opens its own database connection and operates in the configured namespace.
+In a bound repository the MCP tools include `profile`, `note`, `fact`, `recall`, `learn_recall`, `wake`, `nap`, `merge`, `zoom`, `consolidate`, and `stats`. Tool names may be displayed with the configured server prefix by the client. Each call uses the configured namespace.
 
 | CLI command | Purpose | Important options |
 |---|---|---|
 | `note TEXT` | Append a durable source event | `--kind`, `--key`, `--source`, repeatable `--tag`, `--pin`, `--idempotency-key` |
 | `fact KEY TEXT` | Revise a stable fact key and retain previous versions | Same provenance, pin and deduplication options |
-| `recall QUERY` | Find evidence | `--mode hybrid\|lexical\|metric`, `--limit`, `--budget-chars`, `--include-superseded`, `--text-only`; `--stdin` or `--file` for the query |
+| `recall QUERY` | Find evidence | `--mode auto\|hybrid\|lexical\|metric`, `--limit`, `--budget-chars`, `--include-superseded`, `--text-only`, `--stdin` or `--file` |
+| `learn-recall QUERY` | Label a verified source | `--relevant-seq`, `--observation-id`, original recall limits |
 | `wake` | Read startup context | `--query`, `--budget-chars`, `--text-only` |
 | `nap` | Read pending summary tasks | `--limit` |
 | `merge LO HI SUMMARY` | Store a summary | `--summary TEXT` as an alternative input; `--expected-digest`; inclusive zero-based interval |

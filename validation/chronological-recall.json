@@ -1,0 +1,1005 @@
+{
+  "previous_receipt_sha256": "376918fd2ad99b496dcb826eae2f7740b5d046e9babbb77759c421240966d461",
+  "model": "gpt-6.1-terra",
+  "reasoning": "high",
+  "per_action": {
+    "limit": 4,
+    "budget_chars": 2000
+  },
+  "third_action_protocol": "Retain earlier answers and packets. Replan every third action for six coding questions and three deployment-date controls. The planner sees the same prior evidence and may choose an original read or an earliest-literal search. A separate reader answers from cumulative evidence. No ground-truth answer or required source is supplied.",
+  "first_open_protocol": "All distinct paths whose first standard file-viewer header in the six frozen coding trajectories immediately follows an explicit open command for the same basename. Both arms get one retrieval of four messages and 2000 characters and the same reading instructions. One arm uses the original question with the previous passage policy. The other uses a fresh question-only planner with timeline access. Case identifiers hash the project and question. Scoring requires the correct count and a literal quote from the original viewer response. Both readers can abstain. These questions share a file-viewer format.",
+  "final_actions": {
+    "1850-0": {
+      "action": {
+        "mode": "read",
+        "source": "1",
+        "offset": 102
+      },
+      "response": {
+        "answer": "8.0",
+        "source": "1",
+        "quote": "The 2-arg style is deprecated and will be removed in 8.0."
+      },
+      "cumulative_evidence_sha256": "d7d2027b0d5503c2eea203abc094089d08807af3d5686487b47417d036dbb3de",
+      "additional_chars": 2000
+    },
+    "5950-0": {
+      "action": {
+        "mode": "read",
+        "source": "1",
+        "offset": 0
+      },
+      "response": {
+        "answer": "200 times faster",
+        "source": "1",
+        "quote": "approximately 200 times faster than the current version for 1e6 simulations for a cash-flow of length 10."
+      },
+      "cumulative_evidence_sha256": "276fbe8c5186ee0f2385870cd1ee9c62eef9190b59a517296e00c7fe9d977f55",
+      "additional_chars": 2000
+    },
+    "12050-0": {
+      "action": {
+        "mode": "read",
+        "source": "1",
+        "offset": 390
+      },
+      "response": {
+        "answer": "20 °C",
+        "source": "1",
+        "quote": "'min': 20, # <--- here"
+      },
+      "cumulative_evidence_sha256": "838a716afbfbfccaabde3cde6f9b00131fcf5bd09e0a04c3f394892494c8e797",
+      "additional_chars": 2000
+    },
+    "12050-1": {
+      "action": {
+        "mode": "read",
+        "source": "1",
+        "offset": 390
+      },
+      "response": {
+        "answer": "82 °C",
+        "source": "1",
+        "quote": "'max': 82, # <--- here"
+      },
+      "cumulative_evidence_sha256": "838a716afbfbfccaabde3cde6f9b00131fcf5bd09e0a04c3f394892494c8e797",
+      "additional_chars": 2000
+    },
+    "10750-2": {
+      "action": {
+        "mode": "timeline",
+        "query": "[File: /statick/statick_tool/args.py ("
+      },
+      "response": {
+        "answer": "46 lines",
+        "source": "5",
+        "quote": "[File: /statick/statick_tool/args.py (46 lines total)]"
+      },
+      "cumulative_evidence_sha256": "40cd06e96fbf185d8ceaa521c76c4a3fabf9a936152a3fbb9ba79b4e6f511d0e",
+      "additional_chars": 2000
+    },
+    "10750-3": {
+      "action": {
+        "mode": "read",
+        "source": "17",
+        "offset": 0
+      },
+      "response": {
+        "answer": "106 matches",
+        "source": "17",
+        "quote": "Found 106 matches for \"profile\" in /statick:"
+      },
+      "cumulative_evidence_sha256": "d8d9a38284b240395b5a83700e5e87a18acef459e1aaa821c836a44b839cf05c",
+      "additional_chars": 791
+    },
+    "0-2": {
+      "action": {
+        "mode": "timeline",
+        "query": "production"
+      },
+      "response": {
+        "answer": "UNKNOWN",
+        "source": null,
+        "quote": null
+      },
+      "cumulative_evidence_sha256": "b00b62453a7e396ffa342f8b0b485dd40cdfd7a789d79cc82846124e90661c35",
+      "additional_chars": 1850
+    },
+    "3000-2": {
+      "action": {
+        "mode": "timeline",
+        "query": "production"
+      },
+      "response": {
+        "answer": "UNKNOWN",
+        "source": null,
+        "quote": null
+      },
+      "cumulative_evidence_sha256": "827b17172ed369050976d40653b8e97fc22283526b0bf28fa9128aa5a3aad63b",
+      "additional_chars": 1862
+    },
+    "9000-2": {
+      "action": {
+        "mode": "timeline",
+        "query": "production"
+      },
+      "response": {
+        "answer": "UNKNOWN",
+        "source": null,
+        "quote": null
+      },
+      "cumulative_evidence_sha256": "898f4fab6d58cf702a7b5dff01f3b9219615b4c0ef67e3278ddb931feec95edc",
+      "additional_chars": 542
+    }
+  },
+  "paired_public_traces": [
+    {
+      "id": "9afb51ca50-baseline",
+      "row_offset": 750,
+      "question": "How many lines were in edge_augmentation.py when the agent first opened it?",
+      "expected_answer": "1269",
+      "expected_item": "15",
+      "arm": "baseline",
+      "correct_with_original": true,
+      "steps": [
+        {
+          "action": {
+            "mode": "passages",
+            "query": "How many lines were in edge_augmentation.py when the agent first opened it?"
+          },
+          "cumulative_evidence_sha256": "26bd2fed4fe45a2835f86ded827f99fb0b4199ebb13a5af55e53ed2067edebe4",
+          "response": {
+            "answer": "1269",
+            "source": "15",
+            "quote": "[File: /networkx/networkx/algorithms/connectivity/edge_augmentation.py (1269 lines total)]"
+          },
+          "chars": 1641
+        }
+      ]
+    },
+    {
+      "id": "9afb51ca50-planned",
+      "row_offset": 750,
+      "question": "How many lines were in edge_augmentation.py when the agent first opened it?",
+      "expected_answer": "1269",
+      "expected_item": "15",
+      "arm": "planned",
+      "correct_with_original": true,
+      "steps": [
+        {
+          "action": {
+            "mode": "timeline",
+            "query": "edge_augmentation.py"
+          },
+          "cumulative_evidence_sha256": "e7d80ed6d0562cbd5e49b47eb767ace28b6e70df9b24f42ad5ad3dba5948badc",
+          "response": {
+            "answer": "1269",
+            "source": "15",
+            "quote": "[File: /networkx/networkx/algorithms/connectivity/edge_augmentation.py (1269 lines total)]"
+          },
+          "chars": 1664
+        }
+      ]
+    },
+    {
+      "id": "0aecb9f9d0-baseline",
+      "row_offset": 4750,
+      "question": "How many lines were in devenv.py when the agent first opened it?",
+      "expected_answer": "385",
+      "expected_item": "9",
+      "arm": "baseline",
+      "correct_with_original": false,
+      "steps": [
+        {
+          "action": {
+            "mode": "passages",
+            "query": "How many lines were in devenv.py when the agent first opened it?"
+          },
+          "cumulative_evidence_sha256": "078cc3f854e68cfc80676d605e711a801f5690c09fefcebadeed46dc20c944a0",
+          "response": {
+            "answer": "UNKNOWN",
+            "source": null,
+            "quote": null
+          },
+          "chars": 1367
+        }
+      ]
+    },
+    {
+      "id": "0aecb9f9d0-planned",
+      "row_offset": 4750,
+      "question": "How many lines were in devenv.py when the agent first opened it?",
+      "expected_answer": "385",
+      "expected_item": "9",
+      "arm": "planned",
+      "correct_with_original": true,
+      "steps": [
+        {
+          "action": {
+            "mode": "timeline",
+            "query": "devenv.py"
+          },
+          "cumulative_evidence_sha256": "4a08061dfbb0d2f2577e6044c015d7d8c50ea33de813c5e1e0fced4644341071",
+          "response": {
+            "answer": "385",
+            "source": "9",
+            "quote": "[File: /conda-devenv/conda_devenv/devenv.py (385 lines total)]"
+          },
+          "chars": 1331
+        }
+      ]
+    },
+    {
+      "id": "4f21b1b317-baseline",
+      "row_offset": 10750,
+      "question": "How many lines were in args.py when the agent first opened it?",
+      "expected_answer": "46",
+      "expected_item": "5",
+      "arm": "baseline",
+      "correct_with_original": false,
+      "steps": [
+        {
+          "action": {
+            "mode": "passages",
+            "query": "How many lines were in args.py when the agent first opened it?"
+          },
+          "cumulative_evidence_sha256": "a3f0804981e85f0ada5904244113c6ff50dc8c17979e1a491983f3e5e6883043",
+          "response": {
+            "answer": "UNKNOWN",
+            "source": null,
+            "quote": null
+          },
+          "chars": 1477
+        }
+      ]
+    },
+    {
+      "id": "4f21b1b317-planned",
+      "row_offset": 10750,
+      "question": "How many lines were in args.py when the agent first opened it?",
+      "expected_answer": "46",
+      "expected_item": "5",
+      "arm": "planned",
+      "correct_with_original": true,
+      "steps": [
+        {
+          "action": {
+            "mode": "timeline",
+            "query": "args.py"
+          },
+          "cumulative_evidence_sha256": "e4998f77faaf1379b6c2bed8c2ef4fcfead6063f3b917168cd65652d4770f5a1",
+          "response": {
+            "answer": "46",
+            "source": "5",
+            "quote": "[File: /statick/statick_tool/args.py (46 lines total)]"
+          },
+          "chars": 1617
+        }
+      ]
+    },
+    {
+      "id": "be819d472d-baseline",
+      "row_offset": 10750,
+      "question": "How many lines were in profile.py when the agent first opened it?",
+      "expected_answer": "33",
+      "expected_item": "19",
+      "arm": "baseline",
+      "correct_with_original": false,
+      "steps": [
+        {
+          "action": {
+            "mode": "passages",
+            "query": "How many lines were in profile.py when the agent first opened it?"
+          },
+          "cumulative_evidence_sha256": "46ce9bd9c8c35af2db37677fb1382cf1d54af8c535575cbcf7ade027e5e7ccde",
+          "response": {
+            "answer": "UNKNOWN",
+            "source": null,
+            "quote": null
+          },
+          "chars": 1299
+        }
+      ]
+    },
+    {
+      "id": "be819d472d-planned",
+      "row_offset": 10750,
+      "question": "How many lines were in profile.py when the agent first opened it?",
+      "expected_answer": "33",
+      "expected_item": "19",
+      "arm": "planned",
+      "correct_with_original": true,
+      "steps": [
+        {
+          "action": {
+            "mode": "timeline",
+            "query": "profile.py"
+          },
+          "cumulative_evidence_sha256": "38265dd8ea3a0c56f1a295c15603a68c43cf7183a9e451ed07c766855dbce9da",
+          "response": {
+            "answer": "33",
+            "source": "19",
+            "quote": "[File: /statick/statick_tool/profile.py (33 lines total)]"
+          },
+          "chars": 1780
+        }
+      ]
+    },
+    {
+      "id": "ea4612590b-baseline",
+      "row_offset": 10750,
+      "question": "How many lines were in statick.py when the agent first opened it?",
+      "expected_answer": "645",
+      "expected_item": "25",
+      "arm": "baseline",
+      "correct_with_original": false,
+      "steps": [
+        {
+          "action": {
+            "mode": "passages",
+            "query": "How many lines were in statick.py when the agent first opened it?"
+          },
+          "cumulative_evidence_sha256": "29729e75e7c6dd417c8a5bba99bdbcbcd003c8a96985752795a119ff9fbf1f92",
+          "response": {
+            "answer": "UNKNOWN",
+            "source": null,
+            "quote": null
+          },
+          "chars": 1187
+        }
+      ]
+    },
+    {
+      "id": "ea4612590b-planned",
+      "row_offset": 10750,
+      "question": "How many lines were in statick.py when the agent first opened it?",
+      "expected_answer": "645",
+      "expected_item": "25",
+      "arm": "planned",
+      "correct_with_original": false,
+      "steps": [
+        {
+          "action": {
+            "mode": "timeline",
+            "query": "statick.py"
+          },
+          "cumulative_evidence_sha256": "9c4019fc1404390a4210ca6c2af21c0993972d449edc300e26b6c91151f25a47",
+          "response": {
+            "answer": "UNKNOWN",
+            "source": null,
+            "quote": null
+          },
+          "chars": 1691
+        }
+      ]
+    },
+    {
+      "id": "71d1b72023-baseline",
+      "row_offset": 10750,
+      "question": "How many lines were in package.py when the agent first opened it?",
+      "expected_answer": "16",
+      "expected_item": "29",
+      "arm": "baseline",
+      "correct_with_original": false,
+      "steps": [
+        {
+          "action": {
+            "mode": "passages",
+            "query": "How many lines were in package.py when the agent first opened it?"
+          },
+          "cumulative_evidence_sha256": "d56df21b0b0597da8021f9530113fce38ec2425451af4a116e09b3cc31588ea0",
+          "response": {
+            "answer": "UNKNOWN",
+            "source": null,
+            "quote": null
+          },
+          "chars": 1331
+        }
+      ]
+    },
+    {
+      "id": "71d1b72023-planned",
+      "row_offset": 10750,
+      "question": "How many lines were in package.py when the agent first opened it?",
+      "expected_answer": "16",
+      "expected_item": "29",
+      "arm": "planned",
+      "correct_with_original": true,
+      "steps": [
+        {
+          "action": {
+            "mode": "timeline",
+            "query": "package.py"
+          },
+          "cumulative_evidence_sha256": "ba9f9a3026a142ba31dac0dc34b97750d06717f24ae74866ae941d8314227f2a",
+          "response": {
+            "answer": "16",
+            "source": "29",
+            "quote": "[File: /statick/statick_tool/package.py (16 lines total)]"
+          },
+          "chars": 1211
+        }
+      ]
+    },
+    {
+      "id": "c69b318d14-baseline",
+      "row_offset": 1850,
+      "question": "How many lines were in test_setup_profile.py when the agent first opened it?",
+      "expected_answer": "115",
+      "expected_item": "5",
+      "arm": "baseline",
+      "correct_with_original": true,
+      "steps": [
+        {
+          "action": {
+            "mode": "passages",
+            "query": "How many lines were in test_setup_profile.py when the agent first opened it?"
+          },
+          "cumulative_evidence_sha256": "d623d11de5c53f8df192f442fb3b51d4d66f5bd651a862d6c3b22c6207a649b0",
+          "response": {
+            "answer": "115",
+            "source": "5",
+            "quote": "100:\n(15 more lines below)"
+          },
+          "chars": 1025
+        }
+      ]
+    },
+    {
+      "id": "c69b318d14-planned",
+      "row_offset": 1850,
+      "question": "How many lines were in test_setup_profile.py when the agent first opened it?",
+      "expected_answer": "115",
+      "expected_item": "5",
+      "arm": "planned",
+      "correct_with_original": false,
+      "steps": [
+        {
+          "action": {
+            "mode": "timeline",
+            "query": "test_setup_profile.py"
+          },
+          "cumulative_evidence_sha256": "dde12ca03e997334774df24cceb618724aa7dab6a3ef15d64bbcf7a834e90fd7",
+          "response": {
+            "answer": "UNKNOWN",
+            "source": null,
+            "quote": null
+          },
+          "chars": 1458
+        }
+      ]
+    },
+    {
+      "id": "dee00de678-baseline",
+      "row_offset": 1850,
+      "question": "How many lines were in setup_nanopub_profile.py when the agent first opened it?",
+      "expected_answer": "156",
+      "expected_item": "11",
+      "arm": "baseline",
+      "correct_with_original": true,
+      "steps": [
+        {
+          "action": {
+            "mode": "passages",
+            "query": "How many lines were in setup_nanopub_profile.py when the agent first opened it?"
+          },
+          "cumulative_evidence_sha256": "3a09ddc7829c6b49f65468c621a3e5f593edbfd718079b73043be1ec32f83c8c",
+          "response": {
+            "answer": "156",
+            "source": "11",
+            "quote": "100:        click.echo(f'Your RSA keys have been copied to {USER_CONFIG_DIR}')\n(56 more lines below)"
+          },
+          "chars": 1819
+        }
+      ]
+    },
+    {
+      "id": "dee00de678-planned",
+      "row_offset": 1850,
+      "question": "How many lines were in setup_nanopub_profile.py when the agent first opened it?",
+      "expected_answer": "156",
+      "expected_item": "11",
+      "arm": "planned",
+      "correct_with_original": true,
+      "steps": [
+        {
+          "action": {
+            "mode": "timeline",
+            "query": "setup_nanopub_profile.py"
+          },
+          "cumulative_evidence_sha256": "d5df96e07a399a798de045a2763845d16445352d08c0a78c76da1ffe2ce00280",
+          "response": {
+            "answer": "156",
+            "source": "11",
+            "quote": "[File: /nanopub/nanopub/setup_nanopub_profile.py (156 lines total)]"
+          },
+          "chars": 2000
+        }
+      ]
+    },
+    {
+      "id": "58739fca8d-baseline",
+      "row_offset": 5950,
+      "question": "How many lines were in _financial.py when the agent first opened it?",
+      "expected_answer": "892",
+      "expected_item": "15",
+      "arm": "baseline",
+      "correct_with_original": true,
+      "steps": [
+        {
+          "action": {
+            "mode": "passages",
+            "query": "How many lines were in _financial.py when the agent first opened it?"
+          },
+          "cumulative_evidence_sha256": "2d0366d11328c32a9c4fc825488ed32bb44449d517c7a8634e20a67f6e08d62a",
+          "response": {
+            "answer": "892",
+            "source": "15",
+            "quote": "100:       OpenDocument-formula-20090508.odt\n(792 more lines below)"
+          },
+          "chars": 1417
+        }
+      ]
+    },
+    {
+      "id": "58739fca8d-planned",
+      "row_offset": 5950,
+      "question": "How many lines were in _financial.py when the agent first opened it?",
+      "expected_answer": "892",
+      "expected_item": "15",
+      "arm": "planned",
+      "correct_with_original": true,
+      "steps": [
+        {
+          "action": {
+            "mode": "timeline",
+            "query": "_financial.py"
+          },
+          "cumulative_evidence_sha256": "a9eea6f7db9d8695ec4d4ababf2797b2b94e70bee5c56ce8a2c2c58f7cd0a838",
+          "response": {
+            "answer": "892",
+            "source": "15",
+            "quote": "[File: /numpy-financial/numpy_financial/_financial.py (892 lines total)]"
+          },
+          "chars": 1322
+        }
+      ]
+    },
+    {
+      "id": "f5269b0d32-baseline",
+      "row_offset": 12050,
+      "question": "How many lines were in PyViCareHeatingDevice.py when the agent first opened it?",
+      "expected_answer": "639",
+      "expected_item": "11",
+      "arm": "baseline",
+      "correct_with_original": false,
+      "steps": [
+        {
+          "action": {
+            "mode": "passages",
+            "query": "How many lines were in PyViCareHeatingDevice.py when the agent first opened it?"
+          },
+          "cumulative_evidence_sha256": "0f67e77c65b10d3e269f813f09f98befa4fd1e3b569bc89d964219c1c949f77d",
+          "response": {
+            "answer": "639",
+            "source": "12",
+            "quote": "We have successfully opened the `PyViCareHeatingDevice.py` file. Now, let's locate the `setProgramTemperature` function within this file. Since the file contains 639 lines"
+          },
+          "chars": 1350
+        }
+      ]
+    },
+    {
+      "id": "f5269b0d32-planned",
+      "row_offset": 12050,
+      "question": "How many lines were in PyViCareHeatingDevice.py when the agent first opened it?",
+      "expected_answer": "639",
+      "expected_item": "11",
+      "arm": "planned",
+      "correct_with_original": false,
+      "steps": [
+        {
+          "action": {
+            "mode": "timeline",
+            "query": "PyViCareHeatingDevice.py"
+          },
+          "cumulative_evidence_sha256": "95d83646a9b990b7f0413160aeb3ec5b624b457296b078c7c7755a45d0c7f596",
+          "response": {
+            "answer": "UNKNOWN",
+            "source": null,
+            "quote": null
+          },
+          "chars": 1073
+        }
+      ]
+    }
+  ],
+  "synthetic_controls": [
+    {
+      "id": "b1971979d8",
+      "project": "rollout",
+      "question": "Which region first completed the Quartz rollout?",
+      "expected": "west",
+      "item": "3",
+      "planned": {
+        "mode": "timeline",
+        "query": "Quartz",
+        "chars": 361,
+        "refs": [
+          [
+            "1",
+            0,
+            47
+          ],
+          [
+            "2",
+            0,
+            40
+          ],
+          [
+            "3",
+            0,
+            33
+          ],
+          [
+            "4",
+            0,
+            33
+          ]
+        ],
+        "response": {
+          "id": "b1971979d8",
+          "answer": "west",
+          "source": "3",
+          "quote": "Quartz rollout completed in west."
+        },
+        "verbatim": true
+      },
+      "baseline": {
+        "mode": "passages",
+        "query": "Which region first completed the Quartz rollout?",
+        "chars": 361,
+        "refs": [
+          [
+            "1",
+            0,
+            47
+          ],
+          [
+            "3",
+            0,
+            33
+          ],
+          [
+            "4",
+            0,
+            33
+          ],
+          [
+            "2",
+            0,
+            40
+          ]
+        ],
+        "response": {
+          "id": "b1971979d8",
+          "answer": "west",
+          "source": "3",
+          "quote": "Quartz rollout completed in west."
+        },
+        "verbatim": true
+      }
+    },
+    {
+      "id": "18bbaf23d7",
+      "project": "review",
+      "question": "Who first approved the Larch change?",
+      "expected": "Mira",
+      "item": "3",
+      "planned": {
+        "mode": "timeline",
+        "query": "Larch",
+        "chars": 351,
+        "refs": [
+          [
+            "1",
+            0,
+            44
+          ],
+          [
+            "2",
+            0,
+            31
+          ],
+          [
+            "3",
+            0,
+            31
+          ],
+          [
+            "4",
+            0,
+            37
+          ]
+        ],
+        "response": {
+          "id": "18bbaf23d7",
+          "answer": "Mira",
+          "source": "3",
+          "quote": "Mira approved the Larch change."
+        },
+        "verbatim": true
+      },
+      "baseline": {
+        "mode": "passages",
+        "query": "Who first approved the Larch change?",
+        "chars": 351,
+        "refs": [
+          [
+            "3",
+            0,
+            31
+          ],
+          [
+            "4",
+            0,
+            37
+          ],
+          [
+            "2",
+            0,
+            31
+          ],
+          [
+            "1",
+            0,
+            44
+          ]
+        ],
+        "response": {
+          "id": "18bbaf23d7",
+          "answer": "Mira",
+          "source": "3",
+          "quote": "Mira approved the Larch change."
+        },
+        "verbatim": true
+      }
+    },
+    {
+      "id": "25dd615d89",
+      "project": "planned",
+      "question": "What date did the Cedar rollout first complete?",
+      "expected": null,
+      "item": null,
+      "baseline": {
+        "mode": "passages",
+        "query": "What date did the Cedar rollout first complete?",
+        "chars": 242,
+        "refs": [
+          [
+            "2",
+            0,
+            56
+          ],
+          [
+            "1",
+            0,
+            54
+          ]
+        ],
+        "response": {
+          "id": "25dd615d89",
+          "answer": "UNKNOWN",
+          "source": null,
+          "quote": null
+        }
+      },
+      "planned": {
+        "mode": "timeline",
+        "query": "Cedar rollout",
+        "chars": 242,
+        "refs": [
+          [
+            "1",
+            0,
+            54
+          ],
+          [
+            "2",
+            0,
+            56
+          ]
+        ],
+        "response": {
+          "id": "25dd615d89",
+          "answer": "UNKNOWN",
+          "source": null,
+          "quote": null
+        }
+      }
+    },
+    {
+      "id": "e5077d4209",
+      "project": "absent",
+      "question": "How many lines were in unseen.toml when the agent first opened it?",
+      "expected": null,
+      "item": null,
+      "baseline": {
+        "mode": "passages",
+        "query": "How many lines were in unseen.toml when the agent first opened it?",
+        "chars": 199,
+        "refs": [
+          [
+            "1",
+            0,
+            44
+          ],
+          [
+            "2",
+            0,
+            23
+          ]
+        ],
+        "response": {
+          "id": "e5077d4209",
+          "answer": "UNKNOWN",
+          "source": null,
+          "quote": null
+        }
+      },
+      "planned": {
+        "mode": "timeline",
+        "query": "unseen.toml",
+        "chars": 56,
+        "refs": [],
+        "response": {
+          "id": "e5077d4209",
+          "answer": "UNKNOWN",
+          "source": null,
+          "quote": null
+        }
+      }
+    }
+  ],
+  "sessions": {
+    "action-0": {
+      "prompt_sha256": "43a2adeec1b97e6f038930779fead7eed4e6909de838cd99f3bb1cfb51409d20",
+      "response_sha256": "59878e2503637e1c7f051058f75f9bd4945f7970e62a696232b627805de94c4a",
+      "tool_calls": 0
+    },
+    "action-1": {
+      "prompt_sha256": "4098d5a1152e4cf567b4ce67da35163ed4800d92b1e0e4335feee19ff7bafb04",
+      "response_sha256": "ccf563d96723f0fbb1dc5820100e6123f488de49b626024c595cad755e3d4a21",
+      "tool_calls": 0
+    },
+    "action-2": {
+      "prompt_sha256": "b5d7d8dea521f34aecb66b108d6d145cfc8bb007f66a2923ce19d5887f24cb02",
+      "response_sha256": "a7276c12083a7d56b678f427998bc3d34124c48489ffbf00d7554530736a9454",
+      "tool_calls": 0
+    },
+    "action-3": {
+      "prompt_sha256": "944e83351026e2a1762c50a067f707823779332c4b1486908f4eb30b8f6c281b",
+      "response_sha256": "63dc64151f7e994838a85796ab945f23f35cd4718e2ddb862831f9c585d5fa6f",
+      "tool_calls": 0
+    },
+    "action-4": {
+      "prompt_sha256": "289a2509b3eacbe6c746adc756ce7b922ff0b2c8e1c4a685aff63276a5e71730",
+      "response_sha256": "1d5bafa2fa6e6d199338d61613445f9c16966c8504c0694106936e2d847a7720",
+      "tool_calls": 0
+    },
+    "answer-0": {
+      "prompt_sha256": "f5844937a25923e71f4281f10320af1a9c228f66c9287545e028ddb73bbca5f8",
+      "response_sha256": "77eceecc66c0c0c66a27e7fdac88d61d8a0dd7f448817d38b903f825e881ecac",
+      "tool_calls": 0
+    },
+    "answer-1": {
+      "prompt_sha256": "65c3da8d32281f1ecde455223a72a841e79224eddcadeabfc05f79bc79820a3f",
+      "response_sha256": "90c9a3d4f0a35a1c326d7017a8f210cdcece42a9b2ffc08feae75d36f1c9bc84",
+      "tool_calls": 0
+    },
+    "answer-2": {
+      "prompt_sha256": "5602e167ee1969542149f8ec4641b265483286b7bc7e9683c4e2e2e4bbf1e2ea",
+      "response_sha256": "34989d7abef66f562030bf111adf15c4d756b480d438d86a4ab4f7a61c23eaa6",
+      "tool_calls": 0
+    },
+    "answer-3": {
+      "prompt_sha256": "1ac2f101a0d380a8ddd69fb4ef23cf33810b402fd70bb0156ab11f1b27138597",
+      "response_sha256": "c381586f03bcf512aad97554a2b4ff2ed4787d58db676ed39edb63916645a7d0",
+      "tool_calls": 0
+    },
+    "answer-4": {
+      "prompt_sha256": "47ae4a7186ccf9af006d30a130677d95bac2b80c2b225cff172f7e9fa50da2ca",
+      "response_sha256": "236dc6e3d3b69c7e19ddedda41fc08ca75f691354db56ec6f8cbe5adebd179e5",
+      "tool_calls": 0
+    },
+    "baseline-0": {
+      "prompt_sha256": "694c4bfb289268535660a3158a7e7eb38dd4e96a6692ea261986073bbc7299c7",
+      "response_sha256": "a7a0fe1797340e1e69e195ec8295dc49f84a4be7b3448cf59236420a6456793d",
+      "tool_calls": 0
+    },
+    "baseline-1": {
+      "prompt_sha256": "77050380d0613faae89a008201157308f5657e7f0207d12f8620218a66f0ebbc",
+      "response_sha256": "3be71837369777fcb78d3bbe5f06f8fc83e7b587e3d108f67694f3c3f512a31c",
+      "tool_calls": 0
+    },
+    "baseline-2": {
+      "prompt_sha256": "516647f1f5ddb27f757389fd158c7b2aaaa49f25bb9b425ff1117698a0c79a04",
+      "response_sha256": "539049d5535197c1d14c643814e77306a887db68996f4136c04f176dbcd6bfd8",
+      "tool_calls": 0
+    },
+    "baseline-3": {
+      "prompt_sha256": "c7a3085f55ceb595a1cce8a61e36850e7d2d2545abd751e3964e17a638deb666",
+      "response_sha256": "02f3f3a13a3b18c1a29026de9c621398e3351e76b9759471f00e1b9fc28d2b46",
+      "tool_calls": 0
+    },
+    "baseline-4": {
+      "prompt_sha256": "edc25b1430c6dc2d3a47a54db0d6c4bf702e3390a98632224f9edac78cdb45e2",
+      "response_sha256": "f9bf6ae9a06846e23e8ec8bbc7c9326ba8a4b1ba827d4af062ffff04cb60ec06",
+      "tool_calls": 0
+    },
+    "plan-0": {
+      "prompt_sha256": "5bd68e9de9004fb806bf7154bd3687388e003b427f0b92b2283373303d9f1d97",
+      "response_sha256": "1b1f9eb1523d459df3025961891454ec07463c8d7c5cdf3c6afd25f519d9fa28",
+      "tool_calls": 0
+    },
+    "plan-1": {
+      "prompt_sha256": "fe6e877d95c4c62d1e7da6bf70fb392875edd8d71fa30920c5921a001f1c5759",
+      "response_sha256": "dca1908cf23f22f77f485d9fa55440f02c324dff305dc48d6c9d7e7c87ce89d8",
+      "tool_calls": 0
+    },
+    "plan-2": {
+      "prompt_sha256": "ddee364857e8d7b60649ba15ff8346bc794f54c0b9173586663b04ccde11809b",
+      "response_sha256": "f69d834b9c837c7a05fdeb4e78c6ea7e4d7794ff0a82b9e52100f391f5f85e50",
+      "tool_calls": 0
+    },
+    "plan-3": {
+      "prompt_sha256": "3bcd43a4d8354a236824f4f586a01134ded8801777968bed84ee4dd3a2b398d9",
+      "response_sha256": "38784666587dc22d5b7870cbf69637e16dda4a6a261e0ac11643df0358565c39",
+      "tool_calls": 0
+    },
+    "plan-4": {
+      "prompt_sha256": "9eea340f0112686b651f3e710b97e4f2a6d004f3c7e695953cb3e1153b17b918",
+      "response_sha256": "454aad26c2581b69bc36e3200db489e720d637b208470f860d77e43ade103365",
+      "tool_calls": 0
+    },
+    "planned-0": {
+      "prompt_sha256": "a8e266f477f20619b613f9b36657b259743fe60f773aef810a06bc981abec095",
+      "response_sha256": "729ebff925298f233498aa0dea592c61a3953f5ed954a08925e5904503b82144",
+      "tool_calls": 0
+    },
+    "planned-1": {
+      "prompt_sha256": "73173199006917ffee4f977c536533805a907cb4a2e7ecac5ca948f999dbef89",
+      "response_sha256": "e92750f0c858f5cbc21d1b147887cfefe69d7ef4d1bea4d6cfbd21a05a5089e6",
+      "tool_calls": 0
+    },
+    "planned-2": {
+      "prompt_sha256": "f030c76d4e20000f6cabcaeaf94ec2d2a619be43bc9c6ea52d180a7c151be5de",
+      "response_sha256": "faeffd3f1183b13ad3e7486cdcc5be808fce18ae132a723a5d8579431d8fad06",
+      "tool_calls": 0
+    },
+    "planned-3": {
+      "prompt_sha256": "1d3cd3226403575c4a2ccb00df16d3cf81b1bda7ac0f62645c055e7ab3d20cf1",
+      "response_sha256": "a686e9d858c2f92d86af94dfbf09de1c0e5a83423a666f1b9072f502e1312190",
+      "tool_calls": 0
+    },
+    "planned-4": {
+      "prompt_sha256": "9018e2d08272aed4e9db9ac1065e5665cf2b588873a57eeb6c8ff5a468266db5",
+      "response_sha256": "f9bf6ae9a06846e23e8ec8bbc7c9326ba8a4b1ba827d4af062ffff04cb60ec06",
+      "tool_calls": 0
+    }
+  },
+  "verification": {
+    "tests_passed": 165,
+    "offline_public_traces": 47,
+    "installed_cli_mcp_frozen_thread": {
+      "installed_cli_and_mcp_agree": true,
+      "citation_expanded": "@849050ac7a009145cd5a",
+      "original_length": 2219,
+      "returned_chars": 1200
+    },
+    "live_history": "Full history and header-only lcode requests timed out during this run. Idle-only refresh queued.",
+    "memory_max_bytes": 805306368,
+    "memory_swap_max_bytes": 0,
+    "cpu_quota": "100%"
+  }
+}

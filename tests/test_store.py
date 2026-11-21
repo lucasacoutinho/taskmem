@@ -337,6 +337,32 @@ class MemoryStoreTests(unittest.TestCase):
             self.assertFalse(clipped["retrieval"]["context_complete"])
             self.assertTrue(clipped["retrieval"]["ranking_before_context_budget"])
 
+    def test_bm25_filters_before_limit_and_rebuilds_from_existing_sources(self):
+        with self.open() as store:
+            if not store.fts:
+                self.skipTest("SQLite FTS5 unavailable")
+            old = store.note("cobalt cobalt cobalt", kind="fact", key="colour")["seq"]
+            store.note("amber", kind="fact", key="colour")
+            live = store.note("a small cobalt entry")["seq"]
+            gone = store.note("cobalt cobalt cobalt cobalt")["seq"]
+            store.redact(gone)
+            store.conn.execute("DROP TABLE event_fts")
+        with self.open("other") as other:
+            other.note("cobalt cobalt cobalt cobalt cobalt")
+        with self.open() as store:
+            active = store.recall("cobalt", mode="bm25", limit=1)
+            self.assertEqual([m["seq"] for m in active["matches"]], [live])
+            self.assertEqual(active["retrieval"]["source_count"], 2)
+            history = store.recall("cobalt", mode="bm25", include_superseded=True)["matches"]
+            self.assertEqual({m["seq"]: m["active"] for m in history}, {old: False, live: True})
+            self.assertFalse(store.recall("!?", mode="bm25")["matches"])
+            self.assertFalse(store.recall("cobalt", mode="bm25", budget_chars=0)["matches"])
+            store.revise(live, "sea green")
+            self.assertFalse(store.recall("cobalt", mode="bm25")["matches"])
+            store.fts = False
+            with self.assertRaisesRegex(ValueError, "requires SQLite FTS5"):
+                store.recall("cobalt", mode="bm25")
+
     def test_new_source_makes_index_stale_and_uses_exhaustive_fallback(self):
         with self.open() as store:
             store.note("An earlier telescope calibration.")
