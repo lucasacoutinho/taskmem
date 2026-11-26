@@ -1,5 +1,14 @@
 # Changes
 
+## Unreleased
+
+- The MCP server now carries the write workflow. Its instructions, the `wake` and `note` tool descriptions, and the result of a read on an empty store tell the agent to save durable results. A local audit of agent sessions found that agents in other repositories called `wake` and never wrote, because only this repository's `AGENTS.md` told them to.
+- MCP `wake` and `recall` calls are counted per namespace, tool and day, with a separate count of calls that returned something. `stats` reports the totals and the last write. The new `usage` command lists every namespace. No query or result text is stored.
+- `taskmem-harness HOST` accepts a `Stop` event from any host and saves the final reply of an interactive turn as a tagged note. Codex and Claude Code send it from their `Stop` hook, Cursor from `afterAgentResponse`, and Oh My Pi from the bundled extension. Other hosts send the documented payload with `source: "interactive"`.
+- `taskmem-harness lcode-replies` saves the reply that ended each lcode thread's newest finished run, for every lcode driver. It reads unattached threads, so it stays off until the command first runs in a repository.
+- `usage` and `stats` report `auto_sources`, the automatically saved replies, apart from what agents wrote.
+- The database schema stays at version 2. The new `read_counts` table is additive, so an older server can keep using the same file.
+
 ## 0.3.0 — 20 November 2026
 
 - Integrated all six executable v0.8 model families, repository-scoped profiles, source feedback, and evidence retrieval from attached lcode threads.

@@ -249,6 +249,7 @@ def build_parser() -> argparse.ArgumentParser:
     consolidate.add_argument("--epochs", type=_positive_int, default=3)
 
     commands.add_parser("stats", help="Inspect counts, index status, and limitations")
+    commands.add_parser("usage", help="Count sources and MCP reads for every namespace in this database")
     commands.add_parser("export", help="Export this namespace's original events, including fact history, as JSON")
     commands.add_parser("init", help="Initialize the selected local database and namespace")
     commands.add_parser("codex-block", help="Print the optional AGENTS.md integration text; changes no files")
@@ -387,6 +388,8 @@ def _run(args: argparse.Namespace) -> Any:
             return store.consolidate(k=args.k, seed=args.seed, epochs=args.epochs)
         if command == "stats":
             return store.stats()
+        if command == "usage":
+            return store.usage()
         if command == "export":
             return store.export()
         if command == "init":

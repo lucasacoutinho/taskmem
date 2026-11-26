@@ -150,7 +150,8 @@ Run `python3 -m taskmem --help` or `taskmem COMMAND --help` for exact options.
 | `redact SEQ` | Overwrite one source record with a tombstone and drop the summaries and index built from it |
 | `scrub` | Retry the storage rewrite when `revise` or `redact` reported it incomplete |
 | `consolidate` | Build/refresh the prototype snapshot and its temporal views |
-| `stats` | Inspect source counts, index freshness, storage, and limitations |
+| `stats` | Inspect source counts, last write, wake/recall read counts, index freshness, storage, and limitations |
+| `usage` | Count sources and MCP reads for every namespace in the database |
 | `export` | Export this namespace's original records and fact history as JSON |
 | `mcp` | Serve the memory tools over standard input/output |
 | `codex-block` | Print the integration instructions without modifying any files |

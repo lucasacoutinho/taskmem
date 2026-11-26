@@ -237,6 +237,46 @@ class MemoryStoreTests(unittest.TestCase):
                     self.assertNotIn(payload, json.dumps(waking, ensure_ascii=False))
             self.assertEqual(store.export()[0]["text"], payload)
 
+    def test_empty_store_reads_say_what_to_record_outside_the_budgeted_text(self):
+        with self.open() as store:
+            waking = store.wake(budget_chars=0)
+            self.assertIn("note", waking["guidance"])
+            self.assert_budget(waking, 0)
+            self.assertEqual(store.recall("anything")["guidance"], waking["guidance"])
+            store.note("First durable result.")
+            self.assertNotIn("guidance", store.wake())
+            self.assertNotIn("guidance", store.recall("durable"))
+
+    def test_read_counts_separate_empty_reads_by_tool_and_namespace(self):
+        with self.open("alpha") as store:
+            store.wake()
+            store.recall("anything")
+            self.assertEqual(store.stats()["reads"]["total"], 0)
+            self.assertIsNone(store.stats()["last_write_at"])
+            store.record_read("wake", 0, "repo-a")
+            store.record_read("recall", 0)
+            store.note("Durable source.")
+            store.note("Captured reply.", tags=["handoff", "auto"])
+            store.record_read("wake", 1)
+            stats = store.stats()
+            self.assertEqual((stats["source_count"], stats["auto_sources"]), (2, 1))
+            reads = stats["reads"]
+            self.assertEqual((reads["total"], reads["with_results"], reads["empty"]), (3, 1, 2))
+            self.assertEqual(reads["by_tool"]["wake"]["with_results"], 1)
+            self.assertEqual(reads["by_tool"]["recall"]["empty"], 1)
+            self.assertIsNotNone(reads["last_read_at"])
+            self.assertIsNotNone(stats["last_write_at"])
+        with self.open("beta") as other:
+            self.assertEqual(other.stats()["reads"]["total"], 0)
+            self.assertIsNone(other.stats()["reads"]["last_read_at"])
+            other.record_read("wake", 0)
+            usage = {scope["namespace"]: scope for scope in other.usage()["namespaces"]}
+        self.assertEqual(usage["alpha"]["repository"], "repo-a")
+        self.assertEqual((usage["alpha"]["sources"], usage["alpha"]["auto_sources"]), (2, 1))
+        self.assertEqual(usage["alpha"]["reads"]["total"], 3)
+        self.assertEqual((usage["beta"]["sources"], usage["beta"]["reads"]["empty"]), (0, 1))
+        self.assertIsNone(usage["beta"]["last_write_at"])
+
     def test_negative_or_excessive_budgets_fail_without_losing_sources(self):
         with self.open() as store:
             store.note("Durable source.")

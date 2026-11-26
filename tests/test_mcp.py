@@ -49,6 +49,7 @@ class MCPStdioTests(unittest.IsolatedAsyncioTestCase):
                         initialized = await client.initialize()
                         self.assertEqual(initialized.serverInfo.name, "TaskMem")
                         self.assertTrue(initialized.protocolVersion)
+                        self.instructions = initialized.instructions
                         yield client
             except BaseException as error:
                 error_log.seek(0)
@@ -173,6 +174,25 @@ class MCPStdioTests(unittest.IsolatedAsyncioTestCase):
         async with self.session() as reopened:
             persisted = self.payload(await reopened.call_tool("zoom", {"lo": 0}))
             self.assertIn("LM-731", json.dumps(persisted))
+
+    async def test_write_workflow_and_read_counts_on_the_wire(self):
+        async with self.session() as client:
+            self.assertIn("save it with note", self.instructions)
+            tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+            self.assertIn("note or fact", tools["wake"].description)
+            self.assertTrue(tools["wake"].annotations.readOnlyHint)
+            empty = self.payload(await client.call_tool("wake", {}))
+            self.assertEqual(empty["source_count"], 0)
+            self.assertIn("note", empty["guidance"])
+            self.assertIn("guidance", self.payload(await client.call_tool("recall", {"query": "anything"})))
+            self.payload(await client.call_tool("note", {"text": "Durable result RESULT-17."}))
+            self.assertNotIn("guidance", self.payload(await client.call_tool("wake", {})))
+        async with self.session() as reopened:
+            stats = self.payload(await reopened.call_tool("stats", {}))
+            reads = stats["reads"]
+            self.assertEqual((reads["total"], reads["with_results"], reads["empty"]), (3, 1, 2))
+            self.assertEqual(reads["by_tool"]["recall"]["empty"], 1)
+            self.assertIsNotNone(stats["last_write_at"])
 
     async def test_fact_history_tiny_budgets_and_validation(self):
         async with self.session() as client:

@@ -32,6 +32,9 @@ REDACTED_KIND = "redacted"
 REDACTED_TEXT = "[redacted by user]"
 RECALL_MODES = ("hybrid", "lexical", "metric")
 DEMAND_WINDOW = 32
+EMPTY_GUIDANCE = ("This project's memory is empty. Before you finish this task, save its durable decision, "
+                  "root cause, result or handoff with note, or a named current value with fact, so the next "
+                  "session starts with context.")
 
 
 def _json(value: Any) -> str:
@@ -165,6 +168,15 @@ class MemoryStore:
                 namespace TEXT NOT NULL, thread TEXT NOT NULL, item TEXT NOT NULL, digest TEXT NOT NULL,
                 progress TEXT NOT NULL, blocker TEXT, next_check TEXT, PRIMARY KEY(namespace,thread,item),
                 FOREIGN KEY(namespace,thread) REFERENCES lcode_threads(namespace,thread) ON DELETE CASCADE)""")
+            # A thread's last seen output time; the empty thread holds the time of the namespace's last pass.
+            self.conn.execute("""CREATE TABLE IF NOT EXISTS lcode_replies (
+                namespace TEXT NOT NULL, thread TEXT NOT NULL, output_at INTEGER NOT NULL,
+                PRIMARY KEY(namespace,thread))""")
+            # Daily counters only: a read leaves no query or result text behind.
+            self.conn.execute("""CREATE TABLE IF NOT EXISTS read_counts (
+                namespace TEXT NOT NULL, day TEXT NOT NULL, tool TEXT NOT NULL, repository TEXT,
+                reads INTEGER NOT NULL, hits INTEGER NOT NULL, last_at REAL NOT NULL,
+                PRIMARY KEY(namespace,day,tool))""")
             incompatible = self.conn.execute(
                 "SELECT 1 FROM events WHERE namespace=? AND feature_version!=? LIMIT 1",
                 (self.namespace, encoder_fingerprint(DIMENSION))).fetchone()
@@ -659,6 +671,8 @@ class MemoryStore:
                                            selection["mode"] if selection else mode, include_superseded, time.time())
             if selection:
                 result["retrieval"]["selection"] = selection
+            if not result["retrieval"]["source_count"]:
+                result["guidance"] = EMPTY_GUIDANCE
             return result
 
     def learn_recall(self, query: str, relevant_seq: int, observation_id: str, limit: int = 8,
@@ -818,6 +832,8 @@ class MemoryStore:
                    "items": pinned["items"] + original["matches"],
                    "truncated": pinned["truncated"] or original.get("truncated", False),
                    "namespace": self.namespace, "source_count": len(rows), "available_threads": threads}
+            if not rows:
+                out["guidance"] = EMPTY_GUIDANCE
             if repository is not None:
                 out["profile"] = self.profile(repository)
             models = self.model_list()
@@ -874,6 +890,8 @@ class MemoryStore:
                 packed["profile"] = self._profile_view(repository)
             if threads:
                 packed["available_threads"] = threads
+            if not rows:
+                packed["guidance"] = EMPTY_GUIDANCE
         return {**packed,"namespace":self.namespace,"source_count":len(rows)}
 
     def consolidate(self, k: int = 8, seed: int = 0, epochs: int = 3) -> dict:
@@ -900,6 +918,47 @@ class MemoryStore:
                 "certificate":snapshot["certificate"],"feature_space":encoder_fingerprint(DIMENSION),
                 "limits":"Lexical features; optimizer is inspired by EMA sums/counts, not a reproduction of e-means benchmark implementation. Metric certificates are not factual-answer guarantees."}
 
+    def record_read(self, tool: str, returned: int, repository: str | None = None) -> None:
+        """Count one adapter read for usage statistics. Stores no query or result text."""
+        _string(tool, "tool", 100)
+        _integer(returned, "returned", hi=2**31)
+        _string(repository, "repository", 512, optional=True)
+        now = time.time()
+        with self._transaction(write=True):
+            self.conn.execute("""INSERT INTO read_counts(namespace,day,tool,repository,reads,hits,last_at)
+                VALUES(?,?,?,?,1,?,?) ON CONFLICT(namespace,day,tool) DO UPDATE SET
+                reads=reads+1, hits=hits+excluded.hits, last_at=excluded.last_at,
+                repository=COALESCE(excluded.repository,repository)""",
+                (self.namespace, time.strftime("%Y-%m-%d", time.gmtime(now)), tool, repository, int(returned > 0), now))
+
+    @staticmethod
+    def _read_totals(rows: list[sqlite3.Row]) -> dict:
+        total, hits = sum(r["reads"] for r in rows), sum(r["hits"] for r in rows)
+        return {"total": total, "with_results": hits, "empty": total - hits,
+                "last_read_at": max((r["last_at"] for r in rows), default=None)}
+
+    def usage(self) -> dict:
+        """Count sources and adapter reads for every namespace in this database. Reads no source text."""
+        with self._transaction():
+            written = {r["namespace"]: r for r in self.conn.execute(
+                """SELECT namespace, COUNT(*) n, COALESCE(SUM(tags LIKE '%"auto"%'),0) auto, MAX(created_at) at
+                   FROM events WHERE kind!=? GROUP BY namespace""", (REDACTED_KIND,))}
+            counted: dict[str, list[sqlite3.Row]] = {}
+            for row in self.conn.execute("SELECT * FROM read_counts ORDER BY last_at"):
+                counted.setdefault(row["namespace"], []).append(row)
+        scopes = []
+        for name in written.keys() | counted.keys():
+            rows = counted.get(name, [])
+            scopes.append({"namespace": name,
+                           "repository": next((r["repository"] for r in reversed(rows) if r["repository"]), None),
+                           "sources": written[name]["n"] if name in written else 0,
+                           "auto_sources": written[name]["auto"] if name in written else 0,
+                           "last_write_at": written[name]["at"] if name in written else None,
+                           "reads": self._read_totals(rows)})
+        scopes.sort(key=lambda s: (-max(s["last_write_at"] or 0, s["reads"]["last_read_at"] or 0), s["namespace"]))
+        return {"namespaces": scopes,
+                "counted": "MCP wake and recall calls since read counting was installed; CLI reads are not counted."}
+
     def stats(self) -> dict:
         with self._transaction():
             revision = self._revision()
@@ -907,6 +966,12 @@ class MemoryStore:
             active_facts = self.conn.execute("SELECT COUNT(*) FROM facts WHERE namespace=?",(self.namespace,)).fetchone()[0]
             summaries = self.conn.execute("SELECT COUNT(*) FROM summaries WHERE namespace=?",(self.namespace,)).fetchone()[0]
             snap = self.conn.execute("SELECT revision,feature_version,LENGTH(data) bytes FROM snapshots WHERE namespace=?",(self.namespace,)).fetchone()
+            last_write, auto = self.conn.execute("""SELECT MAX(created_at), COALESCE(SUM(tags LIKE '%"auto"%'),0)
+                FROM events WHERE namespace=?""",(self.namespace,)).fetchone()
+            reads = self.conn.execute("SELECT * FROM read_counts WHERE namespace=?",(self.namespace,)).fetchall()
+        by_tool: dict[str, list[sqlite3.Row]] = {}
+        for row in reads:
+            by_tool.setdefault(row["tool"], []).append(row)
         size = 0
         if self.path != ":memory:":
             for suffix in ("","-wal","-shm"):
@@ -916,7 +981,9 @@ class MemoryStore:
                     pass
         return {"namespace":self.namespace,"schema_version":SCHEMA_VERSION,"source_count":sum(counts.values()),
                 "counts_by_kind":counts,"active_facts":active_facts,"summaries":summaries,
-                "source_revision":revision,"feature_space":encoder_fingerprint(DIMENSION),"fts5":self.fts,
+                "auto_sources":auto,"source_revision":revision,"last_write_at":last_write,
+                "reads":{**self._read_totals(reads),"by_tool":{tool:self._read_totals(rows) for tool,rows in sorted(by_tool.items())}},
+                "feature_space":encoder_fingerprint(DIMENSION),"fts5":self.fts,
                 "index_status":"absent" if not snap else ("fresh" if snap["revision"]==revision and snap["feature_version"]==encoder_fingerprint(DIMENSION) else "stale"),
                 "index_json_chars":snap["bytes"] if snap else 0,"database_and_wal_bytes":size,
                 "limits":["Source archive grows with notes; context is bounded in characters, not tokens.",

@@ -1,4 +1,4 @@
-"""Read completed messages from an explicitly attached lcode thread in its original order."""
+"""Read completed messages from an lcode thread of this repository in its original order."""
 from contextlib import closing, contextmanager
 from hashlib import sha256
 import json
@@ -43,7 +43,7 @@ def attach(store, root, thread, granularity=None):
 
 
 @contextmanager
-def exported(root, thread, head=None):
+def exported(root, thread, head=None, tail=None):
     from .harness import git_root
     _string(thread, "thread_id", 200)
     if thread.startswith("-"):
@@ -51,6 +51,8 @@ def exported(root, thread, head=None):
     args = ["lcode", "read", thread, "--messages"]
     if head is not None:
         args.extend(["--head", str(head)])
+    if tail is not None:
+        args.extend(["--tail", str(tail)])
     # Keep even large exports outside process memory. An incomplete command is never a snapshot.
     with tempfile.TemporaryFile(mode="w+", encoding="utf-8") as out:
         try:

@@ -91,7 +91,7 @@ the two parts of the one-time setup.
 
 `codex-block` prints text and modifies no file. The fragment directs the agent to manage startup context, relevant retrieval, durable decisions, keyed fact revisions, and pending summaries. It preserves the current user/developer authority and does not forbid subagents. Shared events can use a stable per-event `idempotency_key` to avoid duplicate writes.
 
-Codex performs these calls through its normal tool use. The workflow is instruction-driven; no runtime hook forces a call at process startup or exit. If the tools are unavailable or a write fails, the instructions require the agent to avoid claiming that it saved memory. A paid or authenticated Codex model run is separate from TaskMem's local operation.
+Codex performs these calls through its normal tool use. The workflow is instruction-driven; no runtime hook forces a call at process startup or exit. The MCP server repeats the write step in its instructions, in the `wake` and `note` tool descriptions, and in the result of a read on an empty store, so a project without the block still learns to save. The optional [Stop hook](HARNESSES.md) keeps the final reply of each interactive turn as a note. If the tools are unavailable or a write fails, the instructions require the agent to avoid claiming that it saved memory. A paid or authenticated Codex model run is separate from TaskMem's local operation.
 
 ## Optional CLI inspection and testing
 
@@ -114,7 +114,8 @@ In a bound repository the MCP tools include `profile`, `note`, `fact`, `lookup`,
 | `merge LO HI SUMMARY` | Store a summary | `--summary TEXT` as an alternative input; `--expected-digest`; inclusive zero-based interval |
 | `zoom LO [HI]` | Read a source event or expand a summary | Namespace-local sequence numbers |
 | `consolidate` | Build a local prototype index | `--k` / `--clusters`, `--seed`, `--epochs` |
-| `stats` | Inspect status and limitations | Selected namespace |
+| `stats` | Inspect status, last write, read counts and limitations | Selected namespace |
+| `usage` | Count sources and MCP reads per namespace | Whole database; reads no source text |
 | `export` | Export original events and fact history as a JSON list | Selected namespace |
 | `forget-summary LO HI` | Invalidate a summary and its ancestors | Original events remain |
 | `revise SEQ TEXT` | Replace one source event's text in place | `--stdin` or `--file`; no earlier text is kept; CLI only |

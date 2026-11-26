@@ -70,7 +70,9 @@ intervals/IDs raise `ValueError`; SQLite failures propagate to the adapter.
   A focused wake restricts this allocation to the top 16 query candidates.
   The text budget counts
   Unicode characters, **not tokens**, and includes headings. Truncated records are
-  explicitly marked with a source range or ID for later zoom.
+  explicitly marked with a source range or ID for later zoom. When the namespace has
+  no readable source, `wake` and notes-archive `recall` add a `guidance` string that
+  tells the agent what to save. It sits beside `text` and does not count against the budget.
 - `nap(limit=1)`: `{tasks:[{lo,hi,expected_digest,children:[...],instruction}],
   pending:bool}`. Offers ready dyadic merges; never generates a summary or writes.
 - `merge(lo,hi,summary,expected_digest=None)`: `{lo,hi,summary,source_digest}`.
@@ -100,6 +102,17 @@ intervals/IDs raise `ValueError`; SQLite failures propagate to the adapter.
 - `consolidate(k=8,seed=0,epochs=3)`: trains a prototype index from an active source
   snapshot and returns stats/certificates. Publication uses a source-revision check.
 - `stats()`: counts, feature fingerprint, storage/index status and explicit limits.
+  `last_write_at` is the creation time of the newest source. `auto_sources` counts
+  sources tagged `auto`, which the harness saved without an agent's call. `reads` holds
+  `{total,with_results,empty,last_read_at,by_tool}` from the counters below.
+- `record_read(tool, returned, repository=None)`: adds one read to the daily counter
+  for this namespace and tool, and counts it as a hit when `returned` is positive.
+  The MCP adapter calls it after `wake` and `recall`. `MemoryStore.wake` and
+  `MemoryStore.recall` never write, so CLI reads are not counted. The counter keeps
+  no query or result text.
+- `usage()`: `{namespaces:[{namespace,repository,sources,auto_sources,last_write_at,reads}],counted}`
+  for every namespace in the database, newest activity first. It reads counts and
+  times only. `repository` is the last ID an MCP session reported, or null.
 - `export()`: list of source-event objects (includes prior fact versions and
   redaction tombstones). It is
   an interchange export; it does not silently export another namespace.

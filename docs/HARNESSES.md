@@ -28,12 +28,86 @@ Keep those IDs stable once used. Unlisted roots use their absolute path.
 | Client | Profile input |
 | --- | --- |
 | lcode | A new local TUI invokes the executable `$LCODE_HOME/hooks/user-prompt-submit` with acknowledged text-only composer input. Register the server in `loadout.local.json` for new sessions on drivers that inject MCP. Existing threads retain their pinned loadout. |
-| Standalone Codex and Claude Code | Register `taskmem-harness codex` or `taskmem-harness claude` on `UserPromptSubmit`. Review the newly registered hook in Codex with `/hooks`. |
+| Standalone Codex and Claude Code | Register `taskmem-harness codex` or `taskmem-harness claude` on `UserPromptSubmit`. Register the same command on `Stop` to [save final replies](#saved-replies-and-usage-counts). Review each newly registered hook in Codex with `/hooks`. |
 | Standalone Cursor Agent | Register `taskmem-harness cursor` on `beforeSubmitPrompt`. Capture requires a single workspace root. Use explicit scope in the original instruction or use the interactive terminal command for a scope question. The agent can read the result with `profile`. |
 | Oh My Pi | Install `integrations/omp-taskmem.ts` in the user extensions directory. It forwards text from interactive UI input. |
 | Amp and OpenCode | The MCP server supplies the profile and project evidence. Enter an instruction with the local terminal command below. |
 
 If Codex already registers the same TaskMem command in its own `config.toml`, let Codex start it. On installations affected by the name-only comparison, include `"where": {"drivers": ["claude", "acp", "grok"]}` on the TaskMem entry in `loadout.local.json` to request injection on those drivers. Check `codex mcp get taskmem --json` in each Codex home before adopting this scope. New sessions read the new declaration. For a thread that needs its saved loadout refreshed, `lcode loadout apply THREAD_ID` takes effect on its next session and requires the thread to be idle. [lcode issue 801](https://github.com/lucasacoutinho/lcode/issues/801)
+
+## Saved replies and usage counts
+
+TaskMem saves the reply that ended a turn as a note in the repository's namespace.
+The note is tagged `handoff` and `auto`, its source is `HOST/SESSION_ID`, and its
+text starts with a line that says it was captured automatically. A retry of the
+same turn saves nothing new. A reply shorter than 200 characters is skipped, and a
+longer one is cut at 4,000 characters with a marker. Use `taskmem revise` or
+`taskmem redact` on a saved reply like any other source.
+
+Any host can send a completed turn to `taskmem-harness HOST`, where `HOST` is a
+lowercase name of its choice. Stdin carries one JSON object:
+
+```json
+{"hook_event_name": "Stop", "session_id": "...", "cwd": "/absolute/path",
+ "last_assistant_message": "...", "turn_id": "optional", "source": "interactive"}
+```
+
+`cwd` must be inside a Git checkout. `source` must be `interactive`; scripted,
+print-mode and subagent runs should not send the event. Codex, Claude Code and
+Cursor are the exception. TaskMem recognises their interactive processes, ignores
+`source`, and skips their delegated, SDK and print-mode sessions. The command
+prints nothing for this event. An unlisted host can send replies only. Its prompts
+are never read as user instructions.
+
+| Client | How a reply reaches TaskMem |
+| --- | --- |
+| Codex and Claude Code | Their `Stop` hook already sends this payload. Subagents and continuations requested by another Stop hook are skipped. |
+| Cursor Agent | Register `taskmem-harness cursor` on `afterAgentResponse`. Cursor sends all assistant text of the turn in one string, so a long turn keeps its last 4,000 characters. Capture requires a single workspace root. |
+| Oh My Pi | `integrations/omp-taskmem.ts` sends the payload on `agent_end` in TUI mode. |
+| lcode | See below. lcode's Claude driver loads no user hooks and its other drivers have none, so TaskMem reads lcode's own messages. |
+| Antigravity, Amp, OpenCode | No adapter. Antigravity's `Stop` hook does not deliver the reply text or say whether the run is interactive. The OpenCode 2 plugin contract was not verified. Amp has no hooks. Their agents write through MCP. |
+
+### lcode threads
+
+`taskmem-harness lcode-replies`, run in a checkout or given a checkout's absolute
+path, lists the repository's lcode threads with `lcode threads --json` and saves the reply that ended each thread's
+newest finished run. It reads a thread again only after its output time or idle
+state changes. For a thread that is still working or waiting on the user, it saves
+the reply of the run before. Delegated child threads are skipped. One pass reads at
+most eight threads, and a second pass within a minute does nothing. The first pass
+that reaches lcode in a repository saves the two newest replies and marks the other
+threads as seen, so an existing history is not imported.
+
+This reads threads that were never attached with `attach-lcode`. It is off until
+the command first runs in a repository. To run it on every lcode prompt, start it
+in the background from `$LCODE_HOME/hooks/user-prompt-submit`:
+
+```sh
+#!/bin/sh
+"$HOME/.local/share/taskmem/venv/bin/taskmem-harness" lcode-replies >/dev/null 2>&1 &
+exec "$HOME/.local/share/taskmem/venv/bin/taskmem-harness" lcode
+```
+
+The command prints one JSON object with `saved` and `changed_threads`. It adds
+`unreadable` when lcode could not export a thread, and `skipped` with a `detail`
+when the pass did not run or lcode's thread list failed. Redirect the output to a
+file instead of `/dev/null` to keep the result of the last pass.
+
+Once a repository has had a pass, `taskmem-harness mcp` also starts one in the
+background when it launches there, so a new session in any client wakes to the
+latest lcode replies. That child runs Python in isolated mode from another
+directory, so it imports nothing from the repository. `taskmem-harness lcode-replies off` stops that for the
+current repository and forgets which threads were seen.
+
+### Usage counts
+
+Each MCP `wake` and `recall` adds one to a daily counter for its tool and
+namespace, and records whether the call returned anything. No query or result text
+is stored. `stats` reports the totals for one namespace. `taskmem-harness usage`
+lists every namespace with its source count, last write and read counts, and names
+the repositories it can identify from MCP sessions or `repositories.json`.
+`auto_sources` counts the automatically saved replies, so `sources` minus
+`auto_sources` is what agents and people wrote. CLI reads are not counted.
 
 From a terminal in the checkout, run `taskmem-harness profile` to read its
 effective instructions. Run `taskmem-harness remember` to enter a preference
