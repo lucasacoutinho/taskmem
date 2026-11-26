@@ -6,7 +6,7 @@ import sqlite3
 import tempfile
 import unittest
 
-from taskmem.core import MemoryStore
+from taskmem.core import SCHEMA_VERSION, MemoryStore
 from taskmem.scoped import executable
 
 
@@ -97,5 +97,5 @@ class ScopedMemoryTests(unittest.TestCase):
             conn.execute("PRAGMA user_version=1")
         with MemoryStore(self.db, create=False) as store:
             self.assertEqual(store.export()[0]["id"], old["id"])
-            self.assertEqual(store.stats()["schema_version"], 2)
+            self.assertEqual(store.stats()["schema_version"], SCHEMA_VERSION)
             self.assertEqual(store.profile("X")["push"], "unspecified")

@@ -371,6 +371,47 @@ def evaluate(op, args):
     return run(op, args, native=native)
 
 
+def _advance_binary(state, payload, events, elapsed, native):
+    """Advance a register whose catalogue was validated at creation or by _state."""
+    family, width, stride = state["family"], state["width"], state["stride"]
+    phase_bits = (stride - 1).bit_length() if family == "phase" and width else 0
+    phase = payload & ((1 << phase_bits) - 1)
+    if family == "phase" and width and elapsed is not None and phase != elapsed % stride:
+        raise ValueError("time disagrees with stored phase")
+    samples = payload >> phase_bits
+    sample_width = width - phase_bits
+    mask = (1 << sample_width) - 1
+    backend = "python"
+    for time, event in enumerate(events, 1 + (elapsed or 0)):
+        if type(event) is not int or event not in (0, 1):
+            raise ValueError("event must be 0 or 1")
+        if not width:
+            continue
+        if family == "phase":
+            phase = (phase + 1) % stride
+            if phase:
+                continue
+        elif family == "stride" and time % stride:
+            continue
+        if native is None:
+            samples = ((samples << 1) | event) & mask
+        else:
+            samples = native.push(samples, sample_width, event)
+            backend = "lean-push"
+    return (samples << phase_bits) | phase, backend
+
+
+def advance_stored(config, payload, events, elapsed, *, native=None):
+    """Use the fixed catalogue of a persistent register for the whole write."""
+    if config["family"] != "similarities":
+        return _advance_binary(config, payload, events, elapsed, native)
+    for time, event in enumerate(events, elapsed + 1):
+        state = {**config, "payload": payload}
+        result = _similarity_register("step", {"event": event, "time": time}, state, native)
+        payload = result["state"]["payload"]
+    return payload, result["backend"]
+
+
 def run(op: str, args: dict, *, native=None) -> dict:
     """Plan, initialize, advance, or query a serializable packed register.
 
@@ -403,33 +444,19 @@ def run(op: str, args: dict, *, native=None) -> dict:
     family, rho, _, horizon, stride, plan, payload = _state(state)
     needs_clock = plan["resources"]["public_clock_for_update_or_read"]
     time = _int(args.get("time"), "time", 1 if op == "step" else 0) if needs_clock or "time" in args else None
+    if op == "step":
+        elapsed = None if time is None else time - 1
+        payload, backend = _advance_binary(state, payload, (args.get("event"),), elapsed, native)
+        return {"state": {**state, "payload": payload}, "backend": backend}
     phase_bits = plan["resources"]["phase_bits"]
     mask = (1 << phase_bits) - 1
     if family == "phase" and plan["width_bits"]:
         phase = payload & mask
-        if time is not None and phase != (time - int(op == "step")) % stride:
+        if time is not None and phase != time % stride:
             raise ValueError("time disagrees with stored phase")
         samples = payload >> phase_bits
     else:
         samples = payload
-    if op == "step":
-        event = args.get("event")
-        if type(event) is not int or event not in (0, 1):
-            raise ValueError("event must be 0 or 1")
-        samples_now = family == "full" or (needs_clock and time % stride == 0)
-        if family == "phase" and plan["width_bits"]:
-            phase = (phase + 1) % stride
-            samples_now = phase == 0
-        backend = "python"
-        if plan["width_bits"] and samples_now:
-            width = plan["resources"]["payload_bits"]
-            if native is None:
-                samples = ((samples << 1) | event) & ((1 << width) - 1)
-            else:
-                samples = native.push(samples, width, event)
-                backend = "lean-push"
-        payload = (samples << phase_bits) | phase if family == "phase" and plan["width_bits"] else samples
-        return {"state": {**state, "payload": payload}, "backend": backend}
     age = _int(args.get("age"), "age")
     if age > horizon or (time is not None and age > time):
         raise ValueError("age exceeds elapsed time or horizon")

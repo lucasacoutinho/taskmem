@@ -10,11 +10,15 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import re
+import secrets
 import sqlite3
+import struct
 import time
 from contextlib import contextmanager
 from fractions import Fraction
+from functools import cached_property
 from pathlib import Path
 from typing import Any
 
@@ -23,7 +27,7 @@ from . import scoped
 from .demand import allocate_sources, demand_statistics, observation_weights
 
 APPLICATION_ID = 0x544D454D
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 4
 DIMENSION = 128
 KINDS = {"note", "fact", "decision", "error", "observation", "procedure"}
 MAX_TEXT = 64_000
@@ -42,6 +46,18 @@ def _digest(value: Any) -> str:
     return hashlib.sha256(_json(value).encode("utf-8")).hexdigest()
 
 
+def _encode_vector(vector: list[float]) -> bytes:
+    return struct.pack(f"<{len(vector)}d", *vector)
+
+
+def _decode_vector(raw: Any, dim: int = DIMENSION) -> list[float]:
+    if isinstance(raw, (bytes, bytearray, memoryview)):
+        if len(raw) != dim * 8:
+            raise ValueError(f"Stored binary vector has {len(raw)} bytes; expected {dim * 8}")
+        return list(struct.unpack(f"<{dim}d", raw))
+    return json.loads(raw)
+
+
 def _integer(value: Any, name: str, lo: int = 0, hi: int = 100_000) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or not lo <= value <= hi:
         raise ValueError(f"{name} must be an integer between {lo} and {hi}")
@@ -58,8 +74,10 @@ def _string(value: Any, name: str, maximum: int, optional: bool = False) -> str 
 
 class MemoryStore:
     def __init__(self, db_path: str | Path, namespace: str = "default", create: bool = True,
-                 *, profile_owner: str | None = None):
+                 *, profile_owner: str | None = None, use_register_arena: bool = True):
         self.namespace = _string(namespace, "namespace", 200)
+        self.use_register_arena = use_register_arena
+        self._model_configs = {}
         self.profile_owner = self.namespace if profile_owner is None else _string(profile_owner, "profile_owner", 200)
         self.path = str(db_path) if str(db_path) == ":memory:" else str(Path(db_path).expanduser().resolve())
         if self.path != ":memory:":
@@ -88,6 +106,11 @@ class MemoryStore:
     def close(self):
         self.conn.close()
 
+    @cached_property
+    def _register_executable(self):
+        from .bounded_engine import executable
+        return executable()
+
     @contextmanager
     def _transaction(self, write: bool = False):
         self.conn.execute("BEGIN IMMEDIATE" if write else "BEGIN")
@@ -106,7 +129,7 @@ class MemoryStore:
             tables = {r[0] for r in self.conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             if app not in (0, APPLICATION_ID) or (app == 0 and tables):
                 raise ValueError("Use a dedicated TaskMem database; this file belongs to another application")
-            if version not in (0, 1, SCHEMA_VERSION):
+            if version not in (0, 1, 2, 3, SCHEMA_VERSION):
                 raise ValueError(f"Unsupported TaskMem schema version {version}; do not downgrade this database")
             self.conn.execute("""CREATE TABLE IF NOT EXISTS events (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -116,8 +139,12 @@ class MemoryStore:
                 event_time REAL NOT NULL, created_at REAL NOT NULL,
                 supersedes INTEGER REFERENCES events(id),
                 idempotency_key TEXT, request_hash TEXT NOT NULL,
-                vector TEXT NOT NULL, feature_version TEXT NOT NULL,
+                vector BLOB NOT NULL, feature_version TEXT NOT NULL,
                 UNIQUE(namespace,seq), UNIQUE(namespace,idempotency_key))""")
+            self.conn.execute("""CREATE TABLE IF NOT EXISTS namespace_state (
+                namespace TEXT PRIMARY KEY, revision INTEGER NOT NULL,
+                state_version INTEGER NOT NULL, state_digest TEXT NOT NULL,
+                active_count INTEGER NOT NULL)""")
             self.conn.execute("""CREATE TABLE IF NOT EXISTS facts (
                 namespace TEXT NOT NULL, fact_key TEXT NOT NULL,
                 event_id INTEGER NOT NULL REFERENCES events(id),
@@ -128,7 +155,23 @@ class MemoryStore:
                 PRIMARY KEY(namespace,lo,hi))""")
             self.conn.execute("""CREATE TABLE IF NOT EXISTS snapshots (
                 namespace TEXT PRIMARY KEY, revision INTEGER NOT NULL,
-                feature_version TEXT NOT NULL, data TEXT NOT NULL, created_at REAL NOT NULL)""")
+                state_version INTEGER NOT NULL DEFAULT 0, state_digest TEXT NOT NULL DEFAULT '',
+                feature_version TEXT NOT NULL, format_version INTEGER NOT NULL DEFAULT 0,
+                sidecar_relpath TEXT, file_bytes INTEGER NOT NULL DEFAULT 0,
+                file_sha256 TEXT NOT NULL DEFAULT '', summary_json TEXT NOT NULL DEFAULT '{}',
+                data BLOB, created_at REAL NOT NULL)""")
+            snap_cols = {r[1] for r in self.conn.execute("PRAGMA table_info(snapshots)")}
+            for col_sql in (
+                ("state_version", "ALTER TABLE snapshots ADD COLUMN state_version INTEGER NOT NULL DEFAULT 0"),
+                ("state_digest", "ALTER TABLE snapshots ADD COLUMN state_digest TEXT NOT NULL DEFAULT ''"),
+                ("format_version", "ALTER TABLE snapshots ADD COLUMN format_version INTEGER NOT NULL DEFAULT 0"),
+                ("sidecar_relpath", "ALTER TABLE snapshots ADD COLUMN sidecar_relpath TEXT"),
+                ("file_bytes", "ALTER TABLE snapshots ADD COLUMN file_bytes INTEGER NOT NULL DEFAULT 0"),
+                ("file_sha256", "ALTER TABLE snapshots ADD COLUMN file_sha256 TEXT NOT NULL DEFAULT ''"),
+                ("summary_json", "ALTER TABLE snapshots ADD COLUMN summary_json TEXT NOT NULL DEFAULT '{}'"),
+            ):
+                if col_sql[0] not in snap_cols:
+                    self.conn.execute(col_sql[1])
             self.conn.execute("""CREATE TABLE IF NOT EXISTS recall_feedback_v1 (
                 id INTEGER PRIMARY KEY, namespace TEXT NOT NULL, observation_key TEXT NOT NULL,
                 request_hash TEXT NOT NULL, target_seq INTEGER, hybrid INTEGER NOT NULL, lexical INTEGER NOT NULL,
@@ -138,7 +181,17 @@ class MemoryStore:
             self.conn.execute("""CREATE TABLE IF NOT EXISTS finite_models (
                 namespace TEXT NOT NULL, name TEXT NOT NULL, family TEXT NOT NULL, spec_hash TEXT NOT NULL,
                 config TEXT NOT NULL, bits INTEGER NOT NULL, payload BLOB NOT NULL,
-                version INTEGER NOT NULL, last_request TEXT, PRIMARY KEY(namespace,name))""")
+                version INTEGER NOT NULL, last_request TEXT, slot_index INTEGER,
+                PRIMARY KEY(namespace,name))""")
+            if "slot_index" not in {r[1] for r in self.conn.execute("PRAGMA table_info(finite_models)")}:
+                self.conn.execute("ALTER TABLE finite_models ADD COLUMN slot_index INTEGER")
+            self.conn.execute("""CREATE UNIQUE INDEX IF NOT EXISTS finite_models_slot
+                ON finite_models(namespace,slot_index) WHERE slot_index IS NOT NULL""")
+            # An older process already connected before migration must not acknowledge a stale SQL write.
+            self.conn.execute("""CREATE TRIGGER IF NOT EXISTS finite_models_arena_authority
+                BEFORE UPDATE OF payload,bits,version,last_request ON finite_models
+                WHEN OLD.slot_index IS NOT NULL
+                BEGIN SELECT RAISE(ABORT, 'finite model state is stored in the register arena'); END""")
             self.conn.execute("""CREATE TABLE IF NOT EXISTS profile_turns (
                 id INTEGER PRIMARY KEY, owner TEXT NOT NULL, conversation TEXT NOT NULL,
                 turn_id TEXT NOT NULL, request_hash TEXT NOT NULL, events TEXT, pending TEXT,
@@ -172,6 +225,37 @@ class MemoryStore:
                 raise ValueError("Feature encoder changed for this namespace; export with its original version and re-embed into a new store before retrieval")
             self.conn.execute(f"PRAGMA application_id={APPLICATION_ID}")
             self.conn.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+            # Backfill O(1) namespace_state once for any legacy namespace missing a row.
+            missing_ns = [
+                r[0]
+                for r in self.conn.execute(
+                    """SELECT DISTINCT e.namespace FROM events e
+                       LEFT JOIN namespace_state s ON s.namespace=e.namespace
+                       WHERE s.namespace IS NULL"""
+                )
+            ]
+            for ns_name in missing_ns:
+                rev = self.conn.execute(
+                    "SELECT COALESCE(MAX(seq),-1) FROM events WHERE namespace=?", (ns_name,)
+                ).fetchone()[0]
+                digest = _digest([
+                    [r["id"], r["request_hash"]]
+                    for r in self.conn.execute(
+                        "SELECT id,request_hash FROM events WHERE namespace=? ORDER BY seq", (ns_name,)
+                    )
+                ])
+                active_n = self.conn.execute(
+                    """SELECT COUNT(*) FROM events e LEFT JOIN facts f
+                       ON f.namespace=e.namespace AND f.fact_key=e.fact_key
+                       WHERE e.namespace=? AND e.kind!=? AND (e.kind!='fact' OR f.event_id=e.id)""",
+                    (ns_name, REDACTED_KIND),
+                ).fetchone()[0]
+                self.conn.execute(
+                    """INSERT OR IGNORE INTO namespace_state
+                       (namespace,revision,state_version,state_digest,active_count)
+                       VALUES (?,?,1,?,?)""",
+                    (ns_name, rev, digest, active_n),
+                )
             try:
                 self.conn.execute("CREATE VIRTUAL TABLE IF NOT EXISTS event_fts USING fts5(text,namespace UNINDEXED)")
                 if "event_fts" not in tables:
@@ -189,8 +273,44 @@ class MemoryStore:
             except OSError:
                 pass
 
+    def _sidecar_dir(self) -> Path | None:
+        return None if self.path == ":memory:" else Path(self.path + ".sidecars")
+
+    def _sidecar_path(self, relpath: str | None) -> Path | None:
+        base = self._sidecar_dir()
+        if base is None or not relpath:
+            return None
+        if "/" in relpath or "\\" in relpath or ".." in relpath or relpath.startswith("."):
+            raise ValueError("Invalid sidecar relative path")
+        return base / relpath
+
+    def _ns_state(self) -> dict[str, Any]:
+        row = self.conn.execute(
+            "SELECT revision,state_version,state_digest,active_count FROM namespace_state WHERE namespace=?",
+            (self.namespace,),
+        ).fetchone()
+        if row is None:
+            return {"revision": -1, "state_version": 0, "state_digest": "", "active_count": 0}
+        return dict(row)
+
+    def _bump_state(self, op: str, seq: int, request_hash: str, *,
+                    active_delta: int = 0, new_revision: int | None = None) -> None:
+        cur = self._ns_state()
+        rev = cur["revision"] if new_revision is None else new_revision
+        sv = cur["state_version"] + 1
+        digest = _digest([cur["state_digest"], op, seq, request_hash])
+        active = max(0, cur["active_count"] + active_delta)
+        self.conn.execute(
+            """INSERT INTO namespace_state(namespace,revision,state_version,state_digest,active_count)
+               VALUES(?,?,?,?,?)
+               ON CONFLICT(namespace) DO UPDATE SET
+               revision=excluded.revision, state_version=excluded.state_version,
+               state_digest=excluded.state_digest, active_count=excluded.active_count""",
+            (self.namespace, rev, sv, digest, active),
+        )
+
     def _revision(self) -> int:
-        return self.conn.execute("SELECT COALESCE(MAX(seq),-1) FROM events WHERE namespace=?", (self.namespace,)).fetchone()[0]
+        return self._ns_state()["revision"]
 
     def _record_fact_edit(self, row: sqlite3.Row) -> None:
         """Advance the keyed revision without retaining the edited key or value."""
@@ -201,9 +321,8 @@ class MemoryStore:
                               (self.namespace, self._revision() + count, count, row["seq"]))
 
     def _source_state(self) -> str:
-        """Digest that moves on every write, including an in-place revise or redact."""
-        return _digest([[r["id"], r["request_hash"]] for r in self.conn.execute(
-            "SELECT id,request_hash FROM events WHERE namespace=? ORDER BY seq", (self.namespace,))])
+        """O(1) digest that moves on every write, including an in-place revise or redact."""
+        return self._ns_state()["state_digest"]
 
     def _rows(self, include_superseded: bool = True, include_redacted: bool = False) -> list[sqlite3.Row]:
         sql = """SELECT e.*, CASE WHEN e.kind!='fact' OR f.event_id=e.id THEN 1 ELSE 0 END AS active
@@ -259,7 +378,7 @@ class MemoryStore:
             raise ValueError("event_time must be finite Unix seconds")
         request_hash = _digest({"text": text, "kind": kind, "key": key, "source": source,
                                 "tags": tags, "pin": pin, "event_time": event_time})
-        vector = _json(embed(text, dim=DIMENSION))
+        vector = _encode_vector(embed(text, dim=DIMENSION))
         now = time.time()
         with self._transaction(write=True):
             if idempotency_key is not None:
@@ -296,6 +415,7 @@ class MemoryStore:
                 if prior_fact:
                     self.conn.execute("DELETE FROM summaries WHERE namespace=? AND lo<=? AND hi>=?",
                                       (self.namespace, prior_fact["seq"], prior_fact["seq"]))
+            self._bump_state("note", seq, request_hash, active_delta=0 if prior_fact else 1, new_revision=seq)
             event = self._event_by_id(event_id)
         return {"id": event_id, "seq": seq, "event": event, "duplicate": False, "merge_due": seq % 2 == 1}
 
@@ -312,13 +432,46 @@ class MemoryStore:
                           (self.namespace, seq))
         summaries = self.conn.execute("DELETE FROM summaries WHERE namespace=? AND lo<=? AND hi>=?",
                                       (self.namespace, seq, seq)).rowcount
+        old_snap = self.conn.execute("SELECT sidecar_relpath FROM snapshots WHERE namespace=?", (self.namespace,)).fetchone()
         index = self.conn.execute("DELETE FROM snapshots WHERE namespace=?", (self.namespace,)).rowcount
-        return {"summaries_invalidated": summaries, "index_invalidated": bool(index)}
+        return {"summaries_invalidated": summaries, "index_invalidated": bool(index),
+                "_dropped_sidecar": old_snap["sidecar_relpath"] if old_snap else None}
 
-    def _scrub_storage(self) -> dict:
-        """Rewrite the database so replaced text is gone from free pages and the WAL."""
+    def _scrub_sidecars(self, extra_relpath: str | None = None) -> tuple[bool, str]:
+        base = self._sidecar_dir()
+        if base is None or not base.exists():
+            return True, ""
+        from .sidecar_index import secure_delete_file
+        live = {
+            r[0]
+            for r in self.conn.execute("SELECT sidecar_relpath FROM snapshots WHERE sidecar_relpath IS NOT NULL")
+        }
+        targets: set[Path] = set()
+        if extra_relpath and extra_relpath not in live:
+            p = self._sidecar_path(extra_relpath)
+            if p is not None:
+                targets.add(p)
+        try:
+            for entry in base.iterdir():
+                if not entry.is_file():
+                    continue
+                if entry.name.endswith(".tmidx") and entry.name not in live:
+                    targets.add(entry)
+                elif entry.name.endswith(".tmp"):
+                    targets.add(entry)
+        except OSError as exc:
+            return False, f"Could not scan sidecar directory ({exc})"
+        ok = True
+        for path in targets:
+            if not secure_delete_file(path):
+                ok = False
+        return ok, "" if ok else "Could not scrub one or more orphaned sidecar files"
+
+    def _scrub_storage(self, extra_sidecar: str | None = None) -> dict:
+        """Rewrite the database so replaced text is gone from free pages, the WAL, and sidecars."""
         if self.path == ":memory:":
             return {"complete": True, "detail": "in-memory database"}
+        sidecar_ok, sidecar_detail = self._scrub_sidecars(extra_relpath=extra_sidecar)
         try:
             busy = self.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0]
             self.conn.execute("VACUUM")
@@ -327,16 +480,36 @@ class MemoryStore:
             return {"complete": False, "detail": f"Could not rewrite the database ({exc}); close other connections and run scrub"}
         if busy:
             return {"complete": False, "detail": "Another connection kept the write-ahead log open; close it and run scrub"}
-        return {"complete": True, "detail": "Database rewritten and write-ahead log truncated"}
+        if not sidecar_ok:
+            return {"complete": False, "detail": sidecar_detail}
+        return {"complete": True, "detail": "Database rewritten, write-ahead log truncated, and orphaned sidecars scrubbed"}
 
     def scrub(self) -> dict:
         """Retry the storage rewrite that follows revise and redact."""
         return {"storage_scrub": self._scrub_storage()}
 
+    def compact_vectors(self, vacuum: bool = False) -> dict:
+        """Convert any legacy JSON text vectors in this namespace to binary float64 BLOBs."""
+        converted = 0
+        with self._transaction(write=True):
+            rows = self.conn.execute(
+                "SELECT id, vector FROM events WHERE namespace=? AND typeof(vector)='text'",
+                (self.namespace,),
+            ).fetchall()
+            for row in rows:
+                blob = _encode_vector(json.loads(row["vector"]))
+                self.conn.execute("UPDATE events SET vector=? WHERE id=?", (blob, row["id"]))
+                converted += 1
+        scrub = self._scrub_storage() if (vacuum and converted) else None
+        out: dict[str, Any] = {"converted": converted, "vacuumed": bool(vacuum and converted)}
+        if scrub is not None:
+            out["storage_scrub"] = scrub
+        return out
+
     def revise(self, seq: int, text: str) -> dict:
         """Replace the text of one source event in place. The previous text is not kept."""
         _string(text, "text", MAX_TEXT)
-        vector = _json(embed(text, dim=DIMENSION))
+        vector = _encode_vector(embed(text, dim=DIMENSION))
         with self._transaction(write=True):
             row = self._source_row(seq)
             if row["kind"] == REDACTED_KIND:
@@ -353,10 +526,13 @@ class MemoryStore:
                 self.conn.execute("DELETE FROM event_fts WHERE rowid=?", (row["id"],))
                 self.conn.execute("INSERT INTO event_fts(rowid,text,namespace) VALUES (?,?,?)", (row["id"], text, self.namespace))
                 self.conn.execute("INSERT INTO event_fts(event_fts) VALUES('rebuild')")
+            self._bump_state("revise", seq, request_hash, active_delta=0)
             derived = self._drop_derived(seq)
             event = self._event_by_id(row["id"])
+        dropped_sidecar = derived.pop("_dropped_sidecar", None)
         return {"id": row["id"], "seq": seq, "event": event, "changed": True, **derived,
-                "merge_due": bool(derived["summaries_invalidated"]), "storage_scrub": self._scrub_storage()}
+                "merge_due": bool(derived["summaries_invalidated"]),
+                "storage_scrub": self._scrub_storage(extra_sidecar=dropped_sidecar)}
 
     def redact(self, seq: int) -> dict:
         """Overwrite one source event with a tombstone. Text, key, source and tags are removed."""
@@ -368,17 +544,22 @@ class MemoryStore:
             self._record_fact_edit(row)
             current = self.conn.execute("DELETE FROM facts WHERE namespace=? AND event_id=?",
                                         (self.namespace, row["id"])).rowcount
+            req_hash = _digest({"redacted": row["id"]})
             self.conn.execute("""UPDATE events SET text=?,kind=?,fact_key=NULL,source=NULL,tags='[]',pinned=0,
                                  vector=?,request_hash=?,feature_version=? WHERE id=?""",
-                              (REDACTED_TEXT, REDACTED_KIND, _json(embed(REDACTED_TEXT, dim=DIMENSION)),
-                               _digest({"redacted": row["id"]}), encoder_fingerprint(DIMENSION), row["id"]))
+                              (REDACTED_TEXT, REDACTED_KIND, _encode_vector(embed(REDACTED_TEXT, dim=DIMENSION)),
+                               req_hash, encoder_fingerprint(DIMENSION), row["id"]))
             if self.fts:
                 self.conn.execute("DELETE FROM event_fts WHERE rowid=?", (row["id"],))
                 self.conn.execute("INSERT INTO event_fts(event_fts) VALUES('rebuild')")
+            was_active = row["kind"] != "fact" or bool(current)
+            self._bump_state("redact", seq, req_hash, active_delta=-1 if was_active else 0)
             derived = self._drop_derived(seq)
+        dropped_sidecar = derived.pop("_dropped_sidecar", None)
         return {"id": row["id"], "seq": seq, "redacted": True, "changed": True,
                 "was_current_fact": bool(current), **derived,
-                "merge_due": bool(derived["summaries_invalidated"]), "storage_scrub": self._scrub_storage()}
+                "merge_due": bool(derived["summaries_invalidated"]),
+                "storage_scrub": self._scrub_storage(extra_sidecar=dropped_sidecar)}
 
     def _interval(self, lo: int, hi: int | None = None, dyadic: bool = False):
         lo = _integer(lo, "lo", hi=2**63-1)
@@ -524,6 +705,18 @@ class MemoryStore:
                        "ranking_exact": True, "semantic_guarantee": False,
                        "note": "SQLite BM25 over matching eligible sources; term statistics cover the database index."}
 
+    def _events_by_ids(self, event_ids: list[int]) -> dict[int, dict]:
+        if not event_ids:
+            return {}
+        placeholders = ",".join("?" for _ in event_ids)
+        rows = self.conn.execute(
+            f"""SELECT e.*, CASE WHEN e.kind!='fact' OR f.event_id=e.id THEN 1 ELSE 0 END AS active
+                FROM events e LEFT JOIN facts f ON f.namespace=e.namespace AND f.fact_key=e.fact_key
+                WHERE e.namespace=? AND e.id IN ({placeholders})""",
+            (self.namespace, *event_ids),
+        ).fetchall()
+        return {row["id"]: self._event(row) for row in rows}
+
     def _rank(self, query: str, limit: int, mode: str, include_superseded: bool,
               now: float | None = None) -> tuple[list[dict],dict]:
         _string(query,"query",16_000)
@@ -534,32 +727,84 @@ class MemoryStore:
         expression = " OR ".join(f'"{token}"' for token in tokens)
         if mode == "bm25":
             return self._bm25(expression, limit, include_superseded)
-        rows = self._rows(include_superseded)
         query_vec = embed(query,dim=DIMENSION) if mode != "lexical" else None
-        info = {"method":mode,"feature_space":encoder_fingerprint(DIMENSION),"source_count":len(rows),
-                "semantic_guarantee":False,"ranking_exact":False,"index_status":"unused"}
+        feature_ver = encoder_fingerprint(DIMENSION)
         if mode == "metric":
-            by_id = {r["id"]:r for r in rows}
+            ns = self._ns_state()
             snapshot = self.conn.execute("SELECT * FROM snapshots WHERE namespace=?", (self.namespace,)).fetchone()
-            fresh = (snapshot and snapshot["revision"] == self._revision()
-                     and snapshot["feature_version"] == encoder_fingerprint(DIMENSION) and not include_superseded)
+            fresh = (
+                snapshot is not None
+                and snapshot["format_version"] == 1
+                and snapshot["state_version"] == ns["state_version"]
+                and snapshot["state_digest"] == ns["state_digest"]
+                and snapshot["feature_version"] == feature_ver
+                and not include_superseded
+            )
             if fresh:
-                from .prototypes import metric_search
-                result = metric_search(json.loads(snapshot["data"]),query_vec,k=limit)
-                matches = result["matches"]
-                info.update(index_status="fresh",ranking_exact=result["exact"],metric_certificate=result["certificate"],
-                            examined_records=result["examined_records"],searched_groups=result["searched_groups"])
-            else:
-                # Use the same binary64 distance primitive as prototype search;
-                # sqrt(sum of rounded squares) can change ties near unit length.
-                pairs = [(distance(query_vec,json.loads(r["vector"])),r["id"]) for r in rows]
-                pairs.sort()
-                matches = [{"id":eid,"distance":d,"squared_distance":d*d} for d,eid in pairs[:limit]]
-                fallback_status = ("history requested: exhaustive fallback" if include_superseded and snapshot
-                                   else "stale: exhaustive fallback" if snapshot else "absent: exhaustive fallback")
-                info.update(index_status=fallback_status,
-                            ranking_exact=True,metric_certificate="All eligible source vectors evaluated in the fixed lexical feature space; floating-point arithmetic.",examined_records=len(rows))
-            return [{**self._event(by_id[m["id"]]),"distance":m["distance"]} for m in matches],info
+                from .sidecar_index import search_tmidx_buffer, search_tmidx_file
+                sidecar_path = self._sidecar_path(snapshot["sidecar_relpath"])
+                result = None
+                try:
+                    if sidecar_path is not None and sidecar_path.is_file():
+                        result = search_tmidx_file(
+                            sidecar_path,
+                            query_vec,
+                            k=limit,
+                            expected_revision=ns["revision"],
+                            expected_state_version=ns["state_version"],
+                            expected_feature_version=feature_ver,
+                        )
+                    elif isinstance(snapshot["data"], (bytes, bytearray, memoryview)) and len(snapshot["data"]) > 0:
+                        result = search_tmidx_buffer(
+                            snapshot["data"],
+                            query_vec,
+                            k=limit,
+                            expected_revision=ns["revision"],
+                            expected_state_version=ns["state_version"],
+                            expected_feature_version=feature_ver,
+                        )
+                except (OSError, ValueError):
+                    result = None
+                if result is not None:
+                    matches = result["matches"]
+                    by_id = self._events_by_ids([m["id"] for m in matches])
+                    info = {
+                        "method": mode,
+                        "feature_space": feature_ver,
+                        "source_count": ns["active_count"],
+                        "semantic_guarantee": False,
+                        "ranking_exact": result["exact"],
+                        "index_status": "fresh",
+                        "metric_certificate": result["certificate"],
+                        "examined_records": result["examined_records"],
+                        "searched_groups": result["searched_groups"],
+                    }
+                    return [{**by_id[m["id"]], "distance": m["distance"]} for m in matches], info
+            # Exhaustive fallback when snapshot is absent, stale, legacy, corrupted, or history is requested.
+            rows = self._rows(include_superseded)
+            by_id = {r["id"]: r for r in rows}
+            pairs = [(distance(query_vec, _decode_vector(r["vector"], DIMENSION)), r["id"]) for r in rows]
+            pairs.sort()
+            matches = [{"id": eid, "distance": d, "squared_distance": d * d} for d, eid in pairs[:limit]]
+            fallback_status = (
+                "history requested: exhaustive fallback" if include_superseded and snapshot
+                else "stale: exhaustive fallback" if snapshot
+                else "absent: exhaustive fallback"
+            )
+            info = {
+                "method": mode,
+                "feature_space": feature_ver,
+                "source_count": len(rows),
+                "semantic_guarantee": False,
+                "ranking_exact": True,
+                "index_status": fallback_status,
+                "metric_certificate": "All eligible source vectors evaluated in the fixed lexical feature space; floating-point arithmetic.",
+                "examined_records": len(rows),
+            }
+            return [{**self._event(by_id[m["id"]]), "distance": m["distance"]} for m in matches], info
+        rows = self._rows(include_superseded)
+        info = {"method":mode,"feature_space":feature_ver,"source_count":len(rows),
+                "semantic_guarantee":False,"ranking_exact":False,"index_status":"unused"}
         fts_scores = {}
         if self.fts and tokens:
             for r in self.conn.execute("SELECT rowid,bm25(event_fts) AS rank FROM event_fts WHERE event_fts MATCH ? AND namespace=? ORDER BY rank LIMIT 512",(expression,self.namespace)):
@@ -577,7 +822,7 @@ class MemoryStore:
                 continue
             score = lexical
             if mode == "hybrid":
-                vector = json.loads(row["vector"])
+                vector = _decode_vector(row["vector"], DIMENSION)
                 similarity = max(0.0,sum(a*b for a,b in zip(query_vec,vector)))
                 if lexical == 0 and similarity <= 0:
                     continue
@@ -881,44 +1126,158 @@ class MemoryStore:
         _integer(epochs,"epochs",1,100)
         _integer(seed,"seed",0,2**63-1)
         from .prototypes import build_snapshot
+        from .sidecar_index import FORMAT_VERSION, atomic_write_sidecar, build_tmidx
+        feature_ver = encoder_fingerprint(DIMENSION)
         with self._transaction():
-            revision = self._revision()
-            state = self._source_state()
-            rows = self._rows(False)
-            records = [{"id":r["id"],"text":r["text"],"created_at":r["event_time"],"vector":json.loads(r["vector"])} for r in rows]
+            ns = self._ns_state()
+            revision = ns["revision"]
+            state_version = ns["state_version"]
+            state = ns["state_digest"]
+            rows = self.conn.execute(
+                """SELECT e.id, e.seq, e.event_time, e.vector FROM events e
+                   LEFT JOIN facts f ON f.namespace=e.namespace AND f.fact_key=e.fact_key
+                   WHERE e.namespace=? AND e.kind!=? AND (e.kind!='fact' OR f.event_id=e.id)
+                   ORDER BY e.seq""",
+                (self.namespace, REDACTED_KIND),
+            ).fetchall()
+            records = [
+                {"id": r["id"], "text": "", "created_at": r["event_time"],
+                 "vector": _decode_vector(r["vector"], DIMENSION)}
+                for r in rows
+            ]
+            seq_by_id = {r["id"]: r["seq"] for r in rows}
         snapshot = build_snapshot(records,k=k,seed=seed,epochs=epochs,now=time.time())
-        with self._transaction(write=True):
-            if state != self._source_state():
-                return {"published":False,"reason":"Sources changed during consolidation; run consolidate again","source_revision":revision}
-            self.conn.execute("""INSERT INTO snapshots(namespace,revision,feature_version,data,created_at) VALUES(?,?,?,?,?)
-                  ON CONFLICT(namespace) DO UPDATE SET revision=excluded.revision,
-                  feature_version=excluded.feature_version,data=excluded.data,created_at=excluded.created_at""",
-                  (self.namespace,revision,encoder_fingerprint(DIMENSION),_json(snapshot),time.time()))
-        return {"published":True,"source_revision":revision,"source_count":len(records),"as_of":snapshot["created_at"],
-                "clusters":len(snapshot["clusters"]),"views":[{key:v[key] for key in ("name","decay_seconds","weight_scale_log","total_weight","distortion")} for v in snapshot["views"]],
+        payload, file_sha256, summary = build_tmidx(
+            snapshot,
+            revision=revision,
+            state_version=state_version,
+            feature_version=feature_ver,
+            seq_by_id=seq_by_id,
+        )
+        sidecar_dir = self._sidecar_dir()
+        relpath: str | None = None
+        written_path: Path | None = None
+        old_relpath: str | None = None
+        if sidecar_dir is not None:
+            ns_hash16 = hashlib.sha256(self.namespace.encode("utf-8")).hexdigest()[:16]
+            relpath = f"{ns_hash16}.v{state_version}.{secrets.token_hex(4)}.tmidx"
+            written_path = sidecar_dir / relpath
+            atomic_write_sidecar(written_path, payload)
+        try:
+            with self._transaction(write=True):
+                if state != self._source_state():
+                    published = False
+                else:
+                    old_row = self.conn.execute(
+                        "SELECT sidecar_relpath FROM snapshots WHERE namespace=?", (self.namespace,)
+                    ).fetchone()
+                    old_relpath = old_row["sidecar_relpath"] if old_row else None
+                    self.conn.execute(
+                        """INSERT INTO snapshots(
+                               namespace,revision,state_version,state_digest,feature_version,
+                               format_version,sidecar_relpath,file_bytes,file_sha256,summary_json,data,created_at
+                           ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+                           ON CONFLICT(namespace) DO UPDATE SET
+                               revision=excluded.revision,
+                               state_version=excluded.state_version,
+                               state_digest=excluded.state_digest,
+                               feature_version=excluded.feature_version,
+                               format_version=excluded.format_version,
+                               sidecar_relpath=excluded.sidecar_relpath,
+                               file_bytes=excluded.file_bytes,
+                               file_sha256=excluded.file_sha256,
+                               summary_json=excluded.summary_json,
+                               data=excluded.data,
+                               created_at=excluded.created_at""",
+                        (
+                            self.namespace,
+                            revision,
+                            state_version,
+                            state,
+                            feature_ver,
+                            FORMAT_VERSION,
+                            relpath,
+                            len(payload),
+                            file_sha256,
+                            _json(summary),
+                            b"" if sidecar_dir is not None else payload,
+                            time.time(),
+                        ),
+                    )
+                    published = True
+        except BaseException:
+            if written_path is not None:
+                try:
+                    written_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+            raise
+        if not published:
+            if written_path is not None:
+                try:
+                    written_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+            return {"published":False,"reason":"Sources changed during consolidation; run consolidate again","source_revision":revision}
+        if old_relpath and old_relpath != relpath:
+            old_path = self._sidecar_path(old_relpath)
+            if old_path is not None:
+                try:
+                    old_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
+        return {"published":True,"source_revision":revision,"source_count":len(records),"as_of":summary["as_of"],
+                "clusters":summary["clusters"],"views":summary["views"],
+                "sidecar_bytes":len(payload),"format_version":FORMAT_VERSION,
                 "weight_convention":"total_weight is rescaled relative mass; absolute mass = exp(weight_scale_log) * total_weight. Normalized distortion is invariant to the scale.",
-                "certificate":snapshot["certificate"],"feature_space":encoder_fingerprint(DIMENSION),
+                "certificate":summary["certificate"],"feature_space":feature_ver,
                 "limits":"Lexical features; optimizer is inspired by EMA sums/counts, not a reproduction of e-means benchmark implementation. Metric certificates are not factual-answer guarantees."}
 
     def stats(self) -> dict:
         with self._transaction():
-            revision = self._revision()
+            ns = self._ns_state()
+            revision = ns["revision"]
             counts = {r["kind"]:r["n"] for r in self.conn.execute("SELECT kind,COUNT(*) n FROM events WHERE namespace=? GROUP BY kind",(self.namespace,))}
             active_facts = self.conn.execute("SELECT COUNT(*) FROM facts WHERE namespace=?",(self.namespace,)).fetchone()[0]
             summaries = self.conn.execute("SELECT COUNT(*) FROM summaries WHERE namespace=?",(self.namespace,)).fetchone()[0]
-            snap = self.conn.execute("SELECT revision,feature_version,LENGTH(data) bytes FROM snapshots WHERE namespace=?",(self.namespace,)).fetchone()
+            snap = self.conn.execute(
+                """SELECT revision,state_version,state_digest,feature_version,format_version,
+                          sidecar_relpath,file_bytes,LENGTH(data) data_bytes
+                   FROM snapshots WHERE namespace=?""",
+                (self.namespace,),
+            ).fetchone()
         size = 0
+        sidecar_size = 0
         if self.path != ":memory:":
             for suffix in ("","-wal","-shm"):
                 try:
                     size += Path(self.path+suffix).stat().st_size
                 except FileNotFoundError:
                     pass
+            if snap and snap["sidecar_relpath"]:
+                p = self._sidecar_path(snap["sidecar_relpath"])
+                if p is not None:
+                    try:
+                        sidecar_size = p.stat().st_size
+                    except FileNotFoundError:
+                        pass
+        feature_ver = encoder_fingerprint(DIMENSION)
+        fresh = (
+            snap is not None
+            and snap["format_version"] == 1
+            and snap["state_version"] == ns["state_version"]
+            and snap["state_digest"] == ns["state_digest"]
+            and snap["feature_version"] == feature_ver
+        )
+        index_bytes = (snap["file_bytes"] or snap["data_bytes"] or 0) if snap else 0
         return {"namespace":self.namespace,"schema_version":SCHEMA_VERSION,"source_count":sum(counts.values()),
                 "counts_by_kind":counts,"active_facts":active_facts,"summaries":summaries,
-                "source_revision":revision,"feature_space":encoder_fingerprint(DIMENSION),"fts5":self.fts,
-                "index_status":"absent" if not snap else ("fresh" if snap["revision"]==revision and snap["feature_version"]==encoder_fingerprint(DIMENSION) else "stale"),
-                "index_json_chars":snap["bytes"] if snap else 0,"database_and_wal_bytes":size,
+                "source_revision":revision,"state_version":ns["state_version"],
+                "feature_space":feature_ver,"fts5":self.fts,
+                "index_status":"absent" if not snap else ("fresh" if fresh else "stale"),
+                "index_bytes":index_bytes,"sidecar_bytes":sidecar_size,
+                "index_json_chars":0 if (snap and snap["format_version"] == 1) else index_bytes,
+                "database_and_wal_bytes":size,
                 "limits":["Source archive grows with notes; context is bounded in characters, not tokens.",
                           "Lexical hashing has no pretrained semantic understanding.",
                           "Summary fidelity is unverified; exact sources and prior fact versions remain accessible unless revised or redacted.",
@@ -946,14 +1305,8 @@ class MemoryStore:
                     "source": row["source"], "witness": witness}
 
     def model_list(self, limit: int = 16, after: str = "") -> dict:
-        """Page the named streams without loading their catalogues or payloads."""
-        _integer(limit, "limit", 1, 128)
-        if after != "":
-            _string(after, "after", 160)
-        rows = self.conn.execute("""SELECT name, family, bits AS payload_bits, version FROM finite_models
-            WHERE namespace=? AND name>? ORDER BY name LIMIT ?""", (self.namespace, after, limit + 1)).fetchall()
-        return {"models": [dict(row) for row in rows[:limit]],
-                "next_after": rows[limit-1]["name"] if len(rows) > limit else None}
+        from .model_store import list_models
+        return list_models(self, limit, after)
 
     def model_create(self, name: str, family: str, specification: dict) -> dict:
         from .model_store import create
@@ -962,6 +1315,10 @@ class MemoryStore:
     def model_advance(self, name: str, expected_version: int, event: int | str) -> dict:
         from .model_store import advance
         return advance(self, name, expected_version, event)
+
+    def model_advance_batch(self, name: str, expected_version: int, events: list[int | str]) -> dict:
+        from .model_store import advance_batch
+        return advance_batch(self, name, expected_version, events)
 
     def model_read(self, name: str, query: int | None = None) -> dict:
         from .model_store import read

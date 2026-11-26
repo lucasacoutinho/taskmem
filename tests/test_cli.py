@@ -74,6 +74,17 @@ class CommandLineTests(unittest.TestCase):
             self.json_cli("model-advance", "last-two", str(i), x)
         self.assertEqual(self.json_cli("model-read", "last-two")["answer"], {"dimension": 2, "output": "13/2"})
 
+    def test_model_batch_from_separate_processes(self):
+        self.json_cli("model-create", "total", "temporal", '{"kind":"sum"}')
+        first = self.json_cli("model-advance-batch", "total", "0", "--stdin", input_text='[5,"-3/4"]')
+        self.assertEqual(first["version"], 2)
+        self.assertFalse(first["duplicate"])
+        self.assertTrue(self.json_cli("model-advance-batch", "total", "0", '[5,"-3/4"]')["duplicate"])
+        self.assertNotEqual(self.cli("model-advance", "total", "0", "5", check=False).returncode, 0)
+        for events in ('[]', '[true]', '[5, 1.5]', '[5, null]'):
+            self.assertNotEqual(self.cli("model-advance-batch", "total", "2", events, check=False).returncode, 0)
+        self.assertEqual(self.json_cli("model-read", "total")["answer"]["output"], "17/4")
+
     def test_cli_reads_direct_turn_and_shared_profile(self):
         from taskmem.scoped import executable
         if not executable().is_file():
