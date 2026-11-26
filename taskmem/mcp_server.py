@@ -137,6 +137,12 @@ def create_server(db_path: str, namespace: str = "default", profile_owner: str |
         """Advance one event atomically. Retry with the same expected version and event."""
         return invoke("model_advance", name=name, expected_version=expected_version, event=event)
 
+    @server.tool(annotations=write)
+    def model_advance_batch(name: str, expected_version: StrictInt,
+                            events: Annotated[list[Event], Field(min_length=1, max_length=100000)]) -> dict[str, Any]:
+        """Advance 1 to 100000 events atomically. Retry the same complete batch at the same expected version."""
+        return invoke("model_advance_batch", name=name, expected_version=expected_version, events=events)
+
     @server.tool(annotations=read)
     def model_read(name: str, query: StrictInt | None = None) -> dict[str, Any]:
         """Read stream metadata and current temporal output, or decode a register age or portfolio candidate."""

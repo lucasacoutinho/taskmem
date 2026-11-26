@@ -194,7 +194,7 @@ codex mcp remove taskmem
 
 Remove the TaskMem fragment from the project instructions if you added it. Delete the installation directory you selected to uninstall the program. The default database is outside that directory and remains intact; custom databases inside an installation directory would be deleted with it.
 
-`taskmem export` provides namespace-scoped source events including prior fact versions. It is an interchange export, not a full database backup of derived summaries and indexes. For a complete backup, stop writers and copy the database using an appropriate SQLite backup procedure. The prototype does not include a source-event deletion command.
+`taskmem export` provides namespace-scoped source events including prior fact versions. For a complete backup, stop writers, take a consistent SQLite backup, and copy the matching `<database>.sidecars` directory before restarting writers. Restore the pair together. The `.tmreg` files hold the current state of arena-backed models. The prototype does not include a source-event deletion command.
 
 ## Troubleshooting
 

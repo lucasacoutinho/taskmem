@@ -118,6 +118,33 @@ class MCPStdioTests(unittest.IsolatedAsyncioTestCase):
             conditional = self.payload(await reopened.call_tool("recall", {"query": "temporal", "demand_context": "previous_source"}))
             self.assertEqual(conditional["retrieval"]["selection"]["demand_context"], "unconditional_backoff")
 
+    async def test_model_batch_on_the_wire(self):
+        async with self.session() as client:
+            tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+            batch_tool = tools["model_advance_batch"]
+            self.assertFalse(batch_tool.annotations.readOnlyHint)
+            schema = batch_tool.inputSchema["properties"]["events"]
+            self.assertEqual((schema["minItems"], schema["maxItems"]), (1, 100000))
+            self.payload(await client.call_tool("model_create", {"name": "total", "family": "temporal",
+                                                                  "specification": {"kind": "sum"}}))
+            batch = {"name": "total", "expected_version": 0, "events": [5, "-3/4"]}
+            result = self.payload(await client.call_tool("model_advance_batch", batch))
+            self.assertEqual(result["version"], 2)
+            self.assertFalse(result["duplicate"])
+            for events in ([], [True], [1.0], [None]):
+                self.assertTrue((await client.call_tool("model_advance_batch", {**batch, "expected_version": 2, "events": events})).isError)
+            self.assertTrue((await client.call_tool("model_advance_batch", {**batch, "expected_version": True})).isError)
+            last = {"initial": 0, "transitions": [[0, 1], [0, 1]], "outputs": [0, 1]}
+            model = {"alphabet": ["null", "[]"], "old": last, "candidates": [last]}
+            self.payload(await client.call_tool("model_create", {"name": "symbols", "family": "machine", "specification": model}))
+            self.payload(await client.call_tool("model_advance_batch", {"name": "symbols", "expected_version": 0,
+                                                                        "events": model["alphabet"]}))
+            self.assertEqual(self.payload(await client.call_tool("model_read", {"name": "symbols", "query": 0}))["answer"]["output"], 1)
+        async with self.session() as reopened:
+            self.assertTrue(self.payload(await reopened.call_tool("model_advance_batch", batch))["duplicate"])
+            self.assertTrue((await reopened.call_tool("model_advance", {"name": "total", "expected_version": 0, "event": 5})).isError)
+            self.assertEqual(self.payload(await reopened.call_tool("model_read", {"name": "total"}))["answer"]["output"], "17/4")
+
     async def test_learn_recall_on_the_wire(self):
         async with self.session() as client:
             note = self.payload(await client.call_tool("note", {"text": "Verified migration procedure."}))

@@ -156,6 +156,10 @@ def build_parser() -> argparse.ArgumentParser:
     advance.add_argument("name")
     advance.add_argument("expected_version", type=_sequence_number)
     _payload_options(advance, "event")
+    batch = commands.add_parser("model-advance-batch", help="Apply a batch of events to a named model")
+    batch.add_argument("name")
+    batch.add_argument("expected_version", type=_sequence_number)
+    _payload_options(batch, "events")
     read_model = commands.add_parser("model-read", help="Read a temporal statistic, inspect a model, or decode an age or candidate")
     read_model.add_argument("name")
     read_model.add_argument("query", type=_sequence_number, nargs="?")
@@ -348,6 +352,8 @@ def _run(args: argparse.Namespace) -> Any:
             return store.model_create(args.name, args.family, json.loads(_read_payload(args, "specification")))
         if command == "model-advance":
             return store.model_advance(args.name, args.expected_version, json.loads(_read_payload(args, "event")))
+        if command == "model-advance-batch":
+            return store.model_advance_batch(args.name, args.expected_version, json.loads(_read_payload(args, "events")))
         if command == "model-read":
             return store.model_read(args.name, args.query)
         if command == "profile":
