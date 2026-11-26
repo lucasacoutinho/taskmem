@@ -1,7 +1,7 @@
 # From formal memory to an executable contract
 
-TaskMem 0.2.0 implements a restricted part of *Task-Sufficient Memory:
-Revision-Consistent Evidence and Costed Recall*, manuscript v0.4. The main claim
+TaskMem implements a restricted revision-consistent evidence contract described in
+*Causal Memory Under Future Tasks*. The main claim
 is a precise contract over recorded keyed facts. It does not establish a new
 general theory of memory or improved language-agent performance.
 
@@ -88,8 +88,12 @@ answer. Lower distortion can increase a particular supported query's error;
 the manuscript supplies a unit-vector example with a twofold distortion
 improvement and fivefold query-error increase.
 
-The current search loads and validates the complete JSON snapshot. Pruning can
-reduce distance evaluations without reducing the full snapshot-loading cost.
+Metric recall on a fresh binary index reads the group directory and centroids
+from a memory-mapped file, then scans vectors in the groups that survive pruning.
+Stores with a legacy JSON index use an exhaustive source scan until the next
+consolidation. The optional native filter
+can reduce exact distance evaluations within a group. The storage benchmarks
+report both visited members and exact evaluations. [Measurements](EVALUATION.md#binary-storage-measurements)
 The metric certificate assumes generated, fresh groups and valid radii. Indexed
 and exhaustive ranking use the same binary64 Euclidean-distance primitive and
 source-ID tie rule. Source changes invalidate the index and trigger fallback.
@@ -106,7 +110,7 @@ kernels, empirical scaling laws, or speedups.
 The bibliography now includes Approximate Information State, BIRCH, CluStream,
 DenStream, split/merge clustering, hierarchical-memory theory, MemForest,
 FlexA-Mem, AgeMem, anisotropic quantization, and database certificate complexity.
-See [the manuscript](../paper/memory_foundations.pdf) and its
+See [the manuscript](../paper/causal_memory.pdf) and its
 [references](../paper/references.bib) for primary sources and exact versions.
 
 The next research objective is the cost of obtaining a valid task certificate

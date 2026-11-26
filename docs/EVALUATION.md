@@ -2,7 +2,7 @@
 
 ## What this result establishes
 
-The v0.4 manuscript is accompanied by a reproducible synthetic evaluation of the
+The unified manuscript is accompanied by a reproducible synthetic evaluation of the
 implemented keyed-fact contract. It tests exact recorded values, revision
 consistency, complete evidence for grounded conjunctions, and explicit unresolved
 answers when the read allowance is insufficient.
@@ -25,13 +25,13 @@ From the repository root, using Python 3.10 or newer:
 
 ```bash
 python -m benchmarks.run_contracts \
-  --output-dir benchmarks/results/reproduction-01 \
-  --paper-output paper/evaluation_results.tex
+  --output-dir benchmarks/results/reproduction-01
 ```
 
 The output directory must be new. Existing attempts are never overwritten.
-Omit `--paper-output` when reproducing results without replacing the manuscript's
-generated table. The benchmark needs only the Python standard library and the
+The optional `--paper-output PATH` writes a standalone generated LaTeX section;
+the unified manuscript embeds its evaluation and does not include that file.
+The benchmark needs only the Python standard library and the
 local TaskMem package; it makes no network calls or model requests.
 
 The default seed is `1729`, with 12 entities and read caps
@@ -218,6 +218,41 @@ old read of A with a new read of B makes `A=on AND B=on` appear true. Verificati
 at each of the three individual revisions returns false. This demonstrates the
 need for a consistent revision; concurrent-writer behavior is covered separately
 by the evidence-engine tests.
+
+## Binary storage measurements
+
+The storage profiles use two 100,000-row fixtures with 128-dimensional lexical-hash
+vectors. The first assigns rows to 256 groups to measure what the index reader
+can skip. The second admits unique notes through `MemoryStore.note`, trains the
+default eight groups and three temporal views with `consolidate`, and times
+`MemoryStore.recall`. Each query checks the eight returned distances and source
+IDs against an independent exhaustive Euclidean scan. The public benchmark also
+times the store's exhaustive fallback on two queries. All notes are unedited, so
+including superseded facts selects the fallback over the same source population.
+
+Run these commands from the repository root on Linux. They write profiles and
+scratch databases into a new temporary directory. The native runs share the
+index built for each Python run.
+
+```sh
+work=$(mktemp -d)
+export XDG_CACHE_HOME="$work/cache"
+python3 -m taskmem build-metric
+python3 benchmarks/metric_sidecar.py --fixture-dir "$work/index" --repeats 16 --output "$work/index-python.json"
+python3 benchmarks/metric_sidecar.py --fixture-dir "$work/index" --reuse --backend native --repeats 16 --output "$work/index-native.json"
+python3 benchmarks/store_metric.py --fixture-dir "$work/store" --output "$work/store-python.json"
+python3 benchmarks/store_metric.py --fixture-dir "$work/store" --reuse --backend native --output "$work/store-native.json"
+for trial in 1 2 3; do
+  python3 -m benchmarks.register_arena --steps 10000 --batch-size 100 > "$work/register-$trial.json"
+done
+```
+
+The metric profiles contain warm-cache latency samples, routing and member
+counts, file sizes, build times and exact rankings. The index-reader profile
+also reports logical pages, process page faults and Linux storage-read counters.
+The register profile reports individual trial rates for durable single-step and
+batch writes on both backends, with all six final register reads checked for
+agreement. Section 8.1 discusses the differences across workloads. [Recorded profiles](../benchmarks/results/storage/) · [Manuscript](../paper/causal_memory.pdf)
 
 ## Remaining research work
 

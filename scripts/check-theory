@@ -1,5 +1,5 @@
 #!/bin/sh
-# Compare the executable inputs before adopting a new edition of the theory.
+# Compare packaged proof and executable inputs with an external theory checkout.
 set -eu
 if [ "$#" != 1 ]; then
     echo "Usage: scripts/check-theory PATH_TO_MEMORY_THEORY" >&2
@@ -26,8 +26,5 @@ PY
 for source in lean-toolchain CausalMemory/ScopedProfile.lean CausalMemory/ScopedInterpretation.lean CausalMemory/RecallSelection.lean CausalMemory/TaskStatus.lean; do
     cmp -- "$theory/$source" "$project/taskmem/lean/$source"
 done
-for extension in pdf tex; do
-    name=Causal_Memory_Theory_v0_8.$extension
-    cmp -- "$theory/$name" "$project/paper/$name"
-done
-echo "The v0.8 manuscript, executable Lean modules, and toolchain pin match the theory checkout."
+echo "The packaged proof project, executable Lean modules, and toolchain pin match the theory checkout."
+echo "The independently maintained unified manuscript is not compared."

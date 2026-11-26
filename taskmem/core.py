@@ -789,6 +789,8 @@ class MemoryStore:
                         "index_status": "fresh",
                         "metric_certificate": result["certificate"],
                         "examined_records": result["examined_records"],
+                        "distance_evaluations": result["distance_evaluations"],
+                        "member_filter": result["member_filter"],
                         "searched_groups": result["searched_groups"],
                     }
                     return [{**by_id[m["id"]], "distance": m["distance"]} for m in matches], info

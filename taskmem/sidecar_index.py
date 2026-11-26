@@ -644,6 +644,14 @@ def _vec_view(mv: memoryview, byte_offset: int, dim: int):
     return struct.unpack_from(f"<{dim}d", mv, byte_offset)
 
 
+def _member_distances(mv, meta, query, indices):
+    stride = meta["dimension"] * 8
+    for idx in indices:
+        eid, = struct.unpack_from("<q", mv, meta["off_members"] + idx * MEMBER_SIZE)
+        vector = _vec_view(mv, meta["off_vectors"] + idx * stride, meta["dimension"])
+        yield math.dist(query, vector), eid
+
+
 def search_tmidx_buffer(
     buf: memoryview | mmap.mmap | bytes,
     query_vector: list[float],
@@ -654,6 +662,7 @@ def search_tmidx_buffer(
     expected_state_version: int | None = None,
     expected_feature_version: str | None = None,
     verify_full_sha256: bool = False,
+    backend: str = "auto",
 ) -> dict[str, Any]:
     """Exact triangle-inequality metric search directly over an mmap/memoryview .tmidx buffer.
 
@@ -664,6 +673,15 @@ def search_tmidx_buffer(
         raise ValueError("k must be a nonnegative integer")
     if max_groups is not None and (isinstance(max_groups, bool) or not isinstance(max_groups, int) or max_groups < 0):
         raise ValueError("max_groups must be a nonnegative integer")
+    if backend not in ("auto", "python", "native"):
+        raise ValueError("backend must be auto, python or native")
+    scanner = None
+    if backend != "python":
+        from .metric_native import load
+        scanner = load()
+        if scanner is None and backend == "native":
+            raise ValueError("Native metric filter unavailable; run taskmem build-metric first")
+    member_filter = "native" if scanner is not None else "python"
 
     meta = parse_and_validate_header(
         buf,
@@ -687,6 +705,8 @@ def search_tmidx_buffer(
             "searched_groups": 0,
             "total_groups": 0,
             "examined_records": 0,
+            "distance_evaluations": 0,
+            "member_filter": member_filter,
             "remaining_lower_bound": None,
             "certificate": {
                 "scope": "Euclidean feature metric only; no semantic or answer guarantee",
@@ -732,6 +752,7 @@ def search_tmidx_buffer(
     # Phase B: fault in only unpruned cluster slices from Sections 4 and 5.
     best: list[tuple[float, int]] = []
     examined = 0
+    evaluations = 0
     searched = 0
     for lower_bound, _cid, m_off, m_cnt in ordered:
         if target == 0:
@@ -740,13 +761,25 @@ def search_tmidx_buffer(
             break
         if max_groups is not None and searched >= max_groups:
             break
-        for idx in range(m_off, m_off + m_cnt):
-            eid = struct.unpack_from("<q", mv, off_members + idx * MEMBER_SIZE)[0]
-            vec = _vec_view(mv, off_vectors + idx * vec_stride, dim)
-            dist = math.dist(query, vec)
-            best.append((dist, eid))
-            examined += 1
-        best.sort(key=lambda item: (item[0], item[1]))
+        end = m_off + m_cnt
+        start = m_off
+        if scanner is not None and len(best) < target:
+            # Establish an exact cutoff before filtering, even for a single large group.
+            start = min(end, m_off + target - len(best))
+            best.extend(_member_distances(mv, meta, query, range(m_off, start)))
+            best.sort()
+            evaluations += start - m_off
+        rows = range(start, end)
+        kept = None
+        if scanner is not None and rows:
+            block = mv[off_vectors + start * vec_stride:off_vectors + end * vec_stride]
+            kept = scanner(block, query, best[-1][0])
+        if kept is not None:
+            rows = (start + offset for offset in kept)
+        best.extend(_member_distances(mv, meta, query, rows))
+        evaluations += end - start if kept is None else len(kept)
+        examined += m_cnt
+        best.sort()
         best = best[:target]
         searched += 1
 
@@ -771,6 +804,8 @@ def search_tmidx_buffer(
         "searched_groups": searched,
         "total_groups": k_count,
         "examined_records": examined,
+        "distance_evaluations": evaluations,
+        "member_filter": member_filter,
         "remaining_lower_bound": remaining,
         "certificate": {
             "scope": "Euclidean feature metric only; no semantic or answer guarantee",
@@ -792,6 +827,7 @@ def search_tmidx_file(
     expected_state_version: int | None = None,
     expected_feature_version: str | None = None,
     verify_full_sha256: bool = False,
+    backend: str = "auto",
 ) -> dict[str, Any]:
     """Open a .tmidx file read-only with mmap and run sublinear metric search."""
     with open(path, "rb") as handle:
@@ -805,6 +841,7 @@ def search_tmidx_file(
                 expected_state_version=expected_state_version,
                 expected_feature_version=expected_feature_version,
                 verify_full_sha256=verify_full_sha256,
+                backend=backend,
             )
 
 

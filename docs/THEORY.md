@@ -1,6 +1,6 @@
-# Causal Memory v0.8 in TaskMem
+# Causal Memory in TaskMem
 
-TaskMem ships the paper's Lean sources and executes six families of finite models. Choose a model by specifying the events, admissible queries, loss, and available resources. These choices determine which histories the implementation can distinguish. [Paper](../paper/Causal_Memory_Theory_v0_8.pdf) · [Executable interface](../taskmem/theory_api.md)
+TaskMem ships Lean sources for results in the paper and executes six families of finite models. Choose a model by specifying the events, admissible queries, loss, and available resources. These choices determine which histories the implementation can distinguish. [Paper](../paper/causal_memory.pdf) · [Executable interface](../taskmem/theory_api.md)
 
 ## What runs
 

@@ -1,4 +1,4 @@
-"""Source-addressed builds for the bundled Lean executables."""
+"""Source-addressed builds for optional native components."""
 from __future__ import annotations
 
 import hashlib
@@ -48,4 +48,27 @@ def build_project(source, inputs, name, dest) -> Path:
         if result.returncode:
             raise OSError(f"{name} build failed. On WSL, check the shared Lean lock and user systemd service.")
         os.replace(project / ".lake" / "build" / "bin" / dest.name, dest)
+    return dest
+
+
+def build_metric() -> Path:
+    from .metric_native import library_path, supported
+
+    if not supported():
+        raise ValueError("The metric filter requires little-endian IEEE binary64 on POSIX")
+    compiler = shutil.which("cc")
+    if compiler is None:
+        raise ValueError("Install a C99 compiler named cc to build the metric filter")
+    source = Path(__file__).parent / "native" / "metric_scan.c"
+    dest = library_path()
+    dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=dest.parent) as tmp:
+        output = Path(tmp) / dest.name
+        shared = "-dynamiclib" if sys.platform == "darwin" else "-shared"
+        command = [compiler, "-O3", "-std=c99", "-fPIC", shared, "-fno-fast-math",
+                   "-fno-associative-math", "-ffp-contract=off", str(source), "-o", str(output), "-lm"]
+        result = subprocess.run(command, stdout=sys.stderr)
+        if result.returncode:
+            raise OSError("metric filter build failed")
+        os.replace(output, dest)
     return dest

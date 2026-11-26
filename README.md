@@ -24,9 +24,7 @@ It has not demonstrated better conversational recall than OptMem or other system
 
 ## Research manuscript
 
-TaskMem ships the v0.8 Lean project and exposes six families of executable finite models from *Causal Memory Under Future Tasks*. [Read the current paper](paper/Causal_Memory_Theory_v0_8.pdf) · [Editable LaTeX](paper/Causal_Memory_Theory_v0_8.tex)
-The repository includes the **v0.4 evidence-contract manuscript**,
-[available as a PDF](paper/memory_foundations.pdf).
+TaskMem ships the Lean project and exposes six families of executable finite models from *Causal Memory Under Future Tasks*. The unified manuscript includes the revision-consistent evidence contract. [Read the paper](paper/causal_memory.pdf) · [Editable LaTeX](paper/causal_memory.tex)
 The [paper directory](paper/) contains the editable LaTeX, bibliography, analytical
 figure code/data, and build instructions. The manuscript distinguishes proved
 conditional statements, classical foundations, and proposed mechanisms. The
@@ -302,13 +300,13 @@ an exhaustive source scan, so new notes and corrections are not silently missed.
 The certificate concerns nearest-neighbor ranking in the fixed feature space, with
 documented floating-point tolerance. It makes no claim about semantic answer quality.
 
-The default features are deterministic normalized lexical hashes, not trained
-semantic embeddings. This keeps the prototype reproducible and local. Prototype
-pruning currently reduces distance evaluations in metric mode only; hybrid retrieval
-still scans source features. Metric mode loads and validates the full JSON snapshot,
-so sublinear total query time or I/O is not claimed. This is not the authors' full
-e-means implementation or its fitted tuning
-law, and no e-means benchmark speedup is claimed.
+The default features are deterministic normalized lexical hashes. On a fresh binary
+index, metric recall memory-maps the `.tmidx` file and scans the members of groups
+that survive the radius test. Broad queries can visit every group. Hybrid retrieval
+still scans source features. The optional C filter can skip exact distance
+calculations inside visited groups. Build it with `python3 -m taskmem build-metric`
+on a supported little-endian POSIX host with a C99 compiler. Recall uses Python
+when the filter is unavailable. [Storage measurements and reproduction commands](docs/EVALUATION.md#binary-storage-measurements)
 
 ### 6. Evidence stays data
 
@@ -327,6 +325,10 @@ python3 -m taskmem build-register
 ./scripts/check-register-wsl ../memory
 python3 -m unittest discover -s tests -v
 ```
+
+`check-theory` compares the packaged Lean sources and toolchain with the external
+theory checkout. The unified manuscript is maintained independently and is not
+compared with that checkout's earlier versioned paper.
 
 The demo uses a temporary database and synthetic project notes. Its output is a
 functional demonstration, not a benchmark of language-model recall. Core tests run

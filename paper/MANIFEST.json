@@ -1,5 +1,5 @@
 {
-  "version": "0.8",
+  "manuscript": "causal_memory.tex",
   "files": [
     {
       "path": ".gitignore",
@@ -7,44 +7,24 @@
       "sha256": "637483b33fa4d8809f81b605829d30f3288552ed0fadfd6b98318711d001324a"
     },
     {
-      "path": "Causal_Memory_Theory_v0_8.pdf",
-      "bytes": 552184,
-      "sha256": "a8abe8085abf6566c5291b68872bf6463a08dffa041d2480016495961ea03231"
-    },
-    {
-      "path": "Causal_Memory_Theory_v0_8.tex",
-      "bytes": 101295,
-      "sha256": "91e5308f02cc4f77b104781d2286d2c8eeaebbf155b5e43b71fe587d4ac78e59"
-    },
-    {
       "path": "README.md",
-      "bytes": 5189,
-      "sha256": "a4ea3ac958ec00a4d1dec8a17e8f581580de490cc7ba8087b214348b3ca7fb1c"
-    },
-    {
-      "path": "README.md",
-      "bytes": 5189,
-      "sha256": "a4ea3ac958ec00a4d1dec8a17e8f581580de490cc7ba8087b214348b3ca7fb1c"
-    },
-    {
-      "path": "README.md",
-      "bytes": 5189,
-      "sha256": "a4ea3ac958ec00a4d1dec8a17e8f581580de490cc7ba8087b214348b3ca7fb1c"
+      "bytes": 2832,
+      "sha256": "377b94ae2119c22a5c88bb508a69d2cd5dd12464c4fdddb5c05ba454b2e94ad1"
     },
     {
       "path": "VALIDATION.json",
-      "bytes": 1568,
-      "sha256": "5b2a30b2170bd26d1b456fe4955f0f14bb350c439bc7639dd12114e6e45269c6"
+      "bytes": 1994,
+      "sha256": "e8bd8cf6b7138669a78e880cbf5dd0d61eb694dbd908ae9747b3b3b79b9a39c2"
     },
     {
-      "path": "emeans_extension.tex",
-      "bytes": 22949,
-      "sha256": "00d052ae54c27756002fbf072eacea4ac45e75d8144566af3c95f00fb114c3b9"
+      "path": "causal_memory.pdf",
+      "bytes": 709369,
+      "sha256": "e4f38c3417d02e3fd7ed017e1dde3baa63a190afe30fca7a139a37aa375f60b0"
     },
     {
-      "path": "evaluation_results.tex",
-      "bytes": 3026,
-      "sha256": "a10a91c571b7406733278d8086d9c1c361751e7c8ddb5d43e700f691037eaebf"
+      "path": "causal_memory.tex",
+      "bytes": 149850,
+      "sha256": "4ac8df9baa22e1fc590bdd91685c3f571c35f135051f6527d87601d02b681862"
     },
     {
       "path": "figures/memory_families.json",
@@ -62,48 +42,14 @@
       "sha256": "9acb6dc9c4bbdfa2cd4ea2dc2c628fb48e8a8bc11dfbbc8d64b7f24c5960d519"
     },
     {
-      "path": "foundations_appendix.tex",
-      "bytes": 34059,
-      "sha256": "751e4475edd5c1158d9789c6bac775f2824dab53e37b8f1309b69a05f8d586a7"
-    },
-    {
-      "path": "memory_foundations.pdf",
-      "bytes": 501758,
-      "sha256": "b9308877192378ffefe29b614aa425ab37b839a2e01bc20dc806aa79dd058695"
-    },
-    {
-      "path": "memory_foundations.tex",
-      "bytes": 7017,
-      "sha256": "864d960aac8477ccda696c968a58544b109518f839def970c6c15e9bf891fcac"
-    },
-    {
-      "path": "memory_foundations.txt",
-      "bytes": 97505,
-      "sha256": "4552baf5f59557cd4d0c2c038fcd8cda518b6e6c7ee4bfc8f014ae8011ee67de"
-    },
-    {
       "path": "plot_memory_families.py",
       "bytes": 3111,
       "sha256": "93dbfb502fd578ccf67e2175f2143a45c36dcd1a1cf1405d8684150861eaac73"
     },
     {
-      "path": "prototype_evidence_design.tex",
-      "bytes": 7553,
-      "sha256": "e91a018062ac06a4b16d1ab9251ce90e83dae0e5011d41b38f2b9162c3fbe018"
-    },
-    {
       "path": "references.bib",
-      "bytes": 11372,
-      "sha256": "5fcdb110dc95f67519b4b3c3ade3602f85457753b8f5ece2ea33550dd10d7c9b"
-    },
-    {
-      "path": "revision_contract.tex",
-      "bytes": 26063,
-      "sha256": "a59358818f1a333985e17673153550d68ea2fe12c1d475f50555c0700212e1f6"
+      "bytes": 18545,
+      "sha256": "7a1bc63757e7ce10650bced3bf8453fc3d3e908cf5eae7a77b9f9a6767804021"
     }
-  ],
-  "editions": {
-    "Causal_Memory_Theory_v0_8.pdf": "0.8",
-    "memory_foundations.pdf": "0.4"
-  }
+  ]
 }

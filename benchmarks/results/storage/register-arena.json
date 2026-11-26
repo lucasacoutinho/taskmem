@@ -1,0 +1,148 @@
+{
+  "command": "PYTHONDONTWRITEBYTECODE=1 TMPDIR=<temporary directory> python3 -m benchmarks.register_arena --steps 10000 --batch-size 100",
+  "git_commit": "4d842a9888fb3762f1f3f32a7b974558aef4a0b9",
+  "taskmem_version": "0.3.0",
+  "trial_count": 3,
+  "steps": 10000,
+  "batch_size": 100,
+  "python": "3.12.3",
+  "platform": "Linux-6.18.58.1-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+  "cpu_model": "AMD Ryzen 9 9900X 12-Core Processor",
+  "register_kernel": "python (temporary empty XDG_CACHE_HOME)",
+  "method": "Sequential trials; deterministic events; on-disk temporary databases; advance calls only; median of three per-trial steps per second.",
+  "host_conditions": "During trial 2, process was observed in I/O wait with 1-minute load average 7.88; timings varied across trials.",
+  "parity": {
+    "backend_selection_verified": true,
+    "payload_bits": 6,
+    "final_version": 10000,
+    "answers_by_age": [
+      {
+        "value": {
+          "numerator": 1,
+          "denominator": 8
+        },
+        "error_bound": {
+          "numerator": 1,
+          "denominator": 8
+        },
+        "age": 0,
+        "backend": "python"
+      },
+      {
+        "value": {
+          "numerator": 7,
+          "denominator": 8
+        },
+        "error_bound": {
+          "numerator": 1,
+          "denominator": 8
+        },
+        "age": 1,
+        "backend": "python"
+      },
+      {
+        "value": {
+          "numerator": 1,
+          "denominator": 8
+        },
+        "error_bound": {
+          "numerator": 1,
+          "denominator": 8
+        },
+        "age": 2,
+        "backend": "python"
+      },
+      {
+        "value": {
+          "numerator": 7,
+          "denominator": 8
+        },
+        "error_bound": {
+          "numerator": 1,
+          "denominator": 8
+        },
+        "age": 3,
+        "backend": "python"
+      },
+      {
+        "value": {
+          "numerator": 1,
+          "denominator": 8
+        },
+        "error_bound": {
+          "numerator": 1,
+          "denominator": 8
+        },
+        "age": 4,
+        "backend": "python"
+      },
+      {
+        "value": {
+          "numerator": 7,
+          "denominator": 8
+        },
+        "error_bound": {
+          "numerator": 1,
+          "denominator": 8
+        },
+        "age": 5,
+        "backend": "python"
+      }
+    ],
+    "identical_across_modes_backends_and_trials": true
+  },
+  "results": {
+    "arena_single": {
+      "trial_seconds": [
+        10.700818183016963,
+        33.147119095985545,
+        39.10268884099787
+      ],
+      "trial_steps_per_second": [
+        934.507981443025,
+        301.6853431829948,
+        255.73688910915334
+      ],
+      "median_steps_per_second": 301.6853431829948
+    },
+    "arena_batch": {
+      "trial_seconds": [
+        0.09482883400050923,
+        0.4323925100034103,
+        0.44372639199718833
+      ],
+      "trial_steps_per_second": [
+        105453.15784380835,
+        23127.135111385556,
+        22536.41023016581
+      ],
+      "median_steps_per_second": 23127.135111385556
+    },
+    "sqlite_single": {
+      "trial_seconds": [
+        26.0842790720053,
+        38.29345979099162,
+        48.69794468299369
+      ],
+      "trial_steps_per_second": [
+        383.372681008171,
+        261.1411989039564,
+        205.34747544473274
+      ],
+      "median_steps_per_second": 261.1411989039564
+    },
+    "sqlite_batch": {
+      "trial_seconds": [
+        0.8005358929804061,
+        0.6169521209958475,
+        0.7625604999775533
+      ],
+      "trial_steps_per_second": [
+        12491.632277435885,
+        16208.713220498526,
+        13113.713600815096
+      ],
+      "median_steps_per_second": 13113.713600815096
+    }
+  }
+}

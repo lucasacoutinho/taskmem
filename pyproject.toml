@@ -22,7 +22,7 @@ taskmem-harness = "taskmem.harness:main"
 include = ["taskmem*"]
 
 [tool.setuptools.package-data]
-taskmem = ["*.md", "lean/*.lean", "lean/*.toml", "lean/lean-toolchain", "lean/CausalMemory/*.lean",
+taskmem = ["*.md", "native/*.c", "lean/*.lean", "lean/*.toml", "lean/lean-toolchain", "lean/CausalMemory/*.lean",
            "bounded/*.lean", "bounded/*.toml", "bounded/lean-toolchain",
            "formal/*.lean", "formal/*.toml", "formal/*.json", "formal/lean-toolchain",
            "formal/CausalMemory/*.lean", "formal/examples/*.lean", "formal/scripts/*"]

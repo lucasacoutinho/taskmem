@@ -1,0 +1,1518 @@
+% Unified manuscript: Causal Memory Under Future Tasks.
+% Build with:
+%   pdflatex -interaction=nonstopmode -halt-on-error causal_memory.tex
+%   bibtex causal_memory
+%   pdflatex -interaction=nonstopmode -halt-on-error causal_memory.tex
+%   pdflatex -interaction=nonstopmode -halt-on-error causal_memory.tex
+%   pdflatex -interaction=nonstopmode -halt-on-error causal_memory.tex
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,microtype}
+\usepackage[margin=25mm]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs,tabularx,array,longtable}
+\usepackage{enumitem,xcolor,graphicx}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{fancyhdr,needspace}
+\usepackage{hyperref}
+\hypersetup{colorlinks=true,linkcolor=teal!60!black,citecolor=teal!60!black,urlcolor=teal!60!black,
+ pdftitle={Causal Memory Under Future Tasks: Sufficiency, Reactivation, Learned Demand, and Revision-Consistent Evidence},
+ pdfauthor={Collaborative research draft},
+ pdfsubject={Retrospective capacity, demand learning, memory migration, scoped interpretation, and revision-consistent verification},
+ pdfkeywords={causal memory, sufficiency, retrospective capacity, demand learning, quantization, revision-consistent evidence}}
+\urlstyle{same}
+\setlength{\emergencystretch}{2em}
+\setlength{\headheight}{14pt}
+\pagestyle{fancy}\fancyhf{}
+\fancyhead[L]{\small Causal Memory Under Future Tasks}
+\fancyhead[R]{\small Working Manuscript}
+\fancyfoot[C]{\thepage}
+\setlist[itemize]{noitemsep,topsep=4pt}
+\setlist[enumerate]{noitemsep,topsep=4pt}
+\setcounter{tocdepth}{2}
+\allowdisplaybreaks[1]
+\raggedbottom
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\newtheorem{lemma}[theorem]{Lemma}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{example}[theorem]{Example}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+\newcommand{\E}{\mathbb E}
+\newcommand{\Prob}{\mathbb P}
+\newcommand{\TV}{\operatorname{TV}}
+\newcommand{\KL}{\operatorname{KL}}
+\newcommand{\diam}{\operatorname{diam}}
+\newcommand{\dist}{\operatorname{dist}}
+\newcommand{\rank}{\operatorname{rank}}
+\newcommand{\Ent}{\mathsf H}
+\newcommand{\Risk}{\mathcal R}
+\newcommand{\pos}[1]{\left[#1\right]_+}
+\newcommand{\ind}{\mathbf 1}
+
+\title{\textbf{Causal Memory Under Future Tasks}\\[6pt]
+\Large Sufficiency, Reactivation, Learned Demand, and Revision-Consistent Evidence}
+\author{Collaborative research draft}
+\date{November 2026}
+
+\begin{document}
+\maketitle\thispagestyle{empty}
+\begin{abstract}
+A fading input can still determine the answer to a future question about the past. We study a binary stream whose state is an exponentially weighted sum of its inputs. A deterministic memory reads the stream once and must approximate every state up to age $D$ within absolute error $\epsilon$. For $0<\rho\le 1/2$ and $0<2\epsilon<1-\rho$, the exact width is $D+k$ bits, where $k$ is the least integer with $\rho^k\le 2\epsilon$. For $1/2<\rho<1$, same-time packing and a causal quantizer give $D+\log_2(1/\epsilon)+O_\rho(1)$ bits. At coarser tolerances, public time changes the answer: for an explicit stride-two band and $D=2m$, the minimum is $m+1$ bits with a clock and $m+2$ without one. A separate fiber bound gives the exact auxiliary width needed to switch between specified recursive memories after compression.
+
+These results depend on the query, the loss and the resources supplied to the reader. For independent random query ages we bound mean-squared error, and for a targeted age we exhibit a sampler that beats a contiguous suffix of the same width. We also study a different operational task: verifying named facts at a common revision. On a synthetic workload of 134 typed queries, four verified policies returned 2,438 Boolean answers and 1,850 abstentions across eight probe budgets, with zero wrong Boolean answers. Whether a memory design improves an agent's decisions when the agent must identify the facts and choose its reads remains open.
+\end{abstract}
+
+\noindent\textbf{Keywords:} causal memory; sufficient state; historical queries; finite-state approximation; distribution drift; quantization; value of information; revision-consistent verification.
+
+\medskip
+\noindent\textbf{Verification and scope.} This working manuscript awaits peer review. The binary capacity (Theorems~\ref{thm:binary-capacity}--\ref{thm:clockless-pairs}), migration (Theorem~\ref{thm:migration}), scoped-interpretation (Section~\ref{sec:scoped-instructions}), and fixed-time selection proofs cite their formal Lean declarations relative to \texttt{CausalMemory}; the overlapping-regime, barrier, expected-risk, martingale, burn-in, Smith-rule, $\mathbb Z$-set, and centered-moment results are proved analytically here and await formalization. The executable contract covers typed recorded claims over named keys and does not certify natural-language extraction, external-world truth, or general language-agent superiority. OptMem and UniiChat~\cite{optmem,uniichat} motivated the initial memory workflow, and e-means~\cite{emeans2026} motivates an optional prototype optimizer.
+
+\clearpage
+\begingroup\footnotesize
+\tableofcontents
+\endgroup
+\clearpage
+
+\section{Problem: memory is relative to future tasks}\label{sec:problem}
+
+Let $h_t=(x_1,\ldots,x_t)\in\Sigma^*$ be a finite event history, with empty history $\varepsilon$ and concatenation $hu$. An event may encode an observation, an action, a correction, or elapsed time. A declared task family $\mathcal Q$ specifies target maps $\tau_q:\Sigma^*\to\mathcal Y_q$ and losses $\ell_q$. A present-state query, a quotation query, and a retrospective query impose different mathematical obligations on the same history.
+
+For prediction about an uncertain world, a declared joint law supplies a history $H$, a query $Q$, and a target $Y$, with loss $\ell_q(Y,a)$. These choices belong to the problem statement; they cannot be inferred from the word ``memory.'' A representation can preserve project deadlines while losing exact quotations. Likewise, correctness about an admitted record and correctness about the external world are separate claims: a source record can establish what was asserted without establishing that the assertion is true.
+
+\subsection{Causal mechanisms and resource accounting}
+
+\begin{definition}[Finite-state causal memory]
+A deterministic causal memory is a tuple $(\mathcal M,m_0,U,R)$ operating by
+\begin{equation}
+ m_t=U(m_{t-1},x_t),\qquad \widehat y_t=R(m_t,q_t).
+ \label{eq:memory}
+\end{equation}
+Its fixed capacity is $S=\lceil\log_2|\mathcal M|\rceil$ bits. Every history-dependent retained object is part of $m_t$. Source archives, address indexes, demand estimators, and retained controller state are not free side channels.
+\end{definition}
+
+A richer operational mechanism permits costed access actions, interactive reading, and stochastic updates:
+\begin{equation}
+ \mathfrak M=(\mathcal M,m_0,U,\mathcal A,K,\pi,R),
+ \label{eq:operational-mechanism}
+\end{equation}
+where $\mathcal A$ specifies available access actions, $K$ specifies their observation laws, and $\pi$ is an adapted policy choosing actions and stopping. Adaptedness means that $\pi$ depends only on its declared initial read state and observations already paid for; it cannot inspect unread archive entries before deciding whether to read them. In a deterministic read-pipeline specialization,
+\[
+ M_t=U(M_{t-1},X_t),\qquad C_t=R_\pi(M_t,Q_t),\qquad \widehat Y_t=R(C_t,Q_t).
+\]
+A future query is unavailable when earlier state is written, while query-dependent reading is allowed. That creates two distinct bottlenecks: how much information survives in persistent state, and how much information reaches the answer process for a particular task.
+
+We track persistent storage $S$, active communication or context capacity $B$, maintenance work $W$, and acquisition work $L$ separately. State cardinality, Shannon entropy, encoded bits, tokens, and wall time are different quantities; relating them requires an explicit coding or computational model. An exact real coordinate can carry arbitrarily many bits, whereas a small answer alphabet does not imply a small update state. Granting an unbounded controller a full transcript outside the active context grants additional memory that must be charged to $S$.
+
+For a fixed process law $P$, horizon, and resource model, define the achievable frontier
+\begin{equation}
+ D_P^*(S,B,W,L)=\inf_{\mathfrak M\in\mathcal F(S,B,W,L)}
+ \E_{P,\mathfrak M}\bigl[\ell_Q(Y,\widehat Y)\bigr],
+ \label{eq:frontier}
+\end{equation}
+where $\mathcal F$ enforces causality and the declared resource limits, and the expectation uses the trajectory law induced by $P$ and $\mathfrak M$ (including mechanism randomness and environment feedback). A robust counterpart takes the supremum over a specified ambiguity class $\mathcal P$. An improvement must lower error at matched resources, lower resources at matched error, or extend the supported task family with an explicit tradeoff. Shorter prose alone establishes none of these.
+
+For the deterministic worst-case capacity theory, define
+\begin{equation}
+ S^*_{\mathcal Q}(\epsilon)=\inf_{\mathfrak M}
+ \left\{\left\lceil\log_2|\mathcal M|\right\rceil:
+ \sup_{h,q}\ell_q\bigl(\tau_q(h),R(m(h),q)\bigr)\le\epsilon\right\}.
+ \label{eq:capacity-general}
+\end{equation}
+Admissible histories, valid queries, future operations, and readout precision must be specified. A retained clock is charged to memory. When a theorem grants a public clock, both update and decoder receive elapsed time as an external input; the query age is supplied in either model. In the finite-state capacity theorems of Section~\ref{sec:capacity}, fixed system parameters and the decoder are public, and exact arithmetic inside the fixed readout is an idealization. We do not claim bounds on arithmetic work or on encoding arbitrary real parameters.
+
+\subsection{Distinguishability before choosing a representation}
+
+For scalar tasks, define the future-task pseudometric
+\begin{equation}
+ d_{\mathrm{future}}(h,h')=
+ \sup_{u\in\Sigma^*,\ q\in\mathcal Q}|\tau_q(hu)-\tau_q(h'u)|.
+ \label{eq:future-distance}
+\end{equation}
+When some continuations are invalid, they must be handled through enabled-continuation constraints or an explicit invalid state. Otherwise we assume total task maps and allow all indicated continuations.
+
+\begin{proposition}[Packing obstruction]\label{prop:packing}
+If $\mathcal H_0$ is a set of histories that are pairwise strictly more than $2\epsilon$-separated under~\eqref{eq:future-distance}, every deterministic causal memory with uniform absolute error at most $\epsilon$ has at least $|\mathcal H_0|$ states.
+\end{proposition}
+\begin{proof}
+Two histories mapped to the same memory state remain in the same state after every common continuation. Their shared readout cannot lie within $\epsilon$ of two targets separated by more than $2\epsilon$. Every member of $\mathcal H_0$ therefore requires a distinct state.
+\end{proof}
+
+A small metric cover alone does not provide a matching upper bound: the cover must support causal updates. Section~\ref{sec:sufficiency} formalizes this update obligation. That requirement is the reason to begin with tasks and transitions rather than with a preferred geometry or tree structure.
+
+\subsection{Notation and roadmap}
+
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+Symbol & Meaning\\
+\midrule
+$h_t,m_t,q$ & Event history, retained memory state, and query\\
+$S,B,W,L$ & Persistent capacity, active context, maintenance work, acquisition work\\
+$\rho$ & Contraction factor of a state process or declared temporal kernel\\
+$D,\epsilon$ & Maximum retrospective age and allowed absolute error\\
+$Z_i=(Q_i,J_i)$ & Observed task demand and requested information age\\
+$\lambda$ & Discount on old observations of query demand\\
+$\alpha_b$ & Clustering optimization step at iteration $b$; distinct from $\lambda$ and $\rho$\\
+$\mathcal D,\mathcal D_t$ & Weighted squared quantization distortion (snapshot or demand at time $t$)\\
+$\Theta,M$ & Fixed family of candidate memory designs and its cardinality\\
+$D_r(k),c_\bot$ & Revision-$r$ recorded value of key $k$ and abstention cost in $(0,1)$\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Sections~\ref{sec:sufficiency} and~\ref{sec:families} develop the exact and approximate sufficiency contracts, scoped interpretation, and linear/compositional representation families. Section~\ref{sec:capacity} proves the retrospective capacity theorems. Sections~\ref{sec:demand} and~\ref{sec:allocation} analyze demand learning under drift and the exact auxiliary bit cost of switching designs after compression. Sections~\ref{sec:access} and~\ref{sec:implementation} connect the pipeline information decomposition to an executable revision-consistent keyed contract and its controlled evaluation. Section~\ref{sec:scope} situates the work against prior theory and systems and states the open problems. Appendices~\ref{app:quantization}--\ref{app:optimization} collect prototype quantization bounds, the distortion-versus-query-error counterexample, MDP decision regret bounds, and restricted optimization models.
+
+\section{Three notions of sufficient memory}\label{sec:sufficiency}
+
+\subsection{Present answers, future updates, and independent composition}
+
+The constructions below assume deterministic task maps defined on all of $\Sigma^*$. If elapsed time affects answers, time must appear in the input or state; if queries modify memory, queries must belong to the event alphabet.
+
+Define present-task equivalence by
+\begin{equation}
+ h\equiv_{\mathrm{now}}h'
+ \quad\Longleftrightarrow\quad
+ \tau_q(h)=\tau_q(h')\quad\text{for every }q\in\mathcal Q.
+ \label{eq:now-equivalence}
+\end{equation}
+The quotient $\Sigma^*/\!\equiv_{\mathrm{now}}$ is the coarsest exact snapshot for current questions. Every exact deterministic encoding refines this partition. With $N$ classes, a fixed-length encoding requires $\lceil\log_2 N\rceil$ payload bits, excluding public codebooks and access overhead.
+
+Present sufficiency does not ensure update sufficiency. Histories $[a]$ and $[b]$ have the same distinct-symbol count, yet appending $a$ leaves the first count unchanged and increments the second. Define future-task equivalence by
+\begin{equation}
+ h\equiv_{\mathrm{on}}h'
+ \quad\Longleftrightarrow\quad
+ \forall u\in\Sigma^*,\ \forall q\in\mathcal Q:\ \tau_q(hu)=\tau_q(h'u).
+ \label{eq:online-equivalence}
+\end{equation}
+
+\begin{theorem}[Minimal exact online state; classical specialization]\label{thm:quotient}
+The quotient $\mathcal S=\Sigma^*/\!\equiv_{\mathrm{on}}$ admits a well-defined update and decoder
+\[
+ U([h],x)=[hx],\qquad R([h],q)=\tau_q(h).
+\]
+Every exact deterministic recursively updated memory refines this partition, so $\mathcal S$ minimizes reachable-state cardinality.
+\end{theorem}
+\begin{proof}
+If $h\equiv_{\mathrm{on}}h'$, replacing $u$ with $xu$ in~\eqref{eq:online-equivalence} yields $hx\equiv_{\mathrm{on}}h'x$, so $\equiv_{\mathrm{on}}$ is a right congruence and $U$ is well-defined. Taking $u=\varepsilon$ makes $R$ well-defined. Conversely, under deterministic updates, equal memory states stay equal after every common continuation, so exact decoding forces~\eqref{eq:online-equivalence}.
+\end{proof}
+
+Theorem~\ref{thm:quotient} specializes classical state minimization~\cite{pin,adamek2018}. Predictive counterparts equate histories through identical future conditional distributions, as in causal states and predictive state representations~\cite{shalizi2001,littman2001}. The quotient is a structural characterization; it can be infinite and need not be learnable from finite data.
+
+\begin{proposition}[Update state can exceed answer size]
+For an alphabet of $d$ symbols, exact online maintenance of the distinct-symbol count requires $2^d$ reachable states, hence $d$ fixed-length bits, although the present answer takes only $d+1$ values.
+\end{proposition}
+\begin{proof}
+Every subset $A\subseteq\Sigma$ occurs as a seen-set. Subsets of unequal size differ immediately. Distinct equal-size subsets $A,B$ are separated by appending a symbol in $A\setminus B$: the count stays fixed for $A$ and rises for $B$. All $2^d$ subsets form distinct online classes, attained by membership bit vectors.
+\end{proof}
+
+Independent chunk consolidation asks for a summary map $\sigma$ and binary operator $\otimes$ satisfying
+\begin{equation}
+ \sigma(uv)=\sigma(u)\otimes\sigma(v),\qquad \sigma(\varepsilon)=e,
+ \label{eq:homomorphism}
+\end{equation}
+where $\otimes$ is associative with identity $e$ on reachable summaries. Order may matter; commutativity is not assumed. Define two-sided contextual equivalence by
+\begin{equation}
+ u\equiv_{\mathrm{merge}}v
+ \quad\Longleftrightarrow\quad
+ \forall a,b\in\Sigma^*,\ \forall q\in\mathcal Q:\ \tau_q(aub)=\tau_q(avb).
+ \label{eq:two-sided}
+\end{equation}
+
+\begin{theorem}[Contextual quotient and transition effects]\label{thm:composition}
+The quotient under~\eqref{eq:two-sided} is the coarsest exact homomorphic memory for $\mathcal Q$. On the minimal online state space $\mathcal S$, define $F_u([h])=[hu]$. Then
+\begin{equation}
+ F_{uv}=F_v\circ F_u,\qquad F_u=F_v\ \Longleftrightarrow\ u\equiv_{\mathrm{merge}}v.
+ \label{eq:operator}
+\end{equation}
+Exact composable chunk summaries are therefore their distinct transition effects on incoming online states.
+\end{theorem}
+\begin{proof}
+Two-sided congruence makes $[u]\otimes[v]=[uv]$ well-defined, and empty contexts yield the decoder. Any exact homomorphism equating contextually distinct chunks would still equate them after composing with the separating prefix and suffix, contradicting exactness. The online right congruence makes $F_u$ well-defined; $F_u=F_v$ states $[hu]=[hv]$ for all $h$, which by~\eqref{eq:online-equivalence} matches~\eqref{eq:two-sided}. Applying $u$ then $v$ gives $F_{uv}=F_v\circ F_u$.
+\end{proof}
+
+This is the classical syntactic and transition-monoid correspondence~\cite{pin,adamek2018}. Multiplication uses the right-action product $F_u\star F_v=F_v\circ F_u$; reversing the order reverses sequence semantics. The three preservation levels form the hierarchy
+\[
+ \equiv_{\mathrm{merge}}\ \subseteq\ \equiv_{\mathrm{on}}\ \subseteq\ \equiv_{\mathrm{now}}.
+\]
+
+\begin{example}[Strict separation of online state and mergeable effects]
+For $\Sigma=\{\texttt{a},\texttt{b}\}$ and the query ``has substring \texttt{ab} occurred?'', the minimal online states are $s_0$ (no match, no pending \texttt{a}), $s_1$ (no match, pending \texttt{a}), and $s_2$ (match found). Chunks \texttt{a} and \texttt{ba} both end in $s_1$ from $s_0$, yet prefix \texttt{a} yields \texttt{aa} and \texttt{aba} with different answers. The reachable transformation monoid has five elements:
+\begin{center}
+\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+Representative & Images of $(s_0,s_1,s_2)$ & Role\\
+\midrule
+$\varepsilon$ & $(s_0,s_1,s_2)$ & Identity\\
+\texttt{a} & $(s_1,s_1,s_2)$ & Pending prefix\\
+\texttt{b} & $(s_0,s_2,s_2)$ & Complete a pending match\\
+\texttt{ba} & $(s_1,s_2,s_2)$ & Both effects\\
+\texttt{ab} & $(s_2,s_2,s_2)$ & Match from every state\\
+\bottomrule
+\end{tabular}
+\end{center}
+Any string without \texttt{ab} has form $\texttt{b}^i\texttt{a}^j$, giving the first four maps; any string containing \texttt{ab} gives the fifth. In general, $K$ online states induce up to $K^K$ transition maps, so compact online state does not imply equally compact composable chunk summaries.
+\end{example}
+
+\subsection{Scoped instructions and executable interpretation}\label{sec:scoped-instructions}
+
+Consider an agent operating across repositories $X$ and $Y$. Suppose the owner asks for error-path checks in every code review and authorizes commits and pushes in $X$. A review in $Y$ inherits the error-path check, while the authorization query for pushing to $Y$ returns \emph{unspecified}. If the owner later forbids pushes to $Y$, the same query returns \emph{denied}. Both statuses withhold permission, yet a query about what the owner stated distinguishes them. For code style, let a local repository setting override a global default. Two histories can produce the same effective style in $X$ today while yielding different answers after a future instruction clears the override in $X$. Equation~\eqref{eq:online-equivalence} therefore requires preserving the underlying global default whenever clearing overrides is an admissible future event. The Lean example \texttt{ScopedAgentMemory} verifies these relations for explicit instruction events.
+
+Now consider the utterance \emph{I prefer early returns}, spoken in repository $X$. Starting from an empty profile and querying style in $Y\ne X$, the global reading requires \emph{early returns} whereas the repository-local reading leaves $Y$ unspecified. A deterministic interpreter receiving the same words and context in both cases produces one output and therefore cannot recover both intentions without disambiguation. This holds for every style and every pair of distinct repositories (\texttt{unqualified\_scope\_needs\_information} in Lean). A single clarifying question (\emph{Only in $X$, or in all your projects?}) supplies the missing scope before the profile is mutated.
+
+The executable interpreter receives the text, a host-supplied indicator of direct instruction versus reported material, the active repository, a repository inventory, and an optional active change identifier. It recognizes a controlled English vocabulary for Git actions, style choices, and review checks. When a preference omits scope, the grammar emits two candidate plans. For any nonempty list of candidate plans $p_1,\ldots,p_n$, the consensus rule satisfies
+\[
+ \operatorname{consensus}(p_1,\ldots,p_n)=\operatorname{accept}(p)
+ \quad\Longleftrightarrow\quad \forall i,\ p_i=p,
+\]
+where equality compares ordered lists of typed effects (\texttt{consensus\_ok\_iff}). This equivalence applies to readings within the controlled grammar and makes no completeness claim for unrestricted English.
+
+In this grammar, \emph{You may push in repository $X$} grants standing permission; \emph{You may push in $Y$ for this change} permits one identified change; \emph{Push this change to $Y$} requests the action on that change. Both one-change forms require an active change identifier in $Y$ and preserve all standing permissions. A single direct request authorizes only its named repository, action, and change identifier (\texttt{one\_request\_authorizes\_exactly}). \emph{In every code review, check the error paths} registers a check inherited across repositories. An unsupported qualifier such as \emph{except on Fridays} triggers clarification before applying any effect, and reported material generates no instruction. For every accepted plan, standing authority for a repository and action is preserved unless the plan contains a permission event naming that exact pair (\texttt{authority\_preserved\_without\_event}). Execution and consumption of one-change authorizations belong to the host system.
+
+\subsection{Approximate sufficiency requires stable update relations}
+
+The relation $d(h,h')\le\epsilon$ is generally nontransitive and does not define a partition. An approximate memory must specify an actual encoder and update rule, then bound defects across states. For an exact state space with transitions $T_a$ and abstraction $\phi$, the exact commuting contract is
+\begin{equation}
+ \phi\circ T_a=\widehat T_a\circ\phi,\qquad g_q=\widehat g_q\circ\phi.
+ \label{eq:commuting}
+\end{equation}
+The first equation preserves future evolution; the second preserves present answers. Induction then yields correctness along any sequence. Approximate designs must control both transition and readout defects~\cite{subramanian2022,pola2008}.
+
+\begin{theorem}[Stable-cover characterization]\label{thm:stable-cover}
+Let $X$ be the reachable exact state space from a fixed initial state, let every event transition $T_a:X\to X$ be enabled, and let scalar task maps satisfy $g_q:X\to[0,1]$. A deterministic causal memory with at most $K$ states and uniform absolute error at most $\epsilon$ exists if and only if there is a cover of $X$ by at most $K$ cells $C_i\subseteq X$ such that
+\begin{align}
+ \sup_{x,x'\in C_i}|g_q(x)-g_q(x')|&\le 2\epsilon\quad(\text{all }i,q),\label{eq:cover-output}\\
+ T_a(C_i)&\subseteq C_{j(i,a)}\quad(\text{all }i,a)\label{eq:cover-update}
+\end{align}
+for a deterministic transition index map $j$. Empty cells may be omitted.
+\end{theorem}
+\begin{proof}
+Given the cover, pick a cell containing the initial state, advance its index via $j$, and output the midpoint of $\inf_{C_i}g_q$ and $\sup_{C_i}g_q$. Inclusion~\eqref{eq:cover-update} maintains membership inductively, and~\eqref{eq:cover-output} bounds error by $\epsilon$. Conversely, for each memory state collect all exact states that coexist with it along reachable histories. These sets cover $X$, the shared decoder and triangle inequality give~\eqref{eq:cover-output}, and deterministic updates give~\eqref{eq:cover-update}.
+\end{proof}
+
+Cells may overlap because one exact state can be reached alongside distinct approximate memory states. The scalar-output assumption is necessary: diameter at most $2\epsilon$ does not guarantee enclosing radius at most $\epsilon$ in arbitrary metric spaces. Theorem~\ref{thm:stable-cover} specializes approximate symbolic abstraction~\cite{pola2008}; it characterizes existence rather than computability.
+
+\subsection{A general limit on universal recall}
+
+\begin{proposition}[Indexed-recall lower bound]\label{prop:indexed-recall}
+Let $H$ consist of $n$ independent fair bits. A query-independent memory with at most $2^S$ states and no uncounted history-dependent side channel answers a uniformly sampled coordinate $I$, independent of $H$ and encoder randomness, with average error $\epsilon\le 1/2$. Then
+\begin{equation}
+ S\ge n\bigl(1-h_2(\epsilon)\bigr),
+ \label{eq:indexed-recall}
+\end{equation}
+where $h_2$ is binary entropy. In particular, exact recall requires $S\ge n$.
+\end{proposition}
+\begin{proof}
+If coordinate $i$ has error $\epsilon_i$, binary Fano's inequality and subadditivity of entropy~\cite{cover2006} give
+$\Ent(H\mid M)\le\sum_i h_2(\epsilon_i)\le n h_2(\epsilon)$.
+Hence $S\ge\Ent(M)\ge I(H;M)\ge n[1-h_2(\epsilon)]$. Independent encoder randomness does not enlarge the state alphabet, and public randomness can be conditioned on throughout.
+\end{proof}
+
+An $n$-bit archive can still answer each indexed query with a one-bit payload plus addressing overhead, trading persistent storage for per-query communication. Exact universal recall, tiny fixed storage, and unrestricted history cannot hold together.
+
+\section{Representation families, temporal realization, and composition}\label{sec:families}
+
+\subsection{Temporal and content coordinates}
+
+Different memory mechanisms correspond to distinct choices of temporal weighting, content projection, and access policy. With fixed features $z_i=\phi(x_i)\in\mathbb R^d$, a broad statistical family has coordinates
+\begin{equation}
+ M_{rj}(t)=\sum_{i=1}^t\kappa_r(t,i)\,\psi_j(z_i),
+ \label{eq:temporal-statistics}
+\end{equation}
+where $\kappa_r$ selects temporal weighting and $\psi_j$ selects content statistics (such as counts, feature sums, or cluster moments). Equation~\eqref{eq:temporal-statistics} specifies target statistics, not whether inexpensive causal updates exist.
+
+Projection memories separate these axes explicitly. HiPPO tracks online polynomial projections under a temporal measure~\cite{hippo2020}, and fuzzy temporal memory trades temporal resolution against represented timescale~\cite{shankar2013}. Neither alone determines which discrete factual distinctions a language task needs, and a content representation alone does not determine whether it tracks a current estimate, a bounded window, or an enduring historical fact.
+
+Two clocks must stay separate. An optimizer step $\alpha$ governs how a fitting algorithm updates a representation over minibatches, whereas an event-age kernel $\kappa$ defines the historical weight assigned to past source events. Equating optimization iterations with elapsed event time alters the meaning of stored statistics. A memory contract must declare its clock, source population, and weighting rule before a decay parameter carries semantic meaning.
+
+\subsection{Which temporal kernels admit finite linear state?}\label{sec:kernel-realization}
+
+Consider a scalar stream $u_t$ and time-invariant age kernel $\kappa:\mathbb N_0\to\mathbb R$, with target
+\begin{equation}
+ y_t=\sum_{i=1}^t\kappa(t-i)u_i.
+ \label{eq:kernel-output}
+\end{equation}
+Restrict to fixed linear time-invariant updates with the \emph{post-update} convention (no separate direct-feedthrough term):
+\begin{equation}
+ m_0=0,\qquad m_t=Am_{t-1}+bu_t,\qquad y_t=c^\top m_t,\qquad m_t\in\mathbb R^r.
+ \label{eq:kernel-realization}
+\end{equation}
+
+\begin{theorem}[Finite linear temporal realization; classical]\label{thm:hankel}
+Define the infinite Hankel matrix $\mathcal H_{ij}=\kappa(i+j)$ for $i,j\ge 0$, with rank given by the supremum of finite submatrix ranks. An exact finite-dimensional realization~\eqref{eq:kernel-realization} exists if and only if $\mathcal H$ has finite rank, and its minimum real state dimension is $\rank(\mathcal H)$ (allowing dimension zero for the zero kernel).
+\end{theorem}
+\begin{proof}
+A realization gives $\kappa(j)=c^\top A^j b$, factoring $\mathcal H_{ij}=(c^\top A^i)(A^j b)$ through $\mathbb R^r$, so $\rank(\mathcal H)\le r$. Conversely, if the span of the Hankel columns $h_j=(\kappa(j),\kappa(j+1),\ldots)$ has dimension $r$, left shift maps $h_j\mapsto h_{j+1}$ and preserves any linear relation among columns. Representing this shift by $A$, $h_0$ by $b$, and first-coordinate evaluation by $c^\top$ recovers $\kappa(j)=c^\top A^j b$ and proves minimality.
+\end{proof}
+
+Theorem~\ref{thm:hankel} specializes classical realization theory~\cite{hokalman1966,realization2000} and classifies exact real dimension, not finite-bit capacity or numerical stability. For binary inputs, $s_t=\frac12 s_{t-1}+u_t$ packs arbitrarily many past bits into one exact real coordinate, while fixed machine precision erases sufficiently old bits. Capacity claims therefore require an encoding and numerical error contract beyond coordinate counts.
+
+\begin{table}[htbp]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}p{39mm}p{45mm}X@{}}
+\toprule
+Temporal family & Kernel $\kappa(j)$ & Minimum linear dimension\\
+\midrule
+Cumulative sum & $1$ & $1$\\
+Single decay & $\rho^j$, $0\le\rho<1$ & $1$\\
+Distinct decay bank & $\sum_{a=1}^r\beta_a\rho_a^j$ & $r$ (distinct $\rho_a$, $\beta_a\ne 0$)\\
+Finite window & $\ind\{0\le j<w\}$ & $w$\\
+Inverse age & $1/(j+1)$ & Infinite\\
+\bottomrule
+\end{tabularx}
+\caption{Exact real state dimensions under the post-update linear model~\eqref{eq:kernel-realization}. Infinite dimension excludes exact finite-state linear realization, not finite-horizon approximation or other computational models.}
+\label{tab:temporal-families}
+\end{table}
+
+For a rank-one kernel with $\kappa(0)>0$, vanishing $2\times 2$ minors force $\kappa(i+j)=\kappa(i)\kappa(j)/\kappa(0)$, hence geometric decay $\kappa(j)=\kappa(0)\rho^j$. In continuous time, positive continuous retention obeying $d(0)=1$ and $d(s+t)=d(s)d(t)$ is exponential because $\log d$ is continuous and additive; monotonicity gives $d(t)=e^{-\lambda t}$ with $\lambda\ge 0$. Distinct exponential modes yield a Vandermonde factorization of $\mathcal H$. Finite linear memory also includes Jordan blocks such as $\kappa(j)=(j+1)\rho^j$ ($\rho\ne 0$, rank two) and signed or oscillatory modes, which need not yield positive averaging weights. A width-$w$ window has a nonsingular anti-triangular $w\times w$ Hankel block realized by a shift register.
+
+For inverse age $\kappa(j)=1/(j+1)$, every leading $n\times n$ Hilbert section is positive definite:
+\[
+ v^\top\mathcal H_n v=\int_0^1\left(\sum_{i=0}^{n-1}v_i x^i\right)^2dx>0\qquad(v\ne 0),
+\]
+so $\rank(\mathcal H)=\infty$. Yet the Laplace-type representation
+\[
+ \frac{1}{j+1}=\int_0^1\rho^j\,d\rho
+\]
+expresses inverse age as a continuum of exponential decays. Finite positive quadrature yields a recurrent exponential bank whose horizon error must be bounded explicitly. For bounded inputs $|u_i|\le U$, replacing $\kappa$ by $\widehat\kappa$ changes the output by at most $U\sum_{j=0}^{t-1}|\kappa(j)-\widehat\kappa(j)|$. For normalized positive kernels $p_i=\kappa_i/K$ and $\widetilde p_i=\widetilde\kappa_i/\widetilde K$ on a finite horizon with $K=\sum_i\kappa_i>0$ and $E_\kappa=\sum_i|\kappa_i-\widetilde\kappa_i|$, comparing both distributions through $\widetilde\kappa_i/K$ gives
+\begin{equation}
+ \TV(p,\widetilde p)\le\min\{1,E_\kappa/K\},
+ \label{eq:kernel-tv}
+\end{equation}
+which bounds the change in any $[0,1]$-valued weighted average. Figure~\ref{fig:memory-families} illustrates a sixteen-mode Gauss--Legendre bank approximating $1/(a+1)$.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{figures/memory_families.pdf}
+\caption{Analytical illustration of temporal families. A sixteen-mode positive exponential bank constructed by Gauss--Legendre quadrature of $1/(a+1)=\int_0^1\rho^a\,d\rho$ matches inverse-age retention over an initial horizon while its relative error grows at older ages. These curves are mathematical functions, not agent-memory benchmark results.}
+\label{fig:memory-families}
+\end{figure}
+
+\subsection{Exact and approximate chunk composition}
+
+Counts, feature sums, and squared norms follow BIRCH clustering features, with time-decayed precursors such as CluStream and DenStream~\cite{birch1996,clustream2003,denstream2006}. Fix a feature map $\phi$ and a state-independent label function $a(x)\in\{1,\ldots,k\}$. For event $i$, let $b_i$ place count $1$, feature $z_i=\phi(x_i)$, and squared norm $\|z_i\|^2$ in cluster $a(x_i)$ and zeros elsewhere. With retention $0\le\rho\le 1$ and admission weight $\eta>0$, maintain
+\begin{equation}
+ \xi_t=\rho\xi_{t-1}+\eta b_t,\qquad \xi_0=0.
+ \label{eq:moment-update}
+\end{equation}
+
+\begin{proposition}[Affine chunk composition]\label{prop:affine-moments}
+Under~\eqref{eq:moment-update}, a chunk $u$ of length $|u|$ acts on an incoming moment state via $F_u(\xi)=A_u\xi+B_u$ with $A_u=\rho^{|u|}I$. Chronological composition obeys
+\begin{equation}
+ (A_u,B_u)\otimes(A_v,B_v)=(A_vA_u,A_vB_u+B_v),
+ \label{eq:affine-monoid}
+\end{equation}
+which is associative with identity $(I,0)$.
+\end{proposition}
+\begin{proof}
+Substituting $F_u(\xi)$ into $F_v$ gives~\eqref{eq:affine-monoid}; associativity and the identity follow from composition of affine maps.
+\end{proof}
+
+With $r$ temporal modes, $k$ fixed labels, and $d$-dimensional features, storing these moments uses $rk(d+2)$ real coordinates before metadata, encoder state, or retained source records. State-dependent assignment (such as nearest current centroid) breaks the fixed-$b_i$ assumption: independently processed chunks need not pick the same labels. Likewise, optimizer sums accumulated by replaying data under changing assignments are not moments of the historical event population; certificates must attach to consistently computed source statistics.
+
+Mergeability is an established database and streaming topic~\cite{agarwal2013}. Factual faithfulness does not imply associativity: for facts $a,b,c$, a conservative selector retaining $a$ from $\{a,b\}$, $b$ from $\{b,c\}$, and $c$ from $\{a,c\}$ is factual on every binary union yet produces $c$ or $a$ depending on parenthesization of $\{a\},\{b\},\{c\}$.
+
+For approximate chunk effects $\widehat F_u,\widehat F_v$ with uniform errors $\epsilon_u,\epsilon_v$ on a common metric domain containing all exact and approximate intermediate states, if $F_v$ is $L_v$-Lipschitz and parent re-encoding adds error at most $\eta_{uv}$, inserting $F_v(\widehat F_u(s))$ and applying the triangle inequality gives
+\begin{equation}
+ \epsilon_{uv}\le L_v\epsilon_u+\epsilon_v+\eta_{uv}.
+ \label{eq:composition-error}
+\end{equation}
+For normalized Markov transition kernels, define $d(K,\widehat K)=\sup_s\TV(K(s,\cdot),\widehat K(s,\cdot))$ and the Dobrushin coefficient $\delta(K)=\sup_{s,s'}\TV(K(s,\cdot),K(s',\cdot))$. Inserting $\widehat K_u K_v$ yields
+\begin{equation}
+ d(K_uK_v,\widehat K_u\widehat K_v)\le\delta(K_v)\epsilon_u+\epsilon_v\le\epsilon_u+\epsilon_v.
+ \label{eq:contraction}
+\end{equation}
+An error $\epsilon_i$ at step $i$ thus affects a later forward state by at most $\epsilon_i\prod_{j=i+1}^t\delta(K_j)$. Persistent distinctions with $\delta=1$, Bayesian conditioning on rare observations, and retrospective queries need not contract in this way.
+
+Two operational safeguards follow. First, an expensive general transition map may be replaced by one certified only on an explicit incoming-context domain $C_u\subseteq\mathcal S$, provided composition verifies that predecessor outputs stay in $C_u$ (and charges the verification work). Second, when source records remain retained, direct reconstruction with error $\epsilon_{\mathrm{raw}}$ can replace a consolidated node whose inherited error bound exceeds $\epsilon_{\mathrm{raw}}$, resetting accumulated consolidation drift at the cost of source access.
+
+\subsection{Conditional capacity allocation}
+
+Suppose fixed composition and sensitivity contracts supply a global error certificate
+\[
+ E(\mathbf r)\le\sum_i\omega_i a_i 2^{-r_i},\qquad r_i\ge 0,\qquad \sum_i r_i\le S_{\mathrm{sum}},
+\]
+where $\omega_i\ge 0$ is propagated task sensitivity, $a_i>0$, and $S_{\mathrm{sum}}$ is summary capacity reserved after archive and metadata costs. The exponential rate--error form is a declared assumption, not an empirical law of text summarization. For positive budget and at least one positive weight, the continuous convex optimum is
+\begin{equation}
+ r_i^*=\pos{\log_2\!\left(\frac{\omega_i a_i\ln 2}{\nu}\right)},
+ \qquad \sum_i r_i^*=S_{\mathrm{sum}},
+ \label{eq:waterfilling}
+\end{equation}
+with $r_i^*=0$ whenever $\omega_i=0$, and $\nu>0$ chosen to meet the budget constraint. Differentiating the Lagrangian gives $-\omega_i a_i(\ln 2)2^{-r_i}+\nu$, so complementary slackness and convexity establish global optimality for the relaxation. For example, with $a_1=a_2=1$, weights $(1,1/16)$, and $S_{\mathrm{sum}}=4$, the optimum is $(4,0)$ regardless of chronological ages. Integer encodings, coupled errors, and changing weights require separate optimization.
+
+\section{Retrospective capacity and reactivation}\label{sec:capacity}
+
+Consider the contractive binary process
+\begin{equation}
+ x_t\in\{0,1\},\qquad z_t=\rho z_{t-1}+(1-\rho)x_t,\qquad z_0=0,\quad 0<\rho<1.
+ \label{eq:binary-process}
+\end{equation}
+At time $t$, a query supplies an age $j$ with $0\le j\le\min\{D,t\}$ and asks for $z_{t-j}$. Let $S_\epsilon(D)$ be the least integer bit width of a deterministic causal memory answering all admissible queries within absolute error $\epsilon$, uniformly over all binary histories and times, without re-reading the input stream. Let $S_\epsilon^{\mathrm{clk}}(D)$ be the minimum when both update and decoder receive elapsed time $t$ for free. Since age $j$ is supplied in both models, $S_\epsilon^{\mathrm{clk}}(D)\le S_\epsilon(D)$. Present-state tracking is $D=0$. Increasing $D$ enlarges the task family without altering the dynamics; ``reactivation'' means a later query makes an older distinction consequential, not that erased bits can be recovered.
+
+\subsection{Exact bit width for fine error}
+
+\begin{lemma}[Separation of finite binary states]\label{lem:binary-separation}
+For $0<\rho\le 1/2$, distinct input strings of length $k\ge 1$ in~\eqref{eq:binary-process}, starting from $z_0=0$, yield states separated by at least $(1-\rho)\rho^{k-1}$.
+\end{lemma}
+\begin{proof}
+Write $z_k=(1-\rho)\sum_{r=0}^{k-1}\rho^r x_{k-r}$. If the newest differing digit has age $r$, it dominates all older possible cancellation:
+\begin{align*}
+ |z_k-z'_k|
+ &\ge(1-\rho)\rho^r-(1-\rho)\sum_{s=r+1}^{k-1}\rho^s\\
+ &=\rho^r(1-2\rho)+\rho^k
+ \ge\rho^{k-1}(1-2\rho)+\rho^k=(1-\rho)\rho^{k-1}.
+\end{align*}
+Because $\rho\le 1/2$, $1-2\rho\ge 0$. Strings differing only at the oldest coordinate attain the bound.
+\end{proof}
+
+\begin{theorem}[Exact retrospective bit width]\label{thm:binary-capacity}
+Suppose $0<\rho\le 1/2$, $\epsilon>0$, and either $D=0$ or $2\epsilon<1-\rho$. Put
+\begin{equation}
+ k=\min\{n\in\mathbb N_0:\rho^n\le 2\epsilon\}.
+ \label{eq:k-definitions}
+\end{equation}
+Then
+\begin{equation}
+ \boxed{S_\epsilon^{\mathrm{clk}}(D)=S_\epsilon(D)=D+k.}
+ \label{eq:binary-capacity}
+\end{equation}
+\end{theorem}
+\begin{proof}
+For the upper bound, store the latest $D+k$ input bits in a shift register, padding with zeros before time one. At target time $u=t-j$, the register supplies the $k$ leading terms in
+\[
+ z_u=(1-\rho)\sum_{a=0}^{k-1}\rho^a x_{u-a}+\rho^k z_{u-k}.
+\]
+Replacing the unknown $z_{u-k}\in[0,1]$ by $1/2$ incurs error at most $\rho^k/2\le\epsilon$. This works from startup and requires no clock.
+
+For the lower bound, first assume $k>0$ and set $n=k-1$, so $\rho^n>2\epsilon$. The $2^n$ length-$n$ words produce values at most $1-\rho^n$. For $n>0$, Lemma~\ref{lem:binary-separation} separates them by at least $(1-\rho)\rho^{n-1}\ge\rho^n>2\epsilon$ (since $1-\rho\ge\rho$); for $n=0$ there is one empty word. Pick $N\ge n$ such that $\rho^N<\rho^n-2\epsilon$. The length-$N$ all-ones word gives value $1-\rho^N$, strictly more than $2\epsilon$ above every ordinary word. Prepending zeros extends all ordinary words to length $N$ without changing their values.
+
+Append every $D$-bit suffix to each of these $2^n+1$ prefixes. All histories share the same elapsed time. If prefixes differ, querying age $D$ separates them by more than $2\epsilon$. If only suffixes differ (which requires $D>0$), query the time of their first difference: pre-event states coincide, so the state gap is $1-\rho>2\epsilon$. Hence even a clocked decoder must distinguish $2^D(2^n+1)>2^{D+k-1}$ states, forcing at least $D+k$ bits. When $k=0$, the hypotheses force $D=0$ and the constant readout $1/2$ uses $0$ bits.
+\end{proof}
+
+At $\epsilon=0$ no finite width works for $0<\rho\le 1/2$, even at $D=0$, because length-$n$ words take $2^n$ distinct values for all $n$. At $\epsilon\ge 1/2$ the constant answer $1/2$ works for every horizon.
+
+\begin{example}[Integer bit-width thresholds]
+For $\rho=1/4$, both $\epsilon=1/64$ and $\epsilon=1/40$ give $k=3$, yielding exact width $D+3$ bits. At $\rho=1/2$ and $\epsilon=1/8$, branch images touch and $\rho^2=2\epsilon$, so exactly $D+2$ bits suffice.
+\end{example}
+
+\noindent\emph{Lean.} \texttt{Binary.fits\_iff} and \texttt{Binary.fitsWithClock\_iff} verify~\eqref{eq:binary-capacity}.
+
+\subsection{Exact coarse-error bands with public time}
+
+\begin{theorem}[Capacity of a periodic sampler]\label{thm:stride}
+Let $0<\rho<1/2$, let $L\ge 1$ and $m\ge 0$ be integers, and set $D=mL$. If
+\begin{equation}
+ 1-(1-\rho)\rho^{L-1}\ \le\ 2\epsilon\ <\ 1-\rho^L,
+ \label{eq:stride-band}
+\end{equation}
+then $S_\epsilon^{\mathrm{clk}}(D)=m+1$, and the exact minimum state count is $2^{m+1}$. The band is nonempty for every $L$, with width $(1-2\rho)\rho^{L-1}>0$ in $2\epsilon$.
+\end{theorem}
+\begin{proof}
+Store the latest $m+1$ bits sampled at multiples of $L$, initialized to zero. At elapsed time $t$, target time $u=t-j$ has its newest sample at $L\lfloor u/L\rfloor$, at most $m$ positions behind the newest stored sample because $j\le mL$. The lag from sample to target is at most $L-1$, so the sampled bit has weight at least $w=(1-\rho)\rho^{L-1}$ in $z_u$ (zero padding covers startup). A zero restricts $z_u$ to $[0,1-w]$ and a one to $[w,1]$; outputting the midpoint incurs error at most $(1-w)/2\le\epsilon$. Public time determines both sampling instants and which coordinate to read.
+
+Conversely, pick $m+1$ bits independently and repeat each bit $L$ times, giving $2^{m+1}$ histories of length $(m+1)L$. At the first differing block, two histories enter with the same state $z$. After $L$ zeros the state is $\rho^L z$; after $L$ ones it is $\rho^L z+1-\rho^L$. That block endpoint has age at most $mL$ and gap $1-\rho^L>2\epsilon$, so all $2^{m+1}$ histories require distinct states at the same elapsed time.
+\end{proof}
+
+\noindent\emph{Lean.} \texttt{Binary.stride\_capacity\_with\_clock} formalizes Theorem~\ref{thm:stride}.
+
+\subsection{When the sampling phase costs a bit}
+
+\begin{theorem}[Exact clockless cost for stride two]\label{thm:clockless-pairs}
+Let $0<\rho<1/3$, let $m\ge 1$ be an integer, and set $D=2m$. Throughout the band
+\begin{equation}
+ 1-\rho(1-\rho)\ \le\ 2\epsilon\ <\ 1-2\rho^2,
+ \label{eq:phase-band}
+\end{equation}
+the minimum fixed bit widths are
+\[
+ S_\epsilon^{\mathrm{clk}}(2m)=m+1,\qquad S_\epsilon(2m)=m+2.
+\]
+The width of~\eqref{eq:phase-band} in $2\epsilon$ is $\rho(1-3\rho)>0$.
+\end{theorem}
+\begin{proof}
+Theorem~\ref{thm:stride} with $L=2$ gives $S_\epsilon^{\mathrm{clk}}(2m)=m+1$. A clockless machine matches that sampler by storing the parity of elapsed time, giving $m+2$ bits. It remains to rule out $m+1$ bits without a clock.
+
+Set $n=m+1\ge 2$. Map each clockless state $s$ to an $n$-bit label by querying ages $0,2,\ldots,2m$ and thresholding at $1/2$. On histories composed of at least $n$ equal pairs ($00$ or $11$), the true state at a $00$ endpoint is at most $\rho^2$ and at a $11$ endpoint is at least $1-\rho^2$. Because $2\epsilon<1-2\rho^2$, thresholding recovers the last $n$ pair bits newest-first. All $2^n$ labels occur, so an $n$-bit machine must biject with $\{0,1\}^n$.
+
+Let $F$ be the zero-input transition transported to $\{0,1\}^n$, and let $S$ be the zero-shift inserting $0$ at the newest coordinate and dropping the oldest. Appending $00$ to any pair history applies $S$ to its label, so $F^2=S$ on all of $\{0,1\}^n$, and in particular $FS=SF$.
+
+Let $z=0^n$, the unique fixed point of $S$. Commutation yields $S(Fz)=F(Sz)=Fz$, forcing $Fz=z$. The preimage $S^{-1}(z)$ consists only of $z$ and $u=0^{n-1}1$. Since $S(Fu)=F(Su)=Fz=z$, we have $Fu\in\{z,u\}$, and $F^2u=Su=z$ rules out $Fu=u$, forcing $Fu=z$. Because $n\ge 2$, the word $v=0^{n-2}10$ satisfies $Sv=u$. Then $S(Fv)=F(Sv)=Fu=z$, so $Fv\in\{z,u\}$. Both elements map to $z$ under $F$, yielding $F^2v=z$, contradicting $F^2v=Sv=u$.
+\end{proof}
+
+\begin{example}[The five-versus-six-bit separation]\label{ex:phase}
+For $\rho=1/4$, $\epsilon=13/32$, and $D=8$, we have $m=4$ and $1-\rho(1-\rho)=13/16=2\epsilon<7/8=1-2\rho^2$. The optimum is $5$ bits ($32$ states) with public time and $6$ bits without it: $32$ clockless states are impossible, while $64$ suffice by storing five samples and their parity. Proposition~\ref{prop:two-gen-lb} below further rules out $33$ states, leaving the exact minimum clockless state count open between $34$ and $64$.
+\end{example}
+
+\noindent\emph{Lean.} In the \texttt{Binary} namespace, \path{zero_shift_has_no_square_root} proves the functional obstruction. The declarations \path{pair_capacity_clockless} and \path{six_bits_without_clock} establish the width and its numerical instance.
+
+Note two structural boundaries of Theorems~\ref{thm:binary-capacity}--\ref{thm:clockless-pairs}. First, exact readout arithmetic is finite and explicit when $\rho\in\mathbb Q$ (since every midpoint decoder evaluates a finite rational polynomial in $\rho$), whereas for irrational $\rho$ the fixed readout remains an idealized real map. Second, between the fine-error regime $2\epsilon<1-\rho$ and the stride-two coarse band $2\epsilon\ge 1-\rho(1-\rho)$, the intermediate tolerance interval $[1-\rho,1-\rho(1-\rho))$ is not covered by either theorem.
+
+\subsection{Barriers and general-stride bounds for clockless coarse capacity}\label{sec:clockless-barriers}
+
+Why does Theorem~\ref{thm:clockless-pairs} leave the exact clockless state count of Example~\ref{ex:phase} between $33$ and $64$? When $|M|>2^{m+1}$, distinct equal-pair histories sharing the same last $n=m+1$ pair bits $x\in\{0,1\}^n$ need not map to a single state; they only populate nonempty pairwise-disjoint fibers $P_x\subseteq M$ satisfying $F_0^2(P_x)\subseteq P_{S(x)}$. The next proposition shows that the zero-input fiber condition alone can never rule out $2^{m+1}+1$ states.
+
+\begin{proposition}[Single-generator barrier at $2^{m+1}+1$ states]\label{prop:single-gen-barrier}
+For every integer $n\ge 2$, let $S:\{0,1\}^n\to\{0,1\}^n$ be the zero-shift inserting $0$ at the newest coordinate. There exists a set $M$ of size $2^n+1$, a family of nonempty pairwise-disjoint fibers $\{P_x\}_{x\in\{0,1\}^n}$ inside $M$, and a map $F:M\to M$ satisfying $F^2(P_x)\subseteq P_{S(x)}$ for every $x\in\{0,1\}^n$.
+\end{proposition}
+\begin{proof}
+Partition $\{0,1\}^n$ by height $h(x)=\min\{k\ge 0:S^k(x)=0^n\}$. Height $0$ has $\{0^n\}$, height $1$ has $\{u\}$ with $u=0^{n-1}1$, and each height $k\in\{2,\ldots,n\}$ has $2^{k-1}$ words. For each word $y$ of height $1\le k<n$, denote its two children in $S^{-1}(y)$ at height $k+1$ by $L(y)$ and $R(y)$.
+
+Split only the height-$1$ fiber into two states $P_u=\{u_1,u_2\}$ and keep every other fiber a singleton $P_x=\{s_x\}$, giving $|M|=2^n+1$. Identify each singleton $s_x$ with $x$. Set $F(0^n)=0^n$, $F(u_2)=0^n$, and $F(u_1)=u_2$. At height $2$, set $A_2=\{L(u)\}$, $B_2=\{R(u)\}$, $p(L(u))=R(u)$, $F(L(u))=u_1$, and $F(R(u))=L(u)$. Then $F^2(L(u))=u_2\in P_u$, $F^2(R(u))=u_1\in P_u$, and $p:A_2\to B_2$ is a bijection satisfying $F(p(y))=y$.
+
+Inductively, suppose height $k\ge 2$ is partitioned into $A_k\sqcup B_k$ of equal size $2^{k-2}$ with a bijection $p:A_k\to B_k$ satisfying $F(p(y))=y$ for all $y\in A_k$. At height $k+1$:
+\begin{itemize}
+\item For each $y\in A_k$, set $F(L(y))=F(R(y))=p(y)$, so $F^2(L(y))=F^2(R(y))=F(p(y))=y\in P_y$.
+\item For each $z=p(y)\in B_k$, set $F(L(z))=L(y)$ and $F(R(z))=R(y)$, so $F^2(L(z))=F(L(y))=p(y)=z\in P_z$ and $F^2(R(z))=F(R(y))=p(y)=z\in P_z$.
+\end{itemize}
+Putting $A_{k+1}=\{L(y),R(y):y\in A_k\}$, $B_{k+1}=\{L(z),R(z):z\in B_k\}$, $p(L(y))=L(p(y))$, and $p(R(y))=R(p(y))$ preserves the equal-size partition and bijection $F(p(w))=w$ up to height $n$.
+\end{proof}
+
+Proposition~\ref{prop:single-gen-barrier} shows that narrowing the $[33,64]$ gap in Example~\ref{ex:phase} cannot come from the zero-input fiber condition alone; it requires combining both input transitions $F_0,F_1$ or odd-step readout accuracy. For example, throughout the entire phase band $2\epsilon<1-2\rho^2$, querying \emph{age~$1$} after a history ending in $11\,0$ sees the end of the $11$ pair (value at least $1-\rho^2$), whereas querying age~$1$ after $0000$ sees $0$ (and after any history ending in $00\,1$ sees at most $\rho^2$). The resulting age-$1$ gap is at least $1-2\rho^2>2\epsilon$ (for $\rho=1/4$, $15/16-0=0.9375$ against $0000$ and $15/16-1/16=0.875>0.8125$ against $00\,1$), forbidding those states from colliding. Combining both generators $F_0,F_1$ with this age-$1$ obstruction immediately rules out $2^{m+1}+1$ states at every positive even horizon.
+
+\begin{proposition}[Two-generator clockless lower bound]\label{prop:two-gen-lb}
+Under the hypotheses of Theorem~\ref{thm:clockless-pairs} ($0<\rho<1/3$, $m\ge 1$, $n=m+1\ge 2$, $1-\rho(1-\rho)\le 2\epsilon<1-2\rho^2$), every valid clockless machine has at least $2^{m+1}+2$ states. In particular, Example~\ref{ex:phase} requires between $34$ and $64$ states.
+\end{proposition}
+\begin{proof}
+Thresholding even ages $0,2,\ldots,2m$ on pair histories partitions reachable pair-end states into $2^n$ nonempty pairwise-disjoint fibers $\{P_x\}_{x\in\{0,1\}^n}$ inside $M$, with $F_0^2(P_x)\subseteq P_{S_0(x)}$ and $F_1^2(P_x)\subseteq P_{S_1(x)}$. Suppose for contradiction $|M|=2^n+1$. There are two exhaustive cases.
+
+\emph{Case~1: $M=\bigsqcup_x P_x$.} Then at most one fiber has size $2$ and all others are singletons. Suppose $|P_{0^n}|=|P_{u_0}|=1$, writing $P_{0^n}=\{z\}$ and $P_{u_0}=\{u\}$ for $u_0=0^{n-1}1$. Let $F_0(z)\in P_y$; then $F_0^2(F_0(z))=F_0(z)\in P_y$ forces $S_0(y)=y$, so $y=0^n$ and $F_0(z)=z$. Next let $F_0(u)\in P_y$; then $F_0^2(F_0(u))=F_0(z)=z$ forces $S_0(y)=0^n$, so $F_0(u)\in\{z,u\}$, and $F_0^2(u)=z\ne u$ forces $F_0(u)=z$. Pick $v\in S_0^{-1}(u_0)$ and $s\in P_v$, and write $F_0(s)\in P_w$. Then $F_0^2(F_0(s))=F_0(u)=z$ forces $S_0(w)=0^n$, so $F_0(s)\in\{z,u\}$; hence $F_0^2(s)=z\in P_{0^n}$, contradicting $F_0^2(s)\in P_{u_0}$. Thus $|P_{0^n}|+|P_{u_0}|\ge 3$. By $0\leftrightarrow 1$ symmetry on $F_1$, $|P_{1^n}|+|P_{u_1}|\ge 3$ where $u_1=1^{n-1}0$. Because $\{0^n,u_0\}\cap\{1^n,u_1\}=\varnothing$ for every $n\ge 2$, this forces $|M|\ge 2^n+2$, contradiction.
+
+\emph{Case~2: $|M\setminus\bigsqcup_x P_x|=1$.} Then every fiber $P_x$ is a singleton ($|P|=2^n$) and one state $q\notin P$ exists. For $n\ge 3$, Proposition~\ref{prop:general-stride-single-fiber} below (with $L=2$) already forces $|M|\ge 3\cdot 2^{n-1}-1\ge 2^n+3>2^n+1$. For $n=2$, every $x\in\{10,11\}$ has $F_0(x)\notin P$ (by Proposition~\ref{prop:general-stride-single-fiber}'s proof), so $F_0(11)=q$; symmetrically $F_1(00)=q$. Thus $q$ is reached both after a pair history ending in $11\,0$ (age-$1$ value at least $1-\rho^2$) and after one ending in $00\,1$ (age-$1$ value at most $\rho^2$). Since $1-2\rho^2>2\epsilon$, no age-$1$ readout at $q$ is within $\epsilon$ of both, contradiction.
+\end{proof}
+
+Theorem~\ref{thm:stable-cover} requires a compatibility cover closed under every input transition. For example, rotate four states with successive scalar outputs $0,1/2,1,1/2$ and take $\epsilon=1/4$. Adjacent states stay compatible under every continuation; opposite states eventually differ by $1$. Two adjacent pairs cover the cycle, but the image of any pair forces the next pair into a closed cover, so all four pairs are required. A singleton-only cover also has four cells. A finite synthesis for the $[34,64]$ question must therefore enforce~\eqref{eq:cover-update} and justify its finite abstraction. Algebraic decomposition of transition systems offers another approach~\cite{krohn1965}.
+
+By contrast, whenever every block fiber is a singleton ($|P_x|=1$, so $F_0^L|_P=S$), the height-parity obstruction generalizes cleanly to every stride $L\ge 2$ and matches the full phase-counter bit width for all power-of-two strides.
+
+\begin{proposition}[General-stride lower bound for single-state block fibers]\label{prop:general-stride-single-fiber}
+Let $L\ge 2$, $0<\rho<1/3$, $m\ge 1$, $n=m+1\ge 2$, and $1-(1-\rho)\rho^{L-1}\le 2\epsilon<1-2\rho^L$ (a nonempty band of width $(1-3\rho)\rho^{L-1}>0$). Any clockless machine whose reachable $L$-block histories induce a singleton state per $n$-bit block label ($F_0^L|_P=S$ on $P\cong\{0,1\}^n$) must have at least
+\begin{equation}
+ |M|\ge 2^n+(L-1)(2^{n-1}-1)=(L+1)2^m-(L-1)
+ \label{eq:general-stride-lb}
+\end{equation}
+states. In particular, when $L=2^q$ and $m\ge q$, $|M|>2^{m+q}$ and at least $m+1+q=S_\epsilon^{\mathrm{clk}}(mL)+\log_2 L$ bits are required, matching the mod-$L$ phase-counter upper bound.
+\end{proposition}
+\begin{proof}
+Let $F=F_0$ on $M\supseteq P$, where $F^L(x)=S(x)$ for all $x\in P$, and let $u=0^{n-1}1$ be the unique height-$1$ element of $P$. Since $F^L(0^n)=0^n$, let $d\ge 1$ be the least positive integer with $F^d(0^n)\in P$; then $S(F^d(0^n))=F^L(F^d(0^n))=F^d(0^n)$ forces $F^d(0^n)=0^n$, so $d\mid L$.
+
+We claim that for every $x\in P$ with height $k=h(x)\ge 2$ and every $r\in\{1,\ldots,L-1\}$, we have $F^r(x)\notin P$. Suppose for contradiction $w=F^r(x)\in P$. Then $F^{Lk}(w)=F^r(F^{Lk}(x))=F^r(0^n)$. Because $w\in P$ and $F^L|_P=S$, the left side lies in $P$, so $F^r(0^n)\in P$, forcing $d\mid r$. Setting $G=F^d$, $L'=L/d\ge 2$, and $r'=r/d\in\{1,\ldots,L'-1\}$, we have $G^{L'}|_P=S$, $G(0^n)=0^n$, and $w=G^{r'}(x)\in P$. Applying $S^{k-1}=G^{L'(k-1)}$ gives $S^{k-1}(w)=G^{r'}(u)\in P$, whence $S(G^{r'}(u))=G^{r'}(0^n)=0^n$, so $G^{r'}(u)\in\{0^n,u\}$. If $G^{r'}(u)=u$, iterating $L'$ times gives $u=G^{L'r'}(u)=S^{r'}(u)=0^n$, impossible; thus $G^{r'}(u)=0^n$. Hence $S^{k-1}(w)=0^n$, so $S^{k-2}(w)\in\{0^n,u\}$. Applying $G^{L'-r'}$ to $S^{k-2}(w)$ produces $G^{L'(k-1)}(x)=u$. Yet $S^{k-2}(w)=0^n$ gives $G^{L'-r'}(0^n)=0^n\ne u$, while $S^{k-2}(w)=u$ forces $G^{L'-r'}(u)=u$, which iterated $L'$ times again yields $u=S^{L'-r'}(u)=0^n$, contradiction.
+
+Next, for $1\le r<s\le L-1$ and $x,x'\in P$ with $h(x),h(x')\ge 2$, we cannot have $F^r(x)=F^s(x')$: applying $F^{L-s}$ would give $F^{L-(s-r)}(x)=F^L(x')=S(x')\in P$, contradicting the claim above since $1\le L-(s-r)\le L-1$. Hence the $L-1$ intermediate sets $Q_r=\{F^r(x):x\in P,\,h(x)\ge 2\}$ ($r=1,\ldots,L-1$) are pairwise disjoint and disjoint from $P$. For each $r$, applying $F^{L-r}$ maps $Q_r$ onto $S(P)\setminus\{0^n\}$, which has size $2^{n-1}-1$, so $|Q_r|\ge 2^{n-1}-1$. Summing $|P|+\sum_{r=1}^{L-1}|Q_r|$ yields~\eqref{eq:general-stride-lb}. When $L=2^q$ and $m\ge q$, $(2^q+1)2^m-(2^q-1)=2^{m+q}+(2^m-2^q+1)>2^{m+q}$.
+\end{proof}
+
+\subsection{Fading influence is not fading task relevance}
+
+At $D=0$, capacity is independent of history length, consistent with remote-input attenuation in fading-memory theory~\cite{boyd1985}. As retrospective horizon $D$ grows, capacity grows even though forward dynamics stay contractive. A bit with negligible influence on $z_t$ can still strongly affect its own earlier state $z_{t-j}$. Forward contraction alone therefore never justifies discarding information under historical queries or rollbacks.
+
+At $\rho=1/2$, branch images touch and Theorem~\ref{thm:binary-capacity} still holds. For $\rho>1/2$, branch images overlap on an interval and the finite-word separation argument breaks down. Randomized average-error memory, constrained input languages, and stochastic input laws define distinct capacity questions.
+
+\subsection{Separated similarities: a family-level capacity law}
+
+Let $(X,d)$ be a compact metric space of diameter $R>0$. Each of $m\ge 2$ symbols acts by a similarity $F_a:X\to X$ with common ratio $0<\rho<1$, i.e., $d(F_a(x),F_a(y))=\rho\,d(x,y)$. Assume all symbol sequences are admissible and distinct images satisfy
+\begin{equation}
+ \dist(F_a(X),F_b(X))\ge\Delta>0\qquad(a\ne b).
+ \label{eq:separated-images}
+\end{equation}
+From a public initial state $x_0\in X$, the decoder approximates any state up to age $D$ in metric $d$.
+
+\begin{theorem}[Retrospective capacity for separated similarities]\label{thm:similarity}
+For sufficiently small $\epsilon$, the minimum fixed bit capacity obeys
+\begin{equation}
+ S_\epsilon(D)=D\log_2 m+\frac{\log m}{\log(1/\rho)}\log_2\frac{1}{\epsilon}+O(1),
+ \label{eq:similarity-capacity}
+\end{equation}
+where the additive constant depends on the fixed system but not on $D$ or $\epsilon$.
+\end{theorem}
+\begin{proof}
+For the upper bound, retain the latest $D+k$ symbols with $R\rho^k\le\epsilon$. To answer age $j\le D$, apply the $k$ symbols preceding $t-j$ to any fixed reference point in $X$, yielding error at most $R\rho^k\le\epsilon$. During startup, store the full shorter prefix and its length, answering exactly from $x_0$. Prefixes of length at most $D+k$ total $\sum_{r=0}^{D+k}m^r<m^{D+k+1}/(m-1)$ states, adding only $O(1)$ bits to $(D+k)\log_2 m$.
+
+For the lower bound, take length-$(D+k)$ histories with $\epsilon<\Delta/2$ and $\Delta\rho^{k-1}>2\epsilon$. If two histories differ in their last $D$ symbols, querying the instant immediately after a differing symbol yields gap at least $\Delta>2\epsilon$. If their last $D$ symbols match, find the newest differing symbol in the first $k$ positions: at that instant the gap is at least $\Delta$, and the shared suffix of at most $k-1$ similarities preserves separation at least $\Delta\rho^{k-1}>2\epsilon$ at age $D$. Thus all $m^{D+k}$ histories need distinct states. Matching upper and lower $k$ of order $\log(1/\epsilon)/\log(1/\rho)$ yields~\eqref{eq:similarity-capacity}.
+\end{proof}
+
+Both exact similarity and image separation are substantive hypotheses: overlapping images can collapse histories into fewer task classes, and merely Lipschitz contractions can merge states faster than similarities.
+
+\subsection[Overlapping dynamics and topological entropy]{Overlapping dynamics ($\rho>1/2$) and topological entropy}\label{sec:overlapping}
+
+For $\rho>1/2$, the maps $F_0(z)=\rho z$ and $F_1(z)=\rho z+(1-\rho)$ in~\eqref{eq:binary-process} form a Bernoulli-convolution iterated function system whose images $[0,\rho]$ and $[1-\rho,1]$ overlap~\cite{hutchinson1981,hochman2014}. Some overlap parameters admit exact finite-word collisions (for example, chronological histories $001$ and $110$ both yield $z_3=1-\rho=\rho^2\approx 0.381966$ at the inverse golden ratio $\rho=(\sqrt{5}-1)/2$), so Lemma~\ref{lem:binary-separation} fails. Nevertheless, interval covering of $[0,1]$ combined with a causally contracted grid accumulator settles the fine-error capacity up to an additive constant depending only on $\rho$.
+
+\begin{theorem}[Retrospective capacity in the overlapping regime]\label{thm:overlapping}
+Suppose $1/2<\rho<1$, $\epsilon>0$, and either $D=0$ or $2\epsilon<1-\rho$. Then
+\begin{equation}
+ D+\left\lceil\log_2\!\left\lceil\frac{1}{2\epsilon}\right\rceil\right\rceil
+ \;\le\; S_\epsilon^{\mathrm{clk}}(D)
+ \;\le\; S_\epsilon(D)
+ \;\le\; D+\left\lceil\log_2\!\left\lceil\frac{1}{2(1-\rho)\epsilon}\right\rceil\right\rceil.
+ \label{eq:overlapping-capacity}
+\end{equation}
+\end{theorem}
+\begin{proof}
+For the upper bound, partition $[0,1]$ into $N=\lceil 1/[2(1-\rho)\epsilon]\rceil$ equal bins and retain the midpoint of one bin. Nearest-midpoint rounding changes any point in the interval by at most $1/(2N)\le(1-\rho)\epsilon$. In addition, store the latest $D$ input bits, padded with zeros. The midpoint estimates the state just before those bits. Initialize it at the first midpoint, within $\epsilon$ of zero. On each input, advance the estimate by the bit leaving the register (the incoming bit if $D=0$), then round. The affine update stays in $[0,1]$ and contracts the previous error by $\rho$, so induction bounds the new error by $\rho\epsilon+1/(2N)\le\epsilon$, including during padding. To answer age $j$, replay the first $D-j$ register bits from the estimate. These steps can only contract the error. The machine uses $2^D N$ states.
+
+For the lower bound, since $\rho>1/2$ we have $F_0([0,1])\cup F_1([0,1])=[0,\rho]\cup[1-\rho,1]=[0,1]$. By induction on $N$, $\bigcup_{w\in\{0,1\}^N}F_w([0,1])=[0,1]$, where $F_w([0,1])=[z_N(w),z_N(w)+\rho^N]$. Hence every $y\in[0,1-\rho^N]$ admits a length-$N$ word $w$ with $y-\rho^N\le z_N(w)\le y$. Put $P=\lceil 1/(2\epsilon)\rceil$; then $(P-1)\cdot 2\epsilon<1$. Choose $N$ large enough that $(P-1)(2\epsilon+2\rho^N)\le 1-\rho^N$. For $i=0,\ldots,P-1$, set $y_i=i(2\epsilon+2\rho^N)$ and choose $w_i\in\{0,1\}^N$ with $z_N(w_i)\in[y_i-\rho^N,y_i]$. For $i<j$, $z_N(w_j)-z_N(w_i)\ge(2\epsilon+2\rho^N)-\rho^N>2\epsilon$.
+
+Append every $D$-bit suffix to each prefix $w_i$, producing $P\cdot 2^D$ histories of common length $N+D$. Suppose two histories share a memory state. Querying age $D$ forces their prefixes to coincide ($w_i=w_j$). If their $D$-bit suffixes differ (possible only when $D>0$), let $u$ be the earliest position of difference; their states at $u-1$ are identical, so at age $N+D-u\le D-1$ their states differ by $1-\rho>2\epsilon$, contradiction. Thus even a clocked machine needs at least $P\cdot 2^D$ states.
+\end{proof}
+
+\begin{corollary}[Phase transition at $\rho=1/2$ and subshift entropy]\label{cor:unified-capacity}
+Combining Theorems~\ref{thm:binary-capacity} and~\ref{thm:overlapping}, for every $\rho\in(0,1)$ and $0<2\epsilon<1-\rho$,
+\begin{equation}
+ S_\epsilon(D)=D+\min\!\left(1,\frac{1}{\log_2(1/\rho)}\right)\log_2\frac{1}{\epsilon}+O_\rho(1).
+ \label{eq:unified-capacity}
+\end{equation}
+\end{corollary}
+The coefficient of $\log_2(1/\epsilon)$ is the box dimension of the binary attractor, $\min\{1,\log 2/\log(1/\rho)\}$. At fixed fine tolerance, the horizon coefficient is the one bit per symbol of the full binary shift. In fact the width eventually increases by exactly one at each further age: delay a horizon-$D$ machine by one event and retain the last bit. For age $j>0$ query the delayed machine at $j-1$; for age zero apply the retained bit's affine update to its age-zero estimate. Initialize the extra bit to zero, which supplies an innocuous leading zero at startup (including for a machine using public time). Thus $S_\epsilon(D+1)\le S_\epsilon(D)+1$. The integer $S_\epsilon(D)-D$ is nonincreasing and bounded below by~\eqref{eq:overlapping-capacity}, hence eventually constant for fixed overlapping $\rho$ and fine $\epsilon$. This argument gives no onset horizon.
+
+There is also a clockless obstruction at $D=0$. Fix $0<2\epsilon<1$ and put $k=\min\{a:\rho^a\le 2\epsilon\}$. If the all-one histories of lengths $a<b\le k$ shared a state, a deterministic clockless machine would repeat that state at every length $a+j(b-a)$. Their true states range from $1-\rho^a$ to values arbitrarily close to $1$. Since $\rho^a>2\epsilon$, a common readout is impossible. Thus there are at least $k+1$ states. At fixed $\epsilon$ this and the midpoint upper bound give $S_\epsilon(0)=\log_2(1/(1-\rho))+O_\epsilon(1)$ as $\rho\uparrow1$. The argument compares different times and requires a clockless readout and update.
+
+For exact recall of a window of $D+1$ observable graph vertices, the Lean declaration \path{ObservableWindow.System.exact_minimum} counts reachable padded windows. In a reachable irreducible vertex shift with adjacency matrix $A$, the number of length-$D$ paths is of order $\lambda_{\max}(A)^D$, giving $D\log_2\lambda_{\max}(A)+O(1)$ bits. Reducible graphs may add polynomial factors: the absorbing graph $0\to0,\ 0\to1,\ 1\to1$, initially at $0$, has spectral radius $1$ and $D+2$ windows according to the position of the first $1$ (including no $1$). Hidden vertex labels or approximate readout of a contracted state require a separate distinguishability argument.
+
+\subsection{Temporal resolution, expected-risk lower bounds, and non-suffix separation}
+
+For~\eqref{eq:binary-process}, an $S$-bit suffix register answers age $j$ using $(S-j)_+$ preceding bits. Midpoint reconstruction (or $1/2$ when $j\ge S$) gives
+\begin{equation}
+ |\widehat z_{t-j}-z_{t-j}|\le\frac{1}{2}\rho^{(S-j)_+}.
+ \label{eq:resolution}
+\end{equation}
+For any valid query-age distribution $J$,
+\begin{equation}
+ \E\bigl[(\widehat z_{t-J}-z_{t-J})^2\bigr]\le\frac{1}{4}\E\bigl[\rho^{2(S-J)_+}\bigr].
+ \label{eq:expected-age}
+\end{equation}
+This pathwise upper bound links expected retrospective error to causal coding and directed information~\cite{neuhoff1982,massey1990,marzen2014}. Here $S$ counts the bits held at one time by a recursive memory. No rate is charged for a stream of messages from an encoder to a separate decoder. The next proposition supplies both an algorithm-independent conditional-entropy lower bound on expected MSE and a separation showing when non-suffix memories strictly beat contiguous shift registers.
+
+\begin{proposition}[Expected-MSE lower bound and non-suffix separation]\label{prop:expected-risk-bounds}
+Consider~\eqref{eq:binary-process} driven by i.i.d.\ $\operatorname{Bernoulli}(1/2)$ inputs $X_1,\ldots,X_t$ ($t\ge D+1$) and any causal $S$-bit memory with no uncounted side channel.
+\begin{enumerate}
+\item For $0<\rho<1$, suppose $J$ is uniform on $\{0,\ldots,D\}$ and independent of the entire input and encoder randomness. With $n=D+1$ and $p_*=h_2^{-1}(\pos{1-S/n})$, where the inverse of binary entropy takes values in $[0,1/2]$,
+\begin{equation}
+ \E[(Z_{t-J}-\widehat Z_{t-J})^2]\ \ge\ \tfrac12(1-\rho)^2 p_* .
+ \label{eq:fano-mse}
+\end{equation}
+At fixed $\rho$ this stays positive under a fixed fractional deficit $S/n\le 1-\alpha$, $\alpha>0$. With $S=D$ and $D\to\infty$, the suffix bound~\eqref{eq:expected-age} is at most $1/[4(D+1)(1-\rho^2)]$.
+\item For the stationary, two-sided version of the same process, set $S\ge4$ and $J=S$ (so $D\ge S$). An $S$-bit suffix has minimum MSE $(1-\rho)/[4(1+\rho)]$. A clockless register holding $S-1$ even-time sample bits and one phase bit, after it fills, improves on this by at least $(1-\rho)^2\rho^2/4$. When $u=t-S$ is even the improvement is at least $(1-\rho)^2/4$.
+\end{enumerate}
+\end{proposition}
+\begin{proof}
+For each $i=t-D,\ldots,t$, reveal $X_{<i}=(X_1,\ldots,X_{i-1})$ to the decoder in addition to $M_t$. Put $q_i=\Pr(X_i=1\mid M_t,X_{<i})$. The extra information determines $Z_{i-1}$, so conditional variance gives a lower bound $(1-\rho)^2\E[q_i(1-q_i)]$ on the original risk at $i$. Write $e_i=\min(q_i,1-q_i)$; then $q_i(1-q_i)\ge e_i/2$. Conditional on the pre-window history the $n$ bits have entropy $n$, and $M_t$ supplies at most $S$ bits. The chain rule gives $\sum_i\E[h_2(e_i)]\ge n-S$. Concavity and monotonicity on $[0,1/2]$ imply $\sum_i\E[e_i]/n\ge p_*$. Independence of $J$ makes the query risk the arithmetic mean of these fixed-age risks.
+
+For part 2, the suffix bits are independent of $Z_u$. Its stationary variance is the sum of the innovation variances, $(1-\rho)^2\sum_{a\ge0}\rho^{2a}/4$. Let $i=2\lfloor u/2\rfloor$ and $a=u-i$. The newest sampled even index is $2\lfloor t/2\rfloor$, at most $\lceil S/2\rceil\le S-2$ sample positions after $i$, so $X_i$ is retained. The estimate $1/2+(1-\rho)\rho^a(X_i-1/2)$ uses the phase and one retained bit. Independence removes exactly $(1-\rho)^2\rho^{2a}/4$ from the suffix risk. With the original initialization $Z_0=0$, $\operatorname{Var}(Z_u)=(1-\rho)(1-\rho^{2u})/[4(1+\rho)]$; at $S=4,t=5$ the target depends only on $X_1$, which neither register has seen in its retained positions. Strict gain at every startup step would be false.
+\end{proof}
+
+\section{Learning a distribution of future memory demands}\label{sec:demand}
+
+An expected-risk design problem requires a distribution over future queries, which may be unknown and nonstationary. The distribution of stored events is no substitute: frequent events can be rarely queried, and a single rare decision can drive many later queries.
+
+Let an observed demand be $Z_i=(Q_i,J_i)$, optionally augmented with required tolerance or temporal semantics. Here $J_i$ is the age of the \emph{information} requested at query $i$, whereas at learning time $t$, $t-i$ is the age of the \emph{demand observation}. Recent queries about an old decision constitute fresh evidence of demand for old information. The analysis below assumes demand descriptors and loss semantics are observed directly; inferring them from ambiguous text adds a separate error term.
+
+\subsection{Weighted empirical and representative measures}
+
+Given deterministic weights $w_{t,i}\ge 0$ summing to $1$, define the weighted empirical demand measure
+\begin{equation}
+ \overline P_t=\sum_{i=1}^t w_{t,i}\delta_{Z_i}.
+ \label{eq:empirical}
+\end{equation}
+Given representatives $c_1,\ldots,c_K$ and assignments $a_i\in\{1,\ldots,K\}$, define the compressed representative measure
+\begin{equation}
+ \widehat P_t=\sum_{j=1}^K\pi_j\delta_{c_j},\qquad \pi_j=\sum_{i:a_i=j}w_{t,i}.
+ \label{eq:representative-measure}
+\end{equation}
+In a metric space $(\mathcal Z,d)$, its realized weighted squared distortion is
+\begin{equation}
+ \mathcal D_t=\sum_{i=1}^t w_{t,i}d(Z_i,c_{a_i})^2.
+ \label{eq:demand-distortion}
+\end{equation}
+Coupling each observation to its representative yields $W_2^2(\overline P_t,\widehat P_t)\le\mathcal D_t$ whenever the Wasserstein distance is defined~\cite{canas2012}. We use this coupling directly without requiring globally optimal clustering.
+
+\subsection{Exponential moving-average clustering and clock separation}
+
+The e-means clustering algorithm~\cite{emeans2026} maintains moving averages of assigned sums and counts over optimization iterations $b$:
+\begin{equation}
+ S_j^{b+1}=(1-\alpha_b)S_j^b+\alpha_b s_j^b,\qquad
+ N_j^{b+1}=(1-\alpha_b)N_j^b+\alpha_b n_j^b,\qquad
+ c_j^{b+1}=S_j^{b+1}/N_j^{b+1},
+ \label{eq:ema-clustering}
+\end{equation}
+where $s_j^b,n_j^b$ are minibatch statistics. Three parameters remain distinct: $\alpha_b$ governs fitting iterations, $\lambda$ below discounts older query observations, and $\rho$ in Section~\ref{sec:capacity} governs state dynamics. Replaying observations advances optimization time without making past events newer, and optimizer pseudocounts or revival heuristics are not automatically calibrated masses $\pi_j$. Moreover, arithmetic centroids require a meaningful evaluation domain: for discrete tasks, representatives must be valid tasks or paired with an explicitly justified loss extension.
+
+\subsection{Task-defined geometry and quantization risk}
+
+Let $\Theta$ be a family of candidate memory designs, with fixed loss functions $\ell_\theta:\mathcal Z\to[0,1]$ and risk $R_P(\theta)=\E_{Z\sim P}[\ell_\theta(Z)]$. When $\ell_\theta$ is a proved surrogate rather than literal loss, all conclusions refer to the surrogate unless linked to actual loss.
+
+\begin{proposition}[Task-risk distortion from representatives]\label{prop:demand-quantization}
+If every $\ell_\theta$ is $L$-Lipschitz on the observations and representatives, then
+\begin{equation}
+ \sup_{\theta\in\Theta}\bigl|R_{\overline P_t}(\theta)-R_{\widehat P_t}(\theta)\bigr|
+ \le L\sqrt{\mathcal D_t}.
+ \label{eq:demand-risk-bound}
+\end{equation}
+\end{proposition}
+\begin{proof}
+For every $\theta\in\Theta$,
+$\bigl|R_{\overline P_t}(\theta)-R_{\widehat P_t}(\theta)\bigr|
+\le\sum_i w_{t,i}|\ell_\theta(Z_i)-\ell_\theta(c_{a_i})|
+\le L\sum_i w_{t,i}d(Z_i,c_{a_i})\le L\sqrt{\mathcal D_t}$
+by weighted Cauchy--Schwarz.
+\end{proof}
+
+One canonical task geometry is the pseudometric
+\begin{equation}
+ d_\Theta(z,z')=\sup_{\theta\in\Theta}|\ell_\theta(z)-\ell_\theta(z')|,
+ \label{eq:task-geometry}
+\end{equation}
+which makes every $\ell_\theta$ $1$-Lipschitz. Euclidean clustering then requires an embedding with controlled distortion of $d_\Theta$. Task-sensitive quantization has precedents in score-aware anisotropic quantization~\cite{guo2020}.
+
+\subsection{A finite-family guarantee under distribution drift}
+
+Assume $\Theta$ is predetermined and finite with $|\Theta|=M$. Let $Z_i\sim P_i$ be independent (not necessarily identically distributed) demands, weights $w_{t,i}$ deterministic, and losses $\ell_\theta\in[0,1]$ fixed and $L$-Lipschitz. Assume the task-relevant drift condition~\cite{mohri2012}
+\begin{equation}
+ \sup_{\theta\in\Theta}\bigl|R_{P_{i+1}}(\theta)-R_{P_i}(\theta)\bigr|\le v.
+ \label{eq:drift-assumption}
+\end{equation}
+Define
+\begin{equation}
+ n_{\mathrm{eff}}=\frac{1}{\sum_{i=1}^t w_{t,i}^2},\qquad
+ A_t=\sum_{i=1}^t w_{t,i}(t+1-i),\qquad
+ \eta_t=\sqrt{\frac{\log(2M/\delta)}{2n_{\mathrm{eff}}}},
+ \label{eq:effective-sample}
+\end{equation}
+with natural logarithm in $\eta_t$. Suppose the selected design $\widehat\theta$ satisfies
+\begin{equation}
+ R_{\widehat P_t}(\widehat\theta)\le\min_{\theta\in\Theta}R_{\widehat P_t}(\theta)+\xi
+ \label{eq:approx-choice}
+\end{equation}
+for optimization tolerance $\xi\ge 0$.
+
+\begin{theorem}[Selection from compressed, drifting demands]\label{thm:demand}
+For a fixed time $t$ and $\delta\in(0,1)$, with probability at least $1-\delta$,
+\begin{equation}
+ \boxed{
+ R_{P_{t+1}}(\widehat\theta)-\min_{\theta\in\Theta}R_{P_{t+1}}(\theta)
+ \le 2\bigl[vA_t+\eta_t+L\sqrt{\mathcal D_t}\bigr]+\xi.
+ }
+ \label{eq:demand-selection}
+\end{equation}
+The representative measure may be fitted on the observed demands themselves; its realized distortion enters the bound pathwise.
+\end{theorem}
+\begin{proof}
+Telescoping~\eqref{eq:drift-assumption} gives $\bigl|R_{P_{t+1}}(\theta)-\sum_i w_{t,i}R_{P_i}(\theta)\bigr|\le vA_t$ for each $\theta$. Weighted Hoeffding's inequality~\cite{hoeffding1963} yields
+\[
+ \Prob\!\left(\left|\sum_{i=1}^t w_{t,i}\bigl[\ell_\theta(Z_i)-\E\ell_\theta(Z_i)\bigr]\right|>a\right)
+ \le 2\exp\!\left(-\frac{2a^2}{\sum_i w_{t,i}^2}\right).
+\]
+A union bound over the $M$ candidates controls simultaneous sampling error by $\eta_t$ with probability at least $1-\delta$. Because Proposition~\ref{prop:demand-quantization} holds pathwise, on this event $\sup_\theta|R_{P_{t+1}}(\theta)-R_{\widehat P_t}(\theta)|\le b_t:=vA_t+\eta_t+L\sqrt{\mathcal D_t}$. Letting $\theta^*$ minimize $R_{P_{t+1}}$ gives
+\[
+ R_{P_{t+1}}(\widehat\theta)\le R_{\widehat P_t}(\widehat\theta)+b_t
+ \le R_{\widehat P_t}(\theta^*)+\xi+b_t
+ \le R_{P_{t+1}}(\theta^*)+\xi+2b_t.
+\]
+\end{proof}
+
+The four terms isolate temporal drift, finite sampling, empirical-measure quantization, and optimization error. Reducing $\mathcal D_t$ tightens the upper bound without guaranteeing improvement on every realized draw (compare Proposition~\ref{prop:distortion-counterexample}). Independence across queries is a strong assumption for interactive sessions; adaptive weights, changing candidate sets, dependent queries, and anytime guarantees require martingale or mixing analyses.
+
+\noindent\emph{Lean.} \texttt{Concentration.selection\_high\_probability} formalizes the outer probability bound for a fixed comparator, and \texttt{Demand.selection\_common\_shift} verifies that any candidate-independent risk offset cancels so excess risk stays at most $\xi$.
+
+\subsection{Exponential weighting: finite-time and asymptotic formulas}
+
+For normalized exponential weights
+\begin{equation}
+ w_{t,i}=\frac{(1-\lambda)\lambda^{t-i}}{1-\lambda^t},\qquad 0<\lambda<1,
+ \label{eq:ema-weights}
+\end{equation}
+direct summation gives
+\begin{equation}
+ n_{\mathrm{eff}}=\frac{1+\lambda}{1-\lambda}\frac{1-\lambda^t}{1+\lambda^t},\qquad
+ A_t=\frac{1}{1-\lambda}-\frac{t\lambda^t}{1-\lambda^t}.
+ \label{eq:ema-neff-age}
+\end{equation}
+In the long-horizon limit, the drift-plus-sampling sum becomes
+\begin{equation}
+ \frac{v}{1-\lambda}+\sqrt{\frac{1-\lambda}{2(1+\lambda)}\log\frac{2M}{\delta}}.
+ \label{eq:drift-noise}
+\end{equation}
+Setting $h=1-\lambda\ll 1$ and treating $\mathcal D_t$ as fixed gives the surrogate $v/h+\frac12\sqrt{h\log(2M/\delta)}$, whose interior minimizer scales as
+\[
+ h\asymp\left(\frac{v^2}{\log(2M/\delta)}\right)^{1/3}.
+\]
+Finite horizon $t$, unknown drift $v$, boundary saturation, and coupling between $\mathcal D_t$ and $\lambda$ can shift this optimum.
+
+\subsection{Dependent demands, anytime validity, and unknown drift}\label{sec:martingale-demand}
+
+Interactive sessions violate independence: a user's next query depends on earlier queries and answers. Replacing Hoeffding's inequality in Theorem~\ref{thm:demand} with conditional martingale concentration removes the independence hypothesis at zero cost in the constant, and a time-uniform union bound yields anytime validity~\cite{ramdas2023}.
+
+\begin{theorem}[Anytime-valid martingale selection under dependent demands]\label{thm:martingale-demand}
+Let $\mathcal F_i=\sigma(Z_1,\ldots,Z_i)$ be the query filtration and let $P_i=\mathcal L(Z_i\mid\mathcal F_{i-1})$ be the conditional law of $Z_i$ given past demands (not necessarily independent). Assume fixed $L$-Lipschitz losses $\ell_\theta\in[0,1]$ over finite $\Theta$ ($|\Theta|=M$), deterministic weight triangular array $w_{t,i}\ge 0$ ($\sum_{i=1}^t w_{t,i}=1$), and conditional drift $\sup_{\theta\in\Theta}|R_{P_{i+1}}(\theta)-R_{P_i}(\theta)|\le v$ almost surely. Put
+\[
+ \widetilde\eta_t=\sqrt{\frac{\log(\pi^2 M t^2/(3\delta))}{2 n_{\mathrm{eff}}(t)}},\qquad
+ n_{\mathrm{eff}}(t)=\frac{1}{\sum_{i=1}^t w_{t,i}^2}.
+\]
+Then, with probability at least $1-\delta$, simultaneously for every time $t\ge 1$ (and therefore at any data-dependent stopping time), any $\xi$-optimal choice $\widehat\theta_t$ under $\widehat P_t$ satisfies
+\begin{equation}
+ R_{P_{t+1}}(\widehat\theta_t)-\min_{\theta\in\Theta}R_{P_{t+1}}(\theta)
+ \le 2\bigl[v A_t+\widetilde\eta_t+L\sqrt{\mathcal D_t}\bigr]+\xi.
+ \label{eq:martingale-selection}
+\end{equation}
+\end{theorem}
+\begin{proof}
+Fix $t\ge 1$ and $\theta\in\Theta$. Set $X_i=\ell_\theta(Z_i)-R_{P_i}(\theta)$. Conditionally on $\mathcal F_{i-1}$, $\E[X_i\mid\mathcal F_{i-1}]=0$ and $X_i$ lies in the predictable interval $[-R_{P_i}(\theta),1-R_{P_i}(\theta)]$ of width $1$. Conditional Hoeffding's lemma gives $\E[\exp(s w_{t,i} X_i)\mid\mathcal F_{i-1}]\le\exp(s^2 w_{t,i}^2/8)$ for every $s\in\mathbb R$. Iterating conditional expectations yields $\E[\exp(s\sum_{i=1}^t w_{t,i} X_i)]\le\exp(\frac{s^2}{8}\sum_{i=1}^t w_{t,i}^2)$, so Chernoff optimization recovers the exact same tail $2\exp(-2a^2 n_{\mathrm{eff}}(t))$ without independence. Applying a union bound over $\theta\in\Theta$ and $t\ge 1$ with failure budget $\delta_t=\frac{6\delta}{\pi^2 t^2}$ ($\sum_{t=1}^\infty\delta_t=\delta$) bounds $\sup_\theta|\sum_i w_{t,i} X_i|\le\widetilde\eta_t$ simultaneously for all $t\ge 1$. Combining with pathwise conditional-drift telescoping and Proposition~\ref{prop:demand-quantization} yields~\eqref{eq:martingale-selection}.
+\end{proof}
+
+Two operational issues remain outside Theorem~\ref{thm:martingale-demand}. First, choosing $\lambda$ in~\eqref{eq:drift-noise} requires knowing the drift rate $v$; when $v$ is unknown, the bound does not select the discount. For $R$ prespecified discount schedules a union bound replaces $M$ by $MR$ inside the logarithm. Selecting a schedule competitive with the best one in hindsight requires a separate comparator, feedback model and regret analysis, as in tracking-expert methods~\cite{herbster1998}. Even at zero drift the displayed time-uniform radius grows without bound for a fixed exponential discount, since $n_{\mathrm{eff}}(t)$ stays bounded. Second, if the chosen memory design $\widehat\theta_t$ alters the future demand law $P_{t+1}$ itself, the problem enters performative prediction~\cite{perdomo2020}, where performative stability ($\widehat\theta$ optimal for $P(\widehat\theta)$) and performative optimality ($\arg\min_\theta R_{P(\theta)}(\theta)$) diverge.
+
+\section{Task-aware allocation and irreversible forgetting}\label{sec:allocation}
+
+\subsection{Linking demand learning to retrospective capacity}
+
+For the binary process~\eqref{eq:binary-process}, extend the proved squared-error surrogate~\eqref{eq:expected-age} to real ages $j\ge 0$:
+\begin{equation}
+ g_S(j)=\frac{1}{4}\rho^{2(S-j)_+}.
+ \label{eq:surrogate}
+\end{equation}
+The function $g_S$ is continuous, constant on $[S,\infty)$, and globally $L_\rho$-Lipschitz with $L_\rho=|\log\rho|/2$. Hence any representative age distribution obeys
+\begin{equation}
+ \bigl|\E_{\overline P_t}g_S(J)-\E_{\widehat P_t}g_S(J)\bigr|
+ \le\frac{|\log\rho|}{2}\sqrt{\mathcal D_t}.
+ \label{eq:age-quantization}
+\end{equation}
+Evaluating $g_S$ at a fractional centroid evaluates a continuous surrogate, not a fractional-time event. Theorem~\ref{thm:demand} then applies directly to any finite family of candidate allocations.
+
+Demand learning becomes consequential when capacity must be split across competing processes or charged directly. For multiple independent contractive processes with local clocks and demand $(R,J)$ selecting process $R$ and age $J$, an allocation $\mathbf s$ with $\sum_r s_r\le S$ attains the expected-error surrogate
+\begin{equation}
+ \E\!\left[\frac{1}{4}\rho_R^{2(s_R-J)_+}\right].
+ \label{eq:multiple-processes}
+\end{equation}
+Control bits identifying the allocation belong to the memory budget, and shared dependencies across processes can make independent per-process registers suboptimal.
+
+\subsection{Demand-model storage and finite precision}
+
+The persistent capacity bill sums
+\begin{equation}
+ S_{\mathrm{total}}=S_{\mathrm{history}}+S_{\mathrm{demand}}+S_{\mathrm{controller}}.
+ \label{eq:budget-split}
+\end{equation}
+Storing $K$ centroids in $d$ dimensions at $b$ bits per coordinate and $b_\pi$ bits per mass uses $K(db+b_\pi)$ payload bits before index and estimator state.
+
+Suppose exact normalized masses $\pi$ and encoded normalized masses $\widetilde\pi$ pair with locations satisfying $d(c_j,\widetilde c_j)\le\eta$. For $L$-Lipschitz losses in $[0,1]$,
+\begin{equation}
+ \left|\sum_j\pi_j\ell_\theta(c_j)-\sum_j\widetilde\pi_j\ell_\theta(\widetilde c_j)\right|
+ \le L\eta+\frac{1}{2}\|\pi-\widetilde\pi\|_1.
+ \label{eq:finite-precision}
+\end{equation}
+Moving locations at fixed $\pi$ contributes at most $L\eta$, and replacing $\pi$ by $\widetilde\pi$ on a $[0,1]$-valued function contributes at most $\TV(\pi,\widetilde\pi)=\frac12\|\pi-\widetilde\pi\|_1$. This term adds directly to $b_t$ in Theorem~\ref{thm:demand} or Theorem~\ref{thm:martingale-demand}.
+
+\begin{proposition}[Explicit finite-bit demand quantization on the simplex]\label{prop:simplex-quantization}
+Suppose $K\ge1$ representatives lie in $[0,1]^d$. With $b$ bits per coordinate and a mass lattice of denominator $M=2^{b_\pi}$, the location and mass vectors can be stored in
+\[
+ Kdb+\left\lceil\log_2 \binom{M+K-1}{K-1}\right\rceil
+\]
+bits using a joint code for the masses on the type lattice~\cite{reznik2010}. For any $[0,1]$-valued $L$-Lipschitz loss, the encoded expectation satisfies
+\begin{equation}
+ \left|\sum_{j=1}^K\pi_j\ell_\theta(c_j)-\sum_{j=1}^K\widetilde\pi_j\ell_\theta(\widetilde c_j)\right|
+ \le L\sqrt d\,2^{-b-1}+\frac{\lfloor K^2/4\rfloor}{KM}.
+ \label{eq:explicit-demand-bits}
+\end{equation}
+\end{proposition}
+\begin{proof}
+Nearest midpoints of $2^b$ equal intervals incur at most $2^{-b-1}$ error per coordinate. Floor each $M\pi_j$, then round up the $r$ largest fractional remainders, where the remainders sum to the integer $r$. The resulting counts form a weak composition of $M$ into $K$ parts; its rank among the $\binom{M+K-1}{K-1}$ compositions encodes it, including an atom of mass one. If $r=0$ there is no mass error. Otherwise the top $r$ remainders sum to at least $r^2/K$ by comparison with the overall mean. Thus the positive rounding error, equal to total variation, is at most
+\[
+ \frac{r-r^2/K}{M}\le\frac{\lfloor K^2/4\rfloor}{KM}.
+\]
+Substituting into~\eqref{eq:finite-precision} gives~\eqref{eq:explicit-demand-bits}.
+\end{proof}
+
+Proposition~\ref{prop:simplex-quantization} turns~\eqref{eq:budget-split} into an explicit bit-allocation tradeoff between $S_{\mathrm{demand}}$ and $S_{\mathrm{history}}=S_{\mathrm{total}}-S_{\mathrm{demand}}-S_{\mathrm{controller}}$, though sharp lower bounds for learning an unknown demand distribution inside a finite-state automaton belong to finite-memory hypothesis testing and time--space learning theory~\cite{hellman1970,raz2018}. For a small fixed family $\Theta$ with directly observable candidate losses, tracking weighted mean losses per design can be cheaper than storing a full representative distribution.
+
+\subsection{Exact cost of switching after compression}\label{sec:migration}
+
+Suppose the active design retains $o(h)$ after history $h$, and a candidate design would have retained $n(h)$ in a finite alphabet. From $o(h)$ alone, a decoder cannot separate histories sharing that old state.
+
+\begin{theorem}[Auxiliary bits for exact migration]\label{thm:migration}
+For each reachable old state $u$, define the fiber $F_u=\{n(h):o(h)=u\}$. A fixed-width message of $b$ bits computed from the history suffices to recover $n(h)$ from $o(h)$ for every history if and only if $|F_u|\le 2^b$ for every reachable $u$. If $o$ and $n$ are fixed deterministic recursive machines, the same $b$ bits can be maintained online from initialization using only the current old state, auxiliary bits, and incoming event.
+\end{theorem}
+\begin{proof}
+With $u$ fixed, picking one witness history for each member of $F_u$ forces distinct $b$-bit messages, so $|F_u|\le 2^b$. Conversely, indexing each fiber injectively into $\{0,1\}^b$ enables exact decoding from $(u,\text{code})$. For online maintenance, initialize the code at $\varepsilon$; on each event, decode the current $n(h)$, advance both $o$ and $n$, and store the fiber code of the updated $n(hx)$ within $F_{o(hx)}$. Induction yields exact recovery at every prefix, and any online scheme induces a static history message, preserving the lower bound.
+\end{proof}
+
+\begin{corollary}[Switching to any member of a finite portfolio]\label{cor:portfolio}
+For a fixed finite family $(n_i)_{i\in I}$ of finite-state recursive designs, a single $b$-bit auxiliary register permits switching to any member after any history if and only if
+\[
+ \bigl|\{(n_i(h))_{i\in I}:o(h)=u\}\bigr|\le 2^b\qquad\text{for every reachable }u.
+\]
+\end{corollary}
+\begin{proof}
+Apply Theorem~\ref{thm:migration} to the coordinatewise product machine $(n_i)_{i\in I}$.
+\end{proof}
+
+Because only jointly reachable vectors are counted, correlated designs share auxiliary storage. For example, if $o$ collapses the one-event histories $0$ and $1$ while $n$ records the latest bit, $|F_u|=2$ and one auxiliary bit is necessary and sufficient; forecasting that $n$ will be chosen supplies no information about which input occurred. Lookup tables, transition compute, and demand-learner state remain separate costs.
+
+\noindent\emph{Lean.} \texttt{Migration.bits\_iff\_fiber\_bound}, \texttt{Migration.online\_bits\_iff\_fiber\_bound}, and \texttt{Migration.portfolio\_bits\_iff} formalize Theorem~\ref{thm:migration} and Corollary~\ref{cor:portfolio}.
+
+Theorem~\ref{thm:migration} prices \emph{zero-lag} exact switching. In a running system that switches infrequently, paying persistent auxiliary bits at every step can be avoided by tolerating a finite burn-in period after a switch, casting adaptation as an online switching-cost or metrical-task-system problem~\cite{borodin1992}.
+
+\begin{proposition}[Lazy burn-in switching cost versus eager auxiliary bits]\label{prop:lazy-migration}
+Consider the binary process~\eqref{eq:binary-process} switching at time $t_0$ from a width-$S_1$ suffix register to a wider width-$S_2$ suffix register ($S_2>S_1$).
+\begin{itemize}
+\item \emph{Eager (zero-lag) migration} requires exactly $S_2-S_1$ persistent auxiliary bits before $t_0$ and incurs zero excess error after $t_0$.
+\item \emph{Lazy (burn-in) migration} requires $0$ auxiliary bits before $t_0$, widens the register at $t_0$, and fills the extra $S_2-S_1$ slots from incoming events. At step $t_0+\tau$ ($\tau\ge 0$), the expected excess squared error of its midpoint answers over the pre-warmed midpoint answers is bounded by
+\begin{equation}
+ \Delta_{\mathrm{burn}}(\tau)
+ \le\frac{1}{4}\E\!\left[\rho^{2(\min\{S_1+\tau,S_2\}-J)_+}-\rho^{2(S_2-J)_+}\right],
+ \label{eq:burn-in}
+\end{equation}
+which vanishes identically for all $\tau\ge S_2-S_1$, yielding total cumulative switching cost at most $\frac{1}{4}(S_2-S_1)$.
+\end{itemize}
+\end{proposition}
+\begin{proof}
+Every $S_1$-bit suffix admits $2^{S_2-S_1}$ extensions to an $S_2$-bit suffix, so $|F_u|=2^{S_2-S_1}$ and Theorem~\ref{thm:migration} gives the eager cost. At lag $\tau$ the lazy decoder holds the latest $s=\min\{S_1+\tau,S_2\}$ bits. At a given query age $j$, the fine register's target interval of width $b=\rho^{(S_2-j)_+}$ lies inside the lazy interval of width $a=\rho^{(s-j)_+}$. Their midpoints differ by $d\le(a-b)/2$, and the target lies within $b/2$ of the fine midpoint. Subtracting the two realized squared errors gives an excess of at most $d^2+bd\le(a^2-b^2)/4$. Averaging over any query law gives~\eqref{eq:burn-in}. Charging at most $1/4$ per transient step proves the cumulative bound.
+\end{proof}
+
+\subsection{Robustness to unexpected queries}
+
+To protect rare tasks, minimize worst-case risk $\min_\theta\sup_{P\in\mathcal P_t}R_P(\theta)$ over a declared ambiguity set $\mathcal P_t$, or reserve capacity for explicit worst-case guarantees before allocating the remaining bits by estimated demand.
+
+\section{Information loss, adaptive acquisition, and revision-consistent verification}\label{sec:access}
+
+Persistent storage and active context are separate bottlenecks. This section connects a pipeline information decomposition to adaptive acquisition and to an executable revision-consistent verification contract.
+
+\subsection{A four-stage log-loss pipeline identity}\label{sec:pipeline}
+
+Let $H$ be the complete available history, $Q$ a query, and $Y$ its target answer. Let $A$ denote all admitted persistent history-dependent state (archives, indexes, metadata), $E$ the complete acquired evidence transcript (including any initially visible summary and routing/stopping trace), and $C$ the active context supplied to a frozen reader $p_\theta(\cdot\mid C,Q)$. For a pure-memory pipeline, assume the conditional Markov chain
+\begin{equation}
+ Y\longrightarrow H\longrightarrow A\longrightarrow E\longrightarrow C\qquad\text{given }Q.
+ \label{eq:pipeline-markov}
+\end{equation}
+
+\begin{proposition}[Four-stage log-loss identity]\label{prop:loss-pipeline}
+Assume a discrete target $Y$ with finite entropy and conditioning variables in standard Borel spaces with regular conditional laws,~\eqref{eq:pipeline-markov}, and base-two logarithms. Then
+\begin{align}
+ &\E[-\log_2 p_\theta(Y\mid C,Q)]-\Ent(Y\mid H,Q)\nonumber\\
+ &\quad=I(Y;H\mid A,Q)+I(Y;A\mid E,Q)+I(Y;E\mid C,Q)\nonumber\\
+ &\qquad+\E\,\KL_2\bigl(P(Y\mid C,Q)\,\|\,p_\theta(\cdot\mid C,Q)\bigr).
+ \label{eq:loss-pipeline}
+\end{align}
+The reader-divergence term is infinite if $p_\theta$ assigns zero probability to a positive-probability target.
+\end{proposition}
+\begin{proof}
+Expected log loss equals $\Ent(Y\mid C,Q)$ plus the expected conditional KL divergence. Telescoping $\Ent(Y\mid C,Q)-\Ent(Y\mid H,Q)$ through $A$ and $E$ and applying conditional independence from~\eqref{eq:pipeline-markov} identifies the three differences as the displayed conditional mutual informations.
+\end{proof}
+
+The four terms separate admission/storage loss, evidence-acquisition loss, context-packing loss, and reader error. This diagnostic identity applies standard entropy and information-bottleneck relations~\cite{tishby1999}; its terms are not directly estimable from small natural-language benchmarks, but controlled interventions supplying ground-truth state, evidence, or decoding can isolate individual bottlenecks. For a single compressed view $Z$ with ideal decoding, $\Risk(Z)-\Risk(H)=I(Y;H\mid Z,Q)$, and additional archival evidence $F$ satisfying $I(Y;F\mid H,Z,Q)=0$ reduces excess log loss by $I(Y;F\mid Z,Q)$.
+
+Two caveats govern usage. First, \emph{queries and answers are distinct random variables}: for $n$ independent fair history bits $H_1,\ldots,H_n$ and an independent uniform coordinate $Q$, $I(H;Q)=0$ yet $Y=H_Q$ requires one bit given $Q$. The target must describe the answer or decision, not the query string. Second, \emph{fresh external observations change the comparator}: without~\eqref{eq:pipeline-markov}, telescoping subtracts the innovation terms
+\begin{equation}
+ I(Y;A\mid H,Q)+I(Y;E\mid A,Q)+I(Y;C\mid E,Q)
+ \label{eq:pipeline-innovation}
+\end{equation}
+from the right-hand side of~\eqref{eq:loss-pipeline}. If a live tool observes $E=Y$ outside $H$, reading can outperform the history-only baseline.
+
+\subsection{Information order, refinement, and compatibility certificates}
+
+For deterministic views $V=f(H)$ and $V'=g(H)$, write $V\preceq V'$ if $f=d\circ g$ for some decoder $d$. The pair $(V,V')$ is a common refinement in the partition order (generally not a distributive lattice). For stochastic channels, Blackwell garbling gives the corresponding decision-theoretic dominance over all priors and losses~\cite{blackwell1953}, though general experiments do not form a lattice~\cite{bertschinger2014} and successive refinement at every rate is not universal~\cite{equitz1991}. A longer regenerated prose summary need not refine a shorter one, and keeping a source archive externally does not place its distinctions in active context.
+
+For a deterministic view $V=f(H)$, its exact compatibility set is $\Gamma_V(z)=\{h:f(h)=z\}$. More generally, a sound compatibility set $\Gamma$ contains the true admitted history $h^*$, and certified refinement produces $\Gamma'\subseteq\Gamma$ with $h^*\in\Gamma'$. Defining
+\[
+ \operatorname{Ans}_q(\Gamma)=\{\tau_q(h):h\in\Gamma\},
+\]
+a singleton certifies an exact answer about the admitted record and an empty set detects inconsistent constraints. Soundness must follow from the representation or a verified procedure, not from fluent prose or uncalibrated confidence scores. Appendix~\ref{app:certificates} states a corresponding regret certificate over full-history posteriors.
+
+\subsection{Complementarity and sequential acquisition}
+
+\begin{proposition}[Individual relevance scores can miss all useful information]\label{prop:parity}
+Let $U,V$ be independent fair bits and $Y=U\oplus V$. Then
+\[
+ I(Y;U)=I(Y;V)=0,\qquad I(Y;U,V)=1.
+\]
+Under zero-one loss, initial Bayes error is $1/2$, reading either bit leaves error $1/2$, and reading both reduces it to $0$. When each read costs $c\in(0,1/4)$, joint acquisition is strictly beneficial while a one-step positive-gain stopping rule reads neither bit.
+\end{proposition}
+The statement follows from parity's uniform conditional distribution given one bit and determinism given both; the $k$-bit version defeats any lookahead strictly shorter than $k$ when $c<1/(2k)$.
+
+In general, let $s$ be a sufficient accessible state for the conditional joint law of $Y$ and all future observation responses, and let $b$ be remaining finite budget. With cost $c(s,a)$ in loss units and positive budget consumption $g(s,a)$, optimal sequential acquisition obeys
+\begin{align}
+ V(s,q,b)&=\min\left\{R_q(s),\min_{a:g(s,a)\le b}V_a(s,q,b)\right\},\nonumber\\
+ V_a(s,q,b)&=c(s,a)+\E_O\bigl[V(T(s,a,O),q,b-g(s,a))\bigr],
+ \label{eq:acquisition-bellman}
+\end{align}
+where $R_q(s)$ is the Bayes risk of stopping now. A posterior over $Y$ alone need not suffice when observations are correlated, and any context cap further constrains retained controller states. Nonmyopic value-of-information approximations~\cite{krause2005} require verifying their structural hypotheses.
+
+\begin{example}[Two reads with a hidden address]\label{ex:adaptive-address}
+A read-only archive has one pointer cell $I$, uniform on $\{1,\ldots,n\}$ with $n>2$, and $n$ payload cells holding independent fair bits $X_1,\ldots,X_n$, independent of $I$. There is no preprocessing, index or initially visible summary. A probe returns one addressed cell. Both readers have two probes and enough working space for the pointer and one bit. They must predict $Y=X_I\oplus N$, where $N$ is an independent Bernoulli noise bit of mean $\eta<1/2$. Charge $H>0$ for a wrong prediction.
+
+An adaptive reader probes the pointer and then its payload. It pays expected loss $H\eta$, the Bayes risk even with the whole archive. A reader committing both addresses before observing either response selects at most two payload cells. Grant it the pointer for free \emph{after} it has fixed the addresses. With probability at least $1-2/n$ the addressed payload is still unseen and fair conditional on everything observed. On a hit the irreducible error is $\eta$. Its excess loss above the adaptive reader is therefore at least $H(1/2-\eta)(1-2/n)$, also for randomized address choices independent of the archive. The storage and probe budgets match; the advantage comes from when the second address is chosen. Allowing a precomputed cell containing $X_I$ would remove the separation.
+\end{example}
+
+\subsection{Cost of reaching a task tolerance}\label{sec:task-cost}
+
+At a fixed revision, let a partition $\mathcal P$ have groups $j$ with exact-read costs $c_j$ and computable upper bounds $e_{qj}$ on their unresolved aggregate-query error contributions. Define
+\begin{equation}
+ C_q(\mathcal P,\epsilon)=
+ \min_{\mathcal R}\left\{\sum_{j\in\mathcal R}c_j:\sum_{j\notin\mathcal R}e_{qj}\le\epsilon\right\}.
+ \label{eq:tolerance-cost}
+\end{equation}
+For the fixed-weight Lipschitz family of Appendix~\ref{app:quantization}, one valid choice is $e_{qj}=\pi_j L_{qj}\sqrt{\mathcal D_j}$. Reading groups in $\mathcal R$ exactly removes their residual bounds; source reads, verifier work, and metadata must all be charged. Equation~\eqref{eq:tolerance-cost} is a static covering-knapsack objective rather than a new combinatorial theorem. It motivates judging representations by the expected work needed to certify a task tolerance rather than by raw distortion alone (motivated further by the counterexample in Proposition~\ref{prop:distortion-counterexample}). General relational queries do not automatically decompose additively and relate instead to database certificate complexity~\cite{minesweeper2014}.
+
+\subsection{An executable revision-consistent keyed contract}\label{sec:revision-contract}
+
+When recorded facts change over time, evidence combined into one answer must refer to one declared revision (or an explicitly temporal query). We formalize a restricted executable contract over named fact keys.
+
+Within a namespace, admitted source events carry immutable identifiers and strictly increasing integer sequence numbers. A fact row carries a key $k$, a Unicode string value and, when it replaces a fact, a link to the superseded row. For an accepted revision $r$, let $s(r)$ be its source-sequence cutoff. In one read snapshot, $E_r(k)$ contains the rows still of kind fact with key $k$ and sequence number at most $s(r)$ for which no row in the same prefix supersedes their identifier. A successor of any current kind, including a redaction tombstone, suppresses its predecessor. Define the recorded state
+\begin{equation}
+ D_r(k)=
+ \begin{cases}
+ \operatorname{text}\!\left(\arg\max_{e\in E_r(k)}\operatorname{seq}(e)\right),&E_r(k)\neq\varnothing,\\
+ \varnothing,&E_r(k)=\varnothing,
+ \end{cases}
+ \label{eq:revision-state}
+\end{equation}
+where $\varnothing$ is an absence symbol distinct from all text values. Admission order defines corrections; external timestamps do not retroactively reorder events. Revision $-1$ represents an empty history. Under pure append-only admission, later facts on the same key supersede the active value while leaving older events readable at every earlier revision.
+
+The deployed SQLite runtime additionally exposes explicit, user-directed destructive operations \texttt{revise(seq, text)} and \texttt{redact(seq)} for privacy and error removal. Each effective in-place edit of a fact increments an edit counter recorded in \texttt{fact\_edits} and advances the namespace revision to $r_{\mathrm{latest}}=\max\operatorname{seq}+\text{edit\_count}$. To preserve soundness of~\eqref{eq:revision-state} without silently rewriting historical answers, the verifier computes $s(r)=r-e(r)$, where $e(r)$ is the number of fact edits recorded through $r$, and rejects $r$ if a subsequent destructive fact edit modified any event with $\operatorname{seq}\le s(r)$. For example, write $k=\texttt{A}$ at sequence $0$, supersede it with $\texttt{B}$ at $1$, then redact row $1$. Revision $2$ certifies absence: the tombstone retains the edge suppressing row $0$. Pin $0$ still returns $\texttt{A}$, and pin $1$ is rejected before any probe.
+
+A \emph{lookup} requests $D_r(k)$ (with provenance identifier when present) for supplied keys. A \emph{literal} is either exact string equality $D_r(k)=v$ (false when $D_r(k)=\varnothing$) or an existence check $\ind\{D_r(k)\neq\varnothing\}=b$ with $b\in\{0,1\}$. A \emph{verification query} is a finite conjunction
+\[
+ q(D_r)=\bigwedge_{i=1}^n\ell_i(D_r(k_i)).
+\]
+The empty conjunction is true and needs zero probes. Extraction of keys from natural language, semantic similarity, existential joins, and approximate numeric comparisons lie outside this contract.
+
+The verification procedure opens one read transaction, fixes or validates $r$, and probes the latest eligible row for each key at cutoff $s(r)$ in caller order, caching probed keys within the call. It returns false immediately upon a verified counterexample, true only after every literal holds, and unresolved ($\bot$) if the probe budget $b$ prevents a required probe. Lookups likewise distinguish verified absence from unprobed keys. The budget counts distinct authoritative key probes (including absence checks), an explicit oracle unit rather than a bound on SQL I/O, string comparisons, tokens, or wall time.
+
+\begin{proposition}[Sound answers at a pinned revision]\label{prop:revision-soundness}
+Assume namespace isolation, an accepted pin $r$, and a consistent read snapshot in which a probe selects the maximum-sequence eligible row of $E_r(k)$ or establishes that it is empty. Every non-abstaining verification output satisfies
+\begin{equation}
+ \widehat y\neq\bot\quad\Longrightarrow\quad\widehat y=q(D_r),
+ \label{eq:revision-soundness}
+\end{equation}
+and every resolved lookup value or absence equals $D_r(k)$. The guarantee holds pathwise and therefore remains valid for adaptively chosen queries.
+\end{proposition}
+\begin{proof}
+Each authoritative probe returns the defining maximum-sequence event in $E_r(k)$ or establishes $E_r(k)=\varnothing$. Every evaluated literal therefore matches its truth value under $D_r$. One false literal falsifies the conjunction; verifying all literals proves it true; incomplete evaluations return $\bot$. No query distribution is assumed.
+\end{proof}
+
+\begin{example}[Why a common pinned revision is necessary]
+Consider two keys across three revisions:
+\[
+\begin{array}{c|cc}
+ & a & b\\\hline
+D_{r_0} & \texttt{yes} & \texttt{no}\\
+D_{r_1} & \texttt{no} & \texttt{no}\\
+D_{r_2} & \texttt{no} & \texttt{yes}
+\end{array}
+\]
+The conjunction $D_r(a)=\texttt{yes}\land D_r(b)=\texttt{yes}$ is false at every revision, yet combining an individually valid read of $a$ at $r_0$ with a valid read of $b$ at $r_2$ falsely indicates true. A single \texttt{verify} call pins one snapshot; combining separate calls requires reusing one explicit revision.
+\end{example}
+
+\begin{proposition}[Key-probe resource bounds]\label{prop:key-probe}
+For a conjunction over $m$ distinct keys, the procedure uses at most $\min\{m,b\}$ authoritative probes, and budget $b\ge m$ suffices for a Boolean answer. In an oracle model where one probe reveals one key, unread keys may independently satisfy or falsify their literals, and no aggregate side channel exists, $m$ probes are necessary in the worst case on an all-true instance.
+\end{proposition}
+\begin{proof}
+Within-query caching limits each key to one probe, and budget is checked before probing. If an independently necessary key stays unread on an all-true instance, flipping that key to violate one of its literals leaves the observation transcript unchanged while flipping the truth value.
+\end{proof}
+
+To prevent unconditional abstention from appearing optimal, assign loss $0$ to a correct Boolean answer, $1$ to a wrong answer, and abstention cost $c_\bot\in(0,1)$ to $\bot$. With answer coverage $p_b$ at budget $b$, sound verification incurs risk
+\begin{equation}
+ R_b=c_\bot(1-p_b).
+ \label{eq:abstention-risk}
+\end{equation}
+If a justified failure event has probability at most $\delta$, then $R_b\le\delta+c_\bot(1-p_b)$. Selective accuracy without coverage hides degenerate abstention.
+
+\subsubsection*{Optimal probe ordering and linear maintenance with retractions}
+
+Two established algorithmic ideas tighten the keyed contract and connect it back to Sections~\ref{sec:families} and~\ref{sec:demand}. First, evaluating literals in arbitrary caller order wastes probes when literals have unequal failure probabilities or costs. Sequential series-system testing gives the optimal order for independent pass/fail probes~\cite{butterworth1972,deshpande2016}, while adaptive submodularity~\cite{golovin2011} characterizes broader adaptive probing trees.
+
+\begin{proposition}[Optimal verification probe ordering; Smith's rule]\label{prop:smith-rule}
+Consider a conjunction $\bigwedge_{i=1}^m\ell_i(D_r(k_i))$ over distinct keys whose literals hold independently with probabilities $p_i\in(0,1)$ and incur probe costs $c_i>0$. Under short-circuiting on the first falsified literal (and budget sufficient to finish), evaluating literals in nondecreasing order of $c_i/(1-p_i)$ minimizes expected total verification cost.
+\end{proposition}
+\begin{proof}
+Consider any ordering containing an adjacent pair $(a,b)$ with $c_a/(1-p_a)>c_b/(1-p_b)$. Let $P$ be the probability that all literals preceding the pair hold. Swapping $a$ and $b$ leaves the probe probability of every earlier and later literal unchanged, and alters expected cost by
+\[
+ P\bigl[(c_b+p_b c_a)-(c_a+p_a c_b)\bigr]
+ =P\bigl[c_b(1-p_a)-c_a(1-p_b)\bigr]<0.
+\]
+Hence every optimal ordering sorts literals by nondecreasing $c_i/(1-p_i)$.
+\end{proof}
+
+The ordering result assumes known pass probabilities and measures expected work to finish. Estimated probabilities can reverse a pair and increase work. With a binding cap, maximizing the probability of a conclusive answer is a separate objective. Reordering a sound verifier on the same pin preserves the truth of any Boolean answer it returns.
+
+Second, destructive in-place \texttt{revise} and \texttt{redact} expire affected historical pins, and Section~\ref{sec:families} noted that non-monotone corrections break naive set merging. Incremental view maintenance via $\mathbb Z$-sets~\cite{budiu2023} restores exact algebraic composition for logical retractions without mutating prior chunks.
+
+\begin{proposition}[Linear incremental maintenance with retractions via $\mathbb Z$-sets]\label{prop:zsets}
+Represent a multiset of typed records over universe $\mathcal U$ as a finitely supported integer-weighted map $B:\mathcal U\to\mathbb Z$, encoding assertions with weight $+1$ and retractions with weight $-1$. Under pointwise addition $(B_1+B_2)(x)=B_1(x)+B_2(x)$:
+\begin{enumerate}
+\item Chunk composition forms an abelian group (associative, commutative, with identity $0$ and exact inverse $-B$).
+\item Every linear operator $Q$ (selection, projection, linear aggregation) obeys exact incremental maintenance $Q(B+\Delta)=Q(B)+Q(\Delta)$, and every bilinear join satisfies
+\begin{equation}
+ (A+\Delta A)\bowtie(B+\Delta B)-A\bowtie B
+ =\Delta A\bowtie B+A\bowtie\Delta B+\Delta A\bowtie\Delta B.
+ \label{eq:zset-join}
+\end{equation}
+\end{enumerate}
+\end{proposition}
+\begin{proof}
+Finitely supported maps $\mathcal U\to\mathbb Z$ form the free abelian group $\mathbb Z^{(\mathcal U)}$. Distributivity of linear maps over addition and bilinearity of weighted joins over $\mathbb Z$ yield the incremental formulas immediately.
+\end{proof}
+
+Non-linear operations such as deduplication or latest-revision projection $D_r(k)$ sit cleanly at the readout boundary after group composition (or maintain per-key revision heaps whose deltas are themselves $\mathbb Z$-sets), reconciling deletions with the compositional framework of Section~\ref{sec:families}.
+
+\section{Implementation scope and controlled evaluation}\label{sec:implementation}
+
+\subsection{Prototype contract and numerical caveats}
+
+\texttt{MemoryStore.lookup} and \texttt{MemoryStore.verify} implement the keyed contract in SQLite, reading current or uninvalidated historical revisions in one read transaction, rejecting historical pins expired by destructive \texttt{revise} or \texttt{redact} edits via \texttt{fact\_edits}, caching repeated keys, and separating verified absence from budget exhaustion. The public API accepts up to $128$ keys or literals, integer probe budgets $0$ through $128$, and non-future revisions from $-1$ through $2^{63}-1$. The store also maintains original events, dyadic summaries, and an optional prototype index; prose summaries carry no semantic preservation guarantee.
+
+For explicit-key queries, an ordinary indexed database is a strong baseline, and adding a prototype index can increase work without improving accuracy. The SQLite store supports a binary sidecar for indexed metric search; a legacy JSON snapshot has different loading costs. Fewer distance evaluations alone establish neither total bytes read nor latency for either path.
+
+A numerical caveat applies to any runtime aggregate certificate built from raw uncentered moments $(N_j,S_j,Q_j)$. Algebraic identities such as~\eqref{eq:moment-distortion} assume exact arithmetic. Catastrophic cancellation in $Q-\|S\|^2/N$ can break naive floating-point bounds: in binary64, $\{10^8-1,10^8+1\}$ evaluates to zero variance although exact variance is $1$. Clamping negative floats to zero does not create a conservative upper bound. Proposition~\ref{prop:cgl-certificate} gives a conditional remedy. The parallel-axis identity yields variance $1$ on this example, and the interval proof requires every stored centroid to be enclosed. In the binary64 merge helper, consider singleton clusters with (mass, coordinate) $(2^{-600},2^{200})$ and $(2^{600},0)$. The smaller normalized weight rounds to zero; the helper can return a centroid upper endpoint $2^{-1074}$, below the exact centroid $2^{-400}/(2^{600}+2^{-600})$. The general merge-tree certificate therefore cannot be transferred to this implementation. The keyed-string verifier does not use this arithmetic.
+
+\paragraph{Metric recall on 100,000 records.}
+We timed top-eight Euclidean search on two synthetic 128-dimensional indexes on one Ryzen 9 9900X WSL2 host with a warm OS cache. The first fixture isolates the \texttt{.tmidx} reader by assigning rows to 256 groups with eight repeated lexical-hash vectors per group. The second admits 100,000 unique notes through the public API and trains the default eight groups and three temporal views. Consolidation took 103.4\,s and wrote a 104.9\,MB index (decimal). Its recall timings include query encoding, index search, source lookup and result packing. The optional C99 filter scans packed vectors in each visited group and passes candidates, including possible cutoff ties, to Python for the final Euclidean distance and source-ID ordering.
+
+\begin{center}\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Fixture and query & Groups visited & Rows scanned & Python (ms) & With C (ms)\\
+\midrule
+Preassigned, four group-specific & 1/256 & 390--391 & 2.19--2.89 & 2.31--2.71\\
+Preassigned, shared term & 7/256 & 2,734 & 6.76 & 2.82\\
+Preassigned, tokenless & 256/256 & 100,000 & 202.19 & 204.18\\
+Trained, four public queries & 8/8 & 100,000 & 181.73--188.01 & 18.67--20.60\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Each entry is the median latency for one query or the range of those medians across four queries (16 repetitions per preassigned query, five per public query). All 232 timed indexed calls matched an independent exhaustive scan in both distances and IDs. In the trained fixture the filter reduced exact distance evaluations from 100,000 to 1,753--2,310 while still scanning every vector. The store's exhaustive fallback took 2.36--2.41\,s in four individual calls on two of these queries. On the tokenless query, all rows required exact evaluation even with the filter. The group-specific searches touched 234--237 logical 4\,KiB pages in a 105.3\,MB file. These timings measure warm retrieval in the fixed feature space. Cold-storage latency and downstream answer quality require separate measurements.
+
+\paragraph{Durable register updates.}
+On the same host we applied 10,000 binary inputs to a six-bit finite model, using either one durable advance per event or batches of 100. Across three trials the median throughput of the \texttt{.tmreg} arena was 302 steps/s singly and 23,127 steps/s batched. SQLite reached 261 and 13,114 steps/s, respectively. Both stores reached version 10,000 with identical reads at all six ages in every trial. Write rates varied with host I/O load. Individual timings, source fingerprints for the metric profiles, and page-fault and storage-read counters for the index reader are archived under \path{benchmarks/results/storage/}.
+
+\subsection{Measured typed-contract diagnostic}\label{sec:measured-contract}
+
+A reproducible synthetic workload evaluates the contract on $138$ admitted records and $134$ grounded queries spanning four revision prefixes (including the empty prefix). Queries cover explicit keys, exact string equality, existence checks, superseded corrections, absent keys, repeated-key clauses, and three-key conjunctions. All policies receive the same typed admissions and queries, with no learned extractor or language-model reader.
+
+The outer read cap counts candidate-record inspections plus authoritative key probes; full routing scans and index construction are tracked separately in machine-readable artifacts under \texttt{benchmarks/}. Risk uses abstention cost $c_\bot=0.25$: $(n_{\mathrm{wrong}}+0.25\,n_{\mathrm{unresolved}})/n$.
+
+\begin{center}\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Policy & Cap & Correct & Wrong & Unresolved & Risk\\
+\midrule
+Keyed contract & 1 & 110 & 0 & 24 & 0.045\\
+Keyed contract & 4 & 134 & 0 & 0 & 0.000\\
+Keyed contract & 16 & 134 & 0 & 0 & 0.000\\
+Keyed contract & 256 & 134 & 0 & 0 & 0.000\\
+Archive scan & 1 & 2 & 0 & 132 & 0.246\\
+Archive scan & 4 & 2 & 0 & 132 & 0.246\\
+Archive scan & 16 & 9 & 0 & 125 & 0.233\\
+Archive scan & 256 & 134 & 0 & 0 & 0.000\\
+BM25 + verification & 1 & 2 & 0 & 132 & 0.246\\
+BM25 + verification & 4 & 86 & 0 & 48 & 0.090\\
+BM25 + verification & 16 & 110 & 0 & 24 & 0.045\\
+BM25 + verification & 256 & 134 & 0 & 0 & 0.000\\
+Hash vector + verification & 1 & 2 & 0 & 132 & 0.246\\
+Hash vector + verification & 4 & 86 & 0 & 48 & 0.090\\
+Hash vector + verification & 16 & 110 & 0 & 24 & 0.045\\
+Hash vector + verification & 256 & 134 & 0 & 0 & 0.000\\
+BM25 unverified control & 1 & 62 & 24 & 48 & 0.269\\
+BM25 unverified control & 4 & 72 & 24 & 38 & 0.250\\
+BM25 unverified control & 16 & 86 & 24 & 24 & 0.224\\
+BM25 unverified control & 256 & 110 & 24 & 0 & 0.179\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Across eight budgets and the same $134$ queries, the four sound policies produced $2{,}438$ correct Boolean answers, $1{,}850$ abstentions and zero wrong answers ($4{,}288$ cases audited against a separate event-log oracle). The fixture has $109$ single-key queries, $24$ three-key queries and one empty conjunction. These counts explain why the keyed policy resolves $110$ cases at cap one and all $134$ once three probes are available. The archived run dated 17 November 2026 records source hashes in \texttt{benchmarks/results/attempt-01/results.json}; its workload exercises append-only corrections and does not test in-place redactions. The unverified lexical control illustrates how returning a superseded matching record produces $24$ wrong answers even at cap $256$. At zero read units, archive/ranked policies that know the prefix is empty can resolve absence without a probe, whereas the keyed API conservatively leaves nonempty queries unresolved. The study also programmatically verifies the 102-point distortion counterexample (Proposition~\ref{prop:distortion-counterexample}) and the mixed-revision conjunction example.
+
+These measurements reuse an open \texttt{MemoryStore} connection and exclude MCP setup, Python object overhead, and shared preparation costs; they validate contract behavior and expose work accounting rather than establishing language-agent superiority. Official e-means kernels, learned embeddings, live coding-agent runs, relational joins, and external benchmarks remain unmeasured here.
+
+\subsection{Requirements for an agent-level comparison}
+
+A valid agent-level benchmark must hold the reader, evidence availability, context cap, and tool interface fixed across methods, supplying identical typed admissions or charging the same extractor. Required inexpensive baselines are lexical retrieval, dense or hybrid retrieval, direct structured state, and full history whenever it fits, alongside close adaptive-rendering and temporal-memory systems within their scope. Optimizer ablations (such as e-means versus $k$-means) must hold archive, encoder, query policy, and budgets fixed.
+
+LongMemEval-V2~\cite{longmemevalv2} offers a relevant next setting, covering dynamic-state and workflow questions over long agent histories with a coding-agent file-retrieval baseline. Two paired comparisons would distinguish causes of a gain. Give every method oracle keys in one arm and raw questions in the other, including alias changes and destructive corrections. Compare with indexed revision-aware SQL on oracle keys and with full history, lexical and hybrid retrieval on the raw questions. Independently vary whether the second read may depend on the first, matching probe and context budgets as in Example~\ref{ex:adaptive-address}. A gain confined to the oracle-key arm would establish an access advantage after grounding; a gain confined to adaptive access would implicate read order. Use independent histories as the units of uncertainty and report paired differences. Alongside answer accuracy, studies should report stale-answer rate, evidence coverage, risk--coverage curves, active context, storage, admission/extraction work, refresh work, read work, and latency across paired stochastic runs in which the agent itself decides when to call memory.
+
+\section{Relation to prior work, scientific scope, and open problems}\label{sec:scope}
+
+\subsection{Established foundations and close systems}
+
+The sufficiency quotients and transition monoids specialize classical automata minimization and syntactic monoids~\cite{pin,adamek2018}. Probabilistic behavioral equivalences appear in causal states and predictive state representations~\cite{shalizi2001,littman2001}. Recursive approximate states and symbolic abstractions are developed in Approximate Information State theory and approximate bisimulation~\cite{li2006,subramanian2022,pola2008}.
+
+The statistical, algebraic, and streaming ingredients likewise have established origins: information bottleneck, directed information, and causal rate--distortion~\cite{tishby1999,neuhoff1982,massey1990,marzen2014}, fading-memory operators~\cite{boyd1985}, Ho--Kalman realization~\cite{hokalman1966,realization2000}, Krohn--Rhodes semigroup decomposition~\cite{krohn1965}, self-similar IFS overlaps~\cite{hochman2014}, optimal quantization and measure approximation~\cite{canas2012,lemaire2020,guo2020}, mergeable summaries, streaming clustering, and $\mathbb Z$-set incremental view maintenance~\cite{agarwal2013,birch1996,clustream2003,denstream2006,capo2022,budiu2023}, finite-memory learning and time--space tradeoffs~\cite{hellman1970,raz2018}, discrepancy bounds, anytime-valid martingales, nonstationary experts, and performative prediction~\cite{mohri2012,herbster1998,perdomo2020,ramdas2023}, metrical task systems~\cite{borodin1992}, nonmyopic value of information, adaptive submodularity, and stochastic Boolean evaluation~\cite{krause2005,golovin2011,deshpande2016}, query-certificate complexity~\cite{minesweeper2014}, fully dynamic coresets~\cite{henzinger2020}, and numerically verified parallel moments~\cite{chan1979,rump2010}.
+
+Recent language-agent memory systems cover closely related architectural patterns. Talebirad et al.~\cite{hierarchical2026} formalize extraction, coarsening, representatives, and traversal in hierarchical agent memory. MemForest~\cite{memforest2026} separates persistent facts and provenance from derived temporal-tree summaries with local dirty-path refresh. FlexA-Mem~\cite{flexamem2026} retains immutable source units and renders budget-adaptive timelines with on-demand evidence recovery. AgeMem~\cite{agemem2026} learns a joint policy over agent actions and memory operations. Source retention, dynamic hierarchies, adaptive rendering, and learned memory controllers are therefore established design choices.
+
+Accordingly, our emphasis is not that hierarchies, exponential updates, or task-weighted metrics are newly invented. Rather, this manuscript couples three obligations explicitly: which distinctions remain observable under future tasks, how many bits are necessary and sufficient, and how an estimated demand distribution interacts with irreversible compression and revision-consistent verification.
+
+\subsection{Summary of claims and boundaries}
+
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{37mm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X@{}}
+\toprule
+Component & Status in this manuscript & Main boundary\\
+\midrule
+Sufficiency hierarchy & Classical constructions with proofs; scoped-instruction Lean interpreter & Characterization does not synthesize learned representations; controlled English only\\
+Temporal realization & Classical Hankel-rank characterization and quadrature illustration & Counts exact real coordinates, not finite-precision bits\\
+Retrospective binary capacity & Lean-proved fine ($\rho\le 1/2$), coarse clocked, and stride-2 clockless bounds; analytical overlapping ($\rho>1/2$), single-generator barrier, two-generator $[34,64]$ bound, general-stride single-fiber, conditional-entropy MSE, and non-suffix separation results & Exact multi-fiber clockless state counts (e.g., $[34,64]$) and intermediate band $[1-\rho,1-\rho(1-\rho))$ remain open\\
+Demand learning \& migration & Fixed-time (Lean) and anytime-valid dependent martingale bounds; simplex bit encoding; exact eager fiber bound (Lean) vs.\ lazy burn-in tradeoff & Unknown drift requires meta-learning; performative feedback and finite-memory learner lower bounds remain open\\
+Pipeline log-loss identity & Exact four-stage decomposition under a conditional Markov chain & Fresh external observations add innovation terms; not directly estimable from tiny NL sets\\
+Revision-consistent contract & SQLite keyed lookup, probe bounds and a typed diagnostic; analytical ordering and retraction formulas & Typed recorded claims only; extraction, external truth, and LLM superiority excluded\\
+Prototype/certificate design & Aggregate quantization bounds, cancellation-free centered-moment interval certificate, 102-point counterexample, covering-knapsack objective & Subnormal centroid counterexample in the sidecar helper; dynamic refinement costs remain open\\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\subsection{Remaining open problems and empirical hypotheses}
+
+The results above bound the overlapping $\rho>1/2$ asymptotics, non-suffix separation, dependent-demand martingale concentration, explicit simplex demand encoding, lazy burn-in switching cost, optimal conjunction probe order, $\mathbb Z$-set retraction composition, and floating-point moment cancellation. Six sharper open mathematical problems remain:
+\begin{enumerate}
+\item \textbf{Exact multi-fiber clockless state count and intermediate tolerances.} Propositions~\ref{prop:single-gen-barrier} and~\ref{prop:two-gen-lb} show that single-generator fiber bounds stop at $2^{m+1}+1$ while two-generator symmetry plus age-$1$ separation reaches $2^{m+1}+2$, narrowing Example~\ref{ex:phase} to $[34,64]$. Closing $[34,64]$ (and extending Proposition~\ref{prop:general-stride-single-fiber} to multi-state fibers for $L\ge 3$) requires lower bounds that preserve transition closure. Exact capacities inside the intermediate tolerance interval $[1-\rho,1-\rho(1-\rho))$ and between stride multiples also remain open.
+\item \textbf{Exact fine-grain collisions and non-uniform shift capacities.} Corollary~\ref{cor:unified-capacity} settles $\rho\in(1/2,1)$ up to $\log_2(1/(1-\rho))+O(1)$ bits. Tightening the additive constant via exact algebraic overlap structure (such as Pisot numbers~\cite{hochman2014}) and extending approximate capacity beyond separated similarities to general contractive graph shifts remain open.
+\item \textbf{Tight causal rate--distortion curves for arbitrary age laws.} Proposition~\ref{prop:expected-risk-bounds} establishes a conditional-entropy lower bound and shows that suffix shift registers are suboptimal at targeted ages. Characterizing the exact optimal causal $S$-bit encoder and tight directed-information lower bound for arbitrary query-age distributions $P(J)$ and correlated input processes remains open.
+\item \textbf{Finite-memory learning lower bounds for joint history-plus-demand capacity.} Proposition~\ref{prop:simplex-quantization} gives an explicit upper bound charging $S_{\mathrm{demand}}$ against $S_{\mathrm{history}}$. Proving matching lower bounds on the minimum combined finite-state width required to both learn an unknown drifting demand law and retain history state connects directly to finite-memory learning~\cite{hellman1970,raz2018} and remains open.
+\item \textbf{Performative demand and multi-step switching regret.} Theorem~\ref{thm:martingale-demand} handles dependent queries and Proposition~\ref{prop:lazy-migration} bounds single-switch burn-in loss. Coupling unknown drift~\cite{herbster1998}, performative query feedback~\cite{perdomo2020}, and multi-step lazy-versus-eager switching under a unified metrical-task-system comparator~\cite{borodin1992} remains open.
+\item \textbf{Dynamic certificate maintenance under complementary queries.} Proposition~\ref{prop:smith-rule} minimizes expected full-evaluation work for independent literals and Proposition~\ref{prop:zsets} linearizes retractions, but proving approximation, competitive, or amortized bounds for dynamic maintenance of covering-knapsack aggregate certificates~\eqref{eq:tolerance-cost} and cyclic/complementary multi-hop witnesses~\cite{minesweeper2014,henzinger2020} remains open.
+\end{enumerate}
+
+The framework also suggests four falsifiable empirical hypotheses for future system studies:
+\begin{enumerate}
+\item At matched storage and read budgets, a state trained to preserve both future updates and present answers incurs lower long-horizon regret than one trained only for present answers.
+\item At matched representation size, enforcing a compositional contract reduces answer variance across chunk boundaries, with the largest gains on cross-boundary tasks.
+\item At matched retrieval work and active context, jointly evaluated witness bundles improve multi-hop performance when evidence is complementary, while gains need not appear on additive tasks.
+\item At matched maintenance work and storage, capacity allocation guided by estimated propagated task error improves the measured error--resource frontier over age-only compression.
+\end{enumerate}
+
+\section{Conclusion}
+
+For binary streams with $0<\rho\le1/2$ in the fine-error regime, each additional retrospective age costs exactly one bit. For overlapping dynamics, the bounds give an eventual one-bit increment at fixed fine tolerance; its onset remains open. Public time changes coarse-error capacity, and the exact clockless state count in Example~\ref{ex:phase} remains between $34$ and $64$. Average loss answers a different question: a fixed fractional rate deficit forces positive independent-uniform-age MSE, while a stationary sampler can outperform a suffix at a targeted age. The revision experiment measures what an agent can verify once it has named the right keys. Whether a reader can identify, acquire and use that evidence to improve decisions at matched total cost is an empirical question.
+
+\clearpage
+\appendix
+
+\section{Prototype moments, aggregate queries, and objective mismatch}\label{app:quantization}
+
+These results address quantization of a declared weighted population for regular aggregate queries. They apply to source features or demand samples when the semantics are valid, and do not certify arbitrary factual recall from geometric proximity.
+
+\subsection{Exact weighted moments, aggregate bounds, and drift}
+
+Fix a weighted snapshot $(z_i,w_i)$ in $\mathbb R^d$ with $w_i\ge 0$, total mass $N=\sum_i w_i>0$, and realized partition $a_i$. For each nonempty cluster $j$, define
+\[
+ N_j=\sum_{a_i=j}w_i,\qquad S_j=\sum_{a_i=j}w_i z_i,\qquad Q_j=\sum_{a_i=j}w_i\|z_i\|^2,\qquad c_j=S_j/N_j.
+\]
+The weighted squared distortion obeys
+\begin{equation}
+ \mathcal D=\frac{1}{N}\sum_i w_i\|z_i-c_{a_i}\|^2
+ =\frac{1}{N}\sum_j\left(Q_j-\frac{\|S_j\|^2}{N_j}\right),
+ \label{eq:moment-distortion}
+\end{equation}
+verified by expanding squares and substituting $S_j=N_j c_j$.
+
+For an aggregate query $\mu_f=N^{-1}\sum_i w_i f(z_i)$ and prototype estimate $\widehat\mu_f=\sum_j(N_j/N)f(c_j)$, classical quantization arguments~\cite{lemaire2020} give deterministic certificates that do not require globally optimal or nearest-centroid partitions.
+
+\begin{theorem}[Aggregate-query preservation]\label{thm:aggregate-preservation}
+If $f$ is $L_f$-Lipschitz on the points and centroids, then
+\begin{equation}
+ |\mu_f-\widehat\mu_f|\le L_f\sqrt{\mathcal D}.
+ \label{eq:lipschitz-prototype}
+\end{equation}
+If $f$ is twice differentiable on each cluster's convex hull with Hessian operator norm at most $\beta_f$, then
+\begin{equation}
+ |\mu_f-\widehat\mu_f|\le\frac{\beta_f}{2}\mathcal D.
+ \label{eq:smooth-prototype}
+\end{equation}
+In particular, affine aggregate queries are exact.
+\end{theorem}
+\begin{proof}
+Lipschitzness yields $|\mu_f-\widehat\mu_f|\le L_f N^{-1}\sum_i w_i\|z_i-c_{a_i}\|$, and weighted Cauchy--Schwarz gives~\eqref{eq:lipschitz-prototype}. For~\eqref{eq:smooth-prototype}, expand $f(z_i)$ around $c_j$: first-order terms vanish because $\sum_{a_i=j}w_i(z_i-c_j)=0$, and each remainder is bounded by $(\beta_f/2)\|z_i-c_j\|^2$.
+\end{proof}
+
+\begin{corollary}[Decision preservation]
+If every candidate action's aggregate score is estimated within error $\eta$, selecting the estimated maximizer incurs true score regret at most $2\eta$; a true best-action margin exceeding $2\eta$ preserves the optimal action.
+\end{corollary}
+
+Three extensions clarify operational boundaries:
+\begin{itemize}
+\item \emph{Approximate representatives.} For arbitrary vectors $\widetilde c_j$ with residual $r_j=S_j-N_j\widetilde c_j$ and distortion $\widetilde{\mathcal D}$, if the Hessian bound holds on segments from $\widetilde c_j$ to assigned points, Taylor's theorem gives
+\[
+ \left|\mu_f-\sum_j\frac{N_j}{N}f(\widetilde c_j)\right|
+ \le\frac{1}{N}\sum_j\|\nabla f(\widetilde c_j)\|\|r_j\|+\frac{\beta_f}{2}\widetilde{\mathcal D}.
+\]
+First-order cancellation holds only for exact weighted means.
+\item \emph{Selective refinement.} Evaluating groups $j\in\mathcal R$ exactly and keeping prototypes on $j\notin\mathcal R$ yields
+\begin{equation}
+ |\mu_f-\widehat\mu_f^{\mathcal R}|
+ \le\sum_{j\notin\mathcal R}\frac{N_j}{N}L_{fj}\sqrt{\mathcal D_j},
+ \qquad \mathcal D_j=\frac{1}{N_j}\sum_{a_i=j}w_i\|z_i-c_j\|^2,
+ \label{eq:selective-prototype-refinement}
+\end{equation}
+supplying the residual terms $e_{qj}$ in~\eqref{eq:tolerance-cost}.
+\item \emph{Feature-map drift.} Updating embeddings from $z_i^{\mathrm{old}}$ to $z_i^{\mathrm{new}}$ adds a discrepancy bounded by $(L_f/N)\sum_i w_i\|z_i^{\mathrm{new}}-z_i^{\mathrm{old}}\|$, uncontrolled by old-space distortion.
+\end{itemize}
+
+Regularity is essential: equal mass at $-\delta$ and $+\delta$ has centroid $0$ and distortion $\delta^2$, yet $f(z)=\ind\{z>0\}$ suffers error $1/2$ for every $\delta>0$. Likewise, the $O(\mathcal D)$ bound~\eqref{eq:smooth-prototype} requires $C^2$ smoothness on each cluster's convex hull and does not apply to piecewise-linear, ReLU, or hinge queries such as $f(x,y)=|x|$, which instead use the $O(\sqrt{\mathcal D})$ Lipschitz bound~\eqref{eq:lipschitz-prototype}.
+
+\begin{proposition}[Cancellation-free centered-moment merging and conservative floating-point bound]\label{prop:cgl-certificate}
+Store each cluster $j$ by its centered statistics $(N_j,c_j,M_{2,j})$, where $M_{2,j}=\sum_{a_i=j}w_i\|z_i-c_j\|^2\ge 0$.
+\begin{enumerate}
+\item Merging two disjoint clusters $A,B$ with positive weights obeys the exact nonnegative update~\cite{chan1979}
+\begin{equation}
+ \begin{split}
+ N_{AB}&=N_A+N_B, \qquad c_{AB}=c_A+\frac{N_B}{N_{AB}}(c_B-c_A),\\
+ M_{2,AB}&=M_{2,A}+M_{2,B}+h(N_A,N_B)\|c_A-c_B\|^2.
+ \end{split}
+ \label{eq:cgl-merge}
+\end{equation}
+Writing $N_{\min}=\min\{N_A,N_B\}$ and $N_{\max}=\max\{N_A,N_B\}$ gives
+\begin{equation}
+ h(N_A,N_B)=\frac{N_A N_B}{N_A+N_B}=\frac{N_{\min}}{1+N_{\min}/N_{\max}}.
+ \label{eq:harmonic-weight}
+\end{equation}
+\item Maintain finite outward-rounded coordinate intervals $[\underline c_j,\overline c_j]\ni c_j$, positive mass bounds $[\underline N_j,\overline N_j]\ni N_j$, and a finite upper bound $\overline M_{2,j}\ge M_{2,j}$. Compute $\overline\Delta_r=\max\{0,\operatorname{rd}_{\uparrow}(\overline c_{A,r}-\underline c_{B,r}),\operatorname{rd}_{\uparrow}(\overline c_{B,r}-\underline c_{A,r})\}$. The larger of the two directed differences bounds the absolute coordinate distance. If $\overline\Delta_r=0$ for all $r$, set the cross term to $0$ directly (preventing $\infty\times 0=\mathrm{NaN}$). Otherwise compute the harmonic upper bound via
+\[
+ r_{\mathrm{lo}}=\operatorname{rd}_{\downarrow}(\overline N_{\min}/\overline N_{\max}),\qquad
+ d_{\mathrm{lo}}=\max\bigl\{1,\operatorname{rd}_{\downarrow}(1+r_{\mathrm{lo}})\bigr\},\qquad
+ \overline h=\operatorname{rd}_{\uparrow}(\overline N_{\min}/d_{\mathrm{lo}})\le\overline N_{\min},
+\]
+evaluate $\overline M_{2,AB}=\operatorname{rd}_{\uparrow}(\overline M_{2,A}+\overline M_{2,B}+\overline h\sum_r \overline\Delta_r^2)$ and $\overline{\mathcal D}=\operatorname{rd}_{\uparrow}(\sum_j\overline M_{2,j}/\underline N)$ under IEEE~754 directed rounding~\cite{rump2010}, and reject any non-finite overflow. Whenever all intermediate bounds remain finite, $\overline{\mathcal D}\ge\mathcal D$ holds rigorously without subtractive cancellation or spurious $N_A N_B$ overflow.
+\end{enumerate}
+\end{proposition}
+\begin{proof}
+Part~1 follows from the parallel-axis identity~\eqref{eq:split-gain}, $c_{AB}=(N_A c_A+N_B c_B)/(N_A+N_B)$, and dividing numerator and denominator of $N_A N_B/(N_A+N_B)$ by $N_{\max}$. For part~2, $h(a,b)=1/(a^{-1}+b^{-1})$ is strictly increasing in both positive arguments, so $h(N_A,N_B)\le h(\overline N_A,\overline N_B)=\overline N_{\min}/(1+\overline N_{\min}/\overline N_{\max})$. Because $0\le r_{\mathrm{lo}}\le\overline N_{\min}/\overline N_{\max}\le 1$, neither the ratio nor $1+r_{\mathrm{lo}}\in[1,2]$ can overflow, and $1\le d_{\mathrm{lo}}\le 1+\overline N_{\min}/\overline N_{\max}$ ensures $\overline h\ge h(N_A,N_B)$ while keeping $\overline h\le\overline N_{\min}$ finite. When $\overline\Delta_r=0$ for all $r$, the exact centroids coincide and the cross term is identically $0$. Every remaining operation in $\overline M_{2,AB}$ and $\overline{\mathcal D}$ is nonnegative and monotonically nondecreasing in its upper-bounded arguments (and decreasing in the strictly positive lower bound $\underline N$ on total mass), so upward rounding preserves $\overline M_{2,AB}\ge M_{2,AB}$ and $\overline{\mathcal D}\ge\mathcal D$ inductively across arbitrary merge trees whenever all quantities stay finite.
+\end{proof}
+
+In particular, merging singletons $(1,10^8-1,0)$ and $(1,10^8+1,0)$ via~\eqref{eq:cgl-merge} in binary64 yields $c_{AB}=10^8$, $M_{2,AB}=2.0$, and variance $1.0$ exactly (whereas $Q-\|S\|^2/N$ cancels to $0.0$), and merging equal-coordinate clusters of weight $2^{600}$ yields finite $\overline h\approx 2^{599}$ and cross term $0.0$ (whereas naive $(N_A N_B/N_{AB})\cdot 0$ overflows $N_A N_B$ to $\infty$ and evaluates $\infty\times 0=\mathrm{NaN}$).
+
+\subsection{Split/merge identity and objective-mismatch counterexample}
+
+For two disjoint source groups $A,B$ with positive masses and exact means, the parallel-axis identity gives
+\begin{equation}
+ J(A\cup B)-J(A)-J(B)=\frac{N_A N_B}{N_A+N_B}\|c_A-c_B\|^2,
+ \label{eq:split-gain}
+\end{equation}
+where $J=N\mathcal D$ is unnormalized squared distortion. Thus a disjoint donor split with gain $G$ and pair merge with cost $C$ preserve cluster count and total mass and reduce $\mathcal D$ exactly when $G>C$~\cite{capo2022}. Accepting only strictly improving certified reallocations on a fixed finite snapshot terminates in finitely many steps (without a polynomial iteration bound or global-optimality claim).
+
+Lowering $\mathcal D$ tightens~\eqref{eq:lipschitz-prototype} without guaranteeing lower realized query error.
+
+\begin{proposition}[Lower distortion can worsen a supported query]\label{prop:distortion-counterexample}
+There exists a unit-vector dataset and a valid fixed-count split/merge operation between nearest-centroid partitions that halves mean squared distortion while increasing the absolute error of a $1$-Lipschitz aggregate query fivefold.
+\end{proposition}
+\begin{proof}
+Take $102$ equal-weight unit vectors: $A=\{(-0.5,\sqrt{0.75}),(0.5,\sqrt{0.75})\}$, $B$ consisting of $50$ copies of $(-0.05,-\sqrt{0.9975})$, and $C$ consisting of $50$ copies of $(0.05,-\sqrt{0.9975})$. Split $A$ into two singletons (gain $0.5$) and merge $B,C$ (cost $0.25$). Both before and after reallocation, the partitions are valid nearest-centroid partitions of size three. For the $1$-Lipschitz query $f(x,y)=|x|$, the exact mean is $6/102$:
+\begin{center}\small
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Quantity & Before reallocation & After reallocation\\
+\midrule
+Mean squared distortion $\mathcal D$ & $0.5/102$ & $0.25/102$\\
+Centroid estimate $\widehat\mu_f$ & $5/102$ & $1/102$\\
+Absolute query error $|\mu_f-\widehat\mu_f|$ & $1/102$ & $5/102$\\
+\bottomrule
+\end{tabular}
+\end{center}
+The upper bound $L_f\sqrt{\mathcal D}$ tightens while the realized error rises fivefold.
+\end{proof}
+
+\subsection{Tracking a drifting aggregate}
+
+Fix $f$ and $\phi$, and let $Y_i=f(\phi(X_i))$ be independent with means $\mu_i$, variances at most $\sigma^2$, and drift $|\mu_{t-j}-\mu_t|\le vj$. For deterministic normalized weights $p_j$ ($j=0,\ldots,t-1$), write $m_t=\sum_j j p_j$ and $q_t=\sum_j p_j^2$. Bias--variance decomposition gives
+\begin{equation}
+ \E\!\left[\left(\sum_j p_j Y_{t-j}-\mu_t\right)^2\right]\le v^2 m_t^2+\sigma^2 q_t.
+ \label{eq:ema-drift-bound}
+\end{equation}
+Combining~\eqref{eq:ema-drift-bound} with~\eqref{eq:lipschitz-prototype} via the $L^2$ triangle inequality yields
+\begin{equation}
+ \sqrt{\E\bigl[(\widehat\mu_f-\mu_t)^2\bigr]}
+ \le L_f\sqrt{\E[\mathcal D_t]}+\sqrt{v^2 m_t^2+\sigma^2 q_t},
+ \label{eq:joint-memory-bound}
+\end{equation}
+separating quantization error, temporal lag, and sampling variance. For normalized exponential weights $p_j\propto\rho^j$ ($0<\rho<1$),
+\[
+ m_t=\frac{\rho}{1-\rho}-\frac{t\rho^t}{1-\rho^t},\qquad
+ q_t=\frac{1-\rho}{1+\rho}\frac{1+\rho^t}{1-\rho^t}
+\]
+(measuring current-time age, which differs by $1$ from next-step prediction in Section~\ref{sec:demand}). In the long-horizon small-step regime $\zeta=1-\rho\ll 1$, minimizing $v^2/\zeta^2+\frac12\sigma^2\zeta$ gives $\zeta\approx(4v^2/\sigma^2)^{1/3}$.
+
+\section{Controlled-state decision bounds and posterior certificates}\label{app:decisions}
+
+\subsection{Policy regret from an approximate recursive state}\label{app:value}
+
+Assume finite action and abstract-state spaces, rewards in $[0,R_{\max}]$, discount $\gamma\in[0,1)$, and a causally updated abstraction $m=\phi(h)$ with common available actions (or availability encoded in $m$). Assume uniformly over reachable histories and actions~\cite{li2006,subramanian2022}:
+\[
+ \bigl|\E[R\mid h,a]-\bar r(\phi(h),a)\bigr|\le\epsilon_R,\qquad
+ \TV\bigl(\mathcal L(M'\mid h,a),\bar P(\cdot\mid\phi(h),a)\bigr)\le\epsilon_P.
+\]
+
+\begin{proposition}[Policy loss from an approximate recursive state]
+An optimal abstract policy, executed in the true process, has full-history optimality regret at most
+\begin{equation}
+ 2\left[\frac{\epsilon_R}{1-\gamma}+\frac{\gamma R_{\max}\epsilon_P}{(1-\gamma)^2}\right].
+ \label{eq:policy-regret}
+\end{equation}
+\end{proposition}
+\begin{proof}
+Set $V_{\max}=R_{\max}/(1-\gamma)$ and $\Delta=\epsilon_R/(1-\gamma)+\gamma R_{\max}\epsilon_P/(1-\gamma)^2$. Any abstract value lies in $[0,V_{\max}]$, so changing the next-state law by total variation at most $\epsilon_P$ changes its expectation by at most $V_{\max}\epsilon_P$. For any fixed memory policy, inserting the abstract value at the actual next memory gives supremum discrepancy $d\le\epsilon_R+\gamma d+\gamma V_{\max}\epsilon_P$, hence $d\le\Delta$. Because maximization over a common action set is nonexpansive and full histories form an exact Markov state, optimal values also differ by at most $\Delta$; executing the abstract-optimal policy adds at most another $\Delta$, giving regret at most $2\Delta$.
+\end{proof}
+
+For finite horizon $T$ with zero terminal value, value discrepancy is at most $T\epsilon_R+\frac12 R_{\max}\epsilon_P T(T-1)$ and policy regret is at most twice that quantity. Average errors over a training log do not imply these uniform bounds.
+
+\subsection{Posterior regret certificate over a compatibility set}\label{app:certificates}
+
+Fix a joint model $P(\Theta,H)$ and a sound compatibility set $\Gamma$ over positive-probability histories. Let $p_h=P(\Theta\mid H=h)$ and $\mathcal P_\Gamma=\operatorname{conv}\{p_h:h\in\Gamma\}$. For a proposed action $a$, define
+\begin{equation}
+ \operatorname{Reg}_\Gamma(a)=\sup_{p\in\mathcal P_\Gamma}
+ \left\{\E_p\ell_q(\Theta,a)-\inf_b\E_p\ell_q(\Theta,b)\right\}.
+ \label{eq:posterior-regret-cert}
+\end{equation}
+If $h^*\in\Gamma$ and $\operatorname{Reg}_\Gamma(a)\le\epsilon$, then $a$ is $\epsilon$-optimal relative to the full-history posterior $p_{h^*}$ directly by membership $p_{h^*}\in\mathcal P_\Gamma$. Certified refinement ($\Gamma'\subseteq\Gamma$) cannot increase $\operatorname{Reg}_\Gamma(a)$. Constructing a sound $\Gamma$ and solving~\eqref{eq:posterior-regret-cert} remain substantive tasks outside unverified prose summaries.
+
+\section{Restricted optimization and evidence-preserving prototype architecture}\label{app:optimization}
+
+\subsection{Budgeted hierarchical frontiers}
+
+For a rooted binary tree whose nodes cover their descendant leaves, a frontier is a nonoverlapping node set covering all leaves. Give each node $v$ additive cost $c_v\in\mathbb N$ and query loss $d_q(v)$. Let $V_v(b)$ be minimum loss covering $v$'s leaves under budget $b$. At internal nodes,
+\[
+ V_v(b)=\min\left\{
+ \begin{array}{l}
+ d_q(v)\quad\text{if }c_v\le b,\\[2pt]
+ \displaystyle\min_{0\le u\le b}\bigl[V_{v_L}(u)+V_{v_R}(b-u)\bigr]
+ \end{array}\right\},
+\]
+with infeasible options set to $+\infty$. Leaves only have the keep option, and forests combine by the same budget convolution. Induction proves global optimality for fixed additive trees in $O(nB^2)$ time and $O(nB)$ space. Nonadditive caches, overlapping evidence, and complementary targets lie outside this model. Moreover, Lagrangian relaxation misses discrete optima: options $(c,d)=(2,10),(3,8),(4,0)$ make $(3,8)$ optimal at budget $3$, yet no $\nu\ge 0$ makes it minimize $d+\nu c$ against both alternatives.
+
+\subsection{Joint materialization and whole read plans}
+
+Let candidate views $v\in\mathcal V$ cost $s_v$ storage and $w_v$ construction work. Query type $j$ has probability $p_j$ and a catalogue $\mathcal K_j$ of complete feasible read plans (including a fallback), where plan $k$ requires views $\mathcal V_{jk}$, incurs expected loss $d_{jk}$ and read work $l_{jk}$, and obeys the context cap on every branch. Choosing binary view indicators $z_v$ and plan-selection probabilities $a_{jk}$ yields
+\begin{align}
+ \min_{z,a}\quad &\sum_j p_j\sum_{k\in\mathcal K_j}d_{jk}a_{jk},\nonumber\\
+ \text{subject to}\quad
+ &\sum_v s_v z_v\le S,\qquad \sum_v w_v z_v\le W,\qquad
+ \sum_j p_j\sum_k l_{jk}a_{jk}\le L,\nonumber\\
+ &\sum_k a_{jk}=1,\qquad a_{jk}\le z_v\quad(v\in\mathcal V_{jk}),\nonumber\\
+ &z_v\in\{0,1\},\qquad a_{jk}\in[0,1].
+ \label{eq:joint-plans}
+\end{align}
+Whole-plan losses preserve complementarity, shared views pay storage once, and fractional $a_{jk}$ allow randomized plans that can outperform deterministic selection ($a_{jk}\in\{0,1\}$) under expected read-work caps. Dependencies ($z_v\le z_u$), continuous maintenance, migration peaks, and exponential plan enumeration remain separate constraints~\cite{henzinger2020}. For large catalogues with fully evaluated objective $J(M)$, accepting feasible joint additions/removals $(A,D)$ only when $J(M)-J((M\setminus D)\cup A)>0$ terminates finitely and preserves complementary bundles; if $|\widehat J-J|\le\delta$ uniformly over compared sets, an estimated gain exceeding $2\delta$ certifies true improvement.
+
+\subsection{Typed memory graph and source-backed metric routing}
+
+Combining the preceding requirements suggests a hybrid \emph{typed memory graph} with nodes
+\[
+ v=(A_v,z_v,\mathcal C_v,\epsilon_v,\mathcal P_v),
+\]
+recording source support $A_v$, payload $z_v$, task/context contract $\mathcal C_v$, error bound or uncertainty status $\epsilon_v$, and provenance $\mathcal P_v$, joined by reconstruction edges (explicit decoders), abstraction edges (error contracts), acquisition edges (costed reads), and witness hyperedges. For assertions and retractions, merging identified events by set union and applying a deterministic time-aware projection yields order-independent confluence (though counts over overlapping supports still require deduplication).
+
+For source-backed metric routing over an admitted archive $\mathcal A_t$ with fixed feature vectors, maintain for each group $X_j$ a representative $c_j$, source links, and a conservative enclosing radius $r_j\ge\max_{z\in X_j}\|z-c_j\|$. For query vector $q$, the triangle inequality supplies the exact lower bound
+\begin{equation}
+ \operatorname{LB}_j(q)=\max\{0,\|q-c_j\|-r_j\}\le\min_{z\in X_j}\|q-z\|.
+ \label{eq:routing-lower-bound}
+\end{equation}
+Scanning groups in increasing $\operatorname{LB}_j(q)$ order and stopping once every unscanned lower bound exceeds the $k$th smallest evaluated distance certifies the exact $k$ nearest vectors in $\mathcal A_t$. If a center moves from $c_j$ to $c'_j$ with unchanged membership, $r'_j=r_j+\|c'_j-c_j\|$ remains conservative; adding members requires enlarging or recomputing $r_j$. As with inverted-file metric recall in e-means~\cite{emeans2026,emeansblog2026}, this certifies metric proximity rather than language-task sufficiency.
+
+\clearpage
+\begingroup\small
+\setlength{\bibsep}{3pt}
+\bibliographystyle{plainnat}
+\bibliography{references}
+\endgroup
+\end{document}

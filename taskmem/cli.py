@@ -164,6 +164,7 @@ def build_parser() -> argparse.ArgumentParser:
     read_model.add_argument("name")
     read_model.add_argument("query", type=_sequence_number, nargs="?")
     commands.add_parser("build-register", help="Build the optional pinned Lean packed-register engine")
+    commands.add_parser("build-metric", help="Build the optional C metric candidate filter in the user cache")
     commands.add_parser("build-profile", help="Build the optional pinned Lean engine in the user cache")
     profile = commands.add_parser("profile", help="Read effective instructions for one repository")
     profile.add_argument("repository")
@@ -330,6 +331,9 @@ def _run(args: argparse.Namespace) -> Any:
     if command == "build-register":
         from .bounded_engine import build
         return {"executable": str(build())}
+    if command == "build-metric":
+        from .native_build import build_metric
+        return {"library": str(build_metric())}
     if command == "build-profile":
         from .scoped import build_profile
         return {"executable": str(build_profile())}
