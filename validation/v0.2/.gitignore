@@ -1,3 +1,0 @@
-# Originals are retained losslessly in the tracked archive parts.
-*.raw*
-originals.tar.xz

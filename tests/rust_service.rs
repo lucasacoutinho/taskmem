@@ -1,0 +1,902 @@
+use serde_json::{Value, json};
+use taskmem::{
+    domain::{Claim, ErrorClass, EventKind, RegisterPromotionMode},
+    service::{Note, Store, StoreConfig},
+};
+use tempfile::tempdir;
+
+fn note(text: &str) -> Note {
+    Note {
+        text: text.into(),
+        kind: EventKind::Note,
+        key: None,
+        source: None,
+        tags: vec![],
+        pin: false,
+        event_time: None,
+        idempotency_key: None,
+    }
+}
+fn spec() -> Value {
+    json!({"family":"full","rho":"1/4","epsilon":"13/32","horizon":8})
+}
+
+#[test]
+fn retries_are_bound_to_the_admitted_operation_across_reopen() {
+    let tmp = tempdir().unwrap();
+    let db = tmp.path().join("a.db");
+    for (i, id) in ["A", "B"].iter().enumerate() {
+        let mut s = Store::open(StoreConfig::new(&db, "scope")).unwrap();
+        let r = s.fact("demo.port", "8443", Some(id)).unwrap();
+        assert_eq!(r["id"], i + 1);
+        assert_eq!(r["seq"], i);
+        assert_eq!(r["duplicate"], false);
+    }
+    let mut s = Store::open_existing(&db, "scope").unwrap();
+    for (i, id) in ["A", "B"].iter().enumerate() {
+        let r = s.fact("demo.port", "8443", Some(id)).unwrap();
+        assert_eq!(r["id"], i + 1);
+        assert_eq!(r["duplicate"], true);
+        assert_eq!(
+            s.fact("demo.port", "changed", Some(id)).unwrap_err().class,
+            ErrorClass::Conflict
+        );
+    }
+    assert_eq!(s.fact("demo.port", "8443", None).unwrap()["id"], 2);
+    assert_eq!(s.export().unwrap().len(), 2);
+    let keys = vec!["demo.port".into()];
+    assert_eq!(
+        s.lookup(&keys, 1, Some(0)).unwrap()["evidence"][0]["source_id"],
+        1
+    );
+    assert_eq!(
+        s.lookup(&keys, 1, None).unwrap()["evidence"][0]["source_id"],
+        2
+    );
+    assert_eq!(s.revise(0, "8080").unwrap()["changed"], true);
+    assert_eq!(
+        s.lookup(&keys, 1, Some(0)).unwrap_err().class,
+        ErrorClass::StaleRevision
+    );
+    assert_eq!(
+        s.fact("demo.port", "8443", Some("A")).unwrap_err().class,
+        ErrorClass::Conflict
+    );
+    assert_eq!(s.redact(1).unwrap()["was_current_fact"], true);
+    assert_eq!(s.read_fact("demo.port", 32).unwrap()["status"], "absent");
+    assert_eq!(
+        s.raw_conn()
+            .query_row(
+                "SELECT count(*) FROM event_fts WHERE event_fts MATCH '8443'",
+                [],
+                |r| r.get::<_, u64>(0)
+            )
+            .unwrap(),
+        0
+    );
+    assert!(
+        s.scrub().unwrap()["storage_scrub"]["complete"]
+            .as_bool()
+            .unwrap()
+    );
+}
+
+#[test]
+fn pinned_evidence_charges_each_inspected_key_once() {
+    let mut s = Store::open_memory("e").unwrap();
+    s.fact("key", "é🌱", None).unwrap();
+    let r = s.read_fact("key", 1).unwrap();
+    assert_eq!(r["status"], "abstain");
+    assert_eq!(r["required_chars"], 2);
+    assert_eq!(s.read_fact("key", 2).unwrap()["text"], "é🌱");
+    let keys = vec!["missing".into(), "missing".into(), "key".into()];
+    let r = s.lookup(&keys, 1, None).unwrap();
+    assert_eq!(r["status"], "partial");
+    assert_eq!(r["reads_used"], 1);
+    assert_eq!(r["unresolved_keys"], json!(["key"]));
+    assert!(r["answer"].is_null());
+    let claims = [
+        Claim::Exists {
+            key: "key".into(),
+            exists: true,
+        },
+        Claim::Equals {
+            key: "key".into(),
+            equals: "é🌱".into(),
+        },
+        Claim::Exists {
+            key: "other".into(),
+            exists: true,
+        },
+    ];
+    let r = s.verify(&claims, 1, Some(0)).unwrap();
+    assert_eq!(r["status"], "unresolved");
+    assert_eq!(r["checks"].as_array().unwrap().len(), 2);
+    let r = s.verify(&claims, 2, Some(0)).unwrap();
+    assert_eq!(r["reason"], "counterexample");
+    assert_eq!(r["reads_used"], 2);
+    assert_eq!(s.verify(&[], 0, Some(-1)).unwrap()["answer"], true);
+}
+
+#[test]
+fn summary_tree_rechecks_children_under_writer_lock() {
+    let mut s = Store::open_memory("tree").unwrap();
+    for t in ["one", "two", "three", "four"] {
+        s.note(&note(t)).unwrap();
+    }
+    let tasks = s.nap(2).unwrap()["tasks"].as_array().unwrap().clone();
+    assert_eq!(tasks.len(), 2);
+    for task in tasks {
+        let lo = task["lo"].as_i64().unwrap();
+        s.merge(lo, lo + 1, "child", task["expected_digest"].as_str())
+            .unwrap();
+    }
+    let parent = s.nap(1).unwrap()["tasks"][0].clone();
+    assert_eq!(parent["hi"], 3);
+    s.merge(0, 1, "new child", None).unwrap();
+    assert_eq!(
+        s.merge(0, 3, "parent", parent["expected_digest"].as_str())
+            .unwrap_err()
+            .class,
+        ErrorClass::Conflict
+    );
+    s.merge(0, 3, "parent", None).unwrap();
+    assert_eq!(s.zoom(0, Some(3)).unwrap()["items"][0]["text"], "new child");
+    assert_eq!(s.forget_summary(0, 1).unwrap()["removed"], 2);
+    assert_eq!(s.zoom(2, None).unwrap()["items"][0]["text"], "three");
+}
+
+#[test]
+fn metric_and_lexical_recall_and_feedback() {
+    let tmp = tempdir().unwrap();
+    let db = tmp.path().join("test");
+    for cfg in [
+        StoreConfig::new(":memory:", "r"),
+        StoreConfig::new(&db, "r"),
+    ] {
+        let mut s = Store::open(cfg).unwrap();
+        for t in ["red fox", "fox red", "lake", "red fox"] {
+            s.note(&note(t)).unwrap();
+        }
+        assert_eq!(
+            s.recall("red fox", 1, 3000, "lexical", false).unwrap()["matches"][0]["text"],
+            "red fox"
+        );
+        assert_eq!(
+            s.recall("fox", 2, 3000, "auto", false).unwrap()["retrieval"]["selection"]["backend"],
+            "cold_start"
+        );
+        let scan = s.recall("red fox", 4, 6000, "metric", false).unwrap();
+        assert_eq!(scan["matches"][0]["id"], 1);
+        assert_eq!(scan["matches"][1]["id"], 4);
+        assert_eq!(s.consolidate(2, 0, 2).unwrap()["published"], true);
+        let indexed = s.recall("red fox", 4, 6000, "metric", false).unwrap();
+        assert_eq!(indexed["matches"], scan["matches"]);
+        assert_eq!(indexed["retrieval"]["index_status"], "fresh");
+        if let Some(p) = s.path() {
+            let leaf: String = s
+                .raw_conn()
+                .query_row("SELECT sidecar_relpath FROM snapshots", [], |r| r.get(0))
+                .unwrap();
+            std::fs::write(p.with_extension("sidecars").join(leaf), b"broken").unwrap();
+        } else {
+            s.raw_conn()
+                .execute("UPDATE snapshots SET data=x'00'", [])
+                .unwrap();
+        }
+        let fallback = s.recall("red fox", 4, 6000, "metric", false).unwrap();
+        assert_eq!(fallback["matches"], scan["matches"]);
+        assert_ne!(fallback["retrieval"]["index_status"], "fresh");
+        assert_eq!(
+            s.learn_recall("red fox", 0, "seen", 4, 6000, false)
+                .unwrap()["duplicate"],
+            false
+        );
+        assert_eq!(
+            s.learn_recall("red fox", 0, "seen", 4, 6000, false)
+                .unwrap()["duplicate"],
+            true
+        );
+        let wake = s.wake(6000, Some("red fox")).unwrap();
+        assert_eq!(wake["query_selection"]["backend"], "rust");
+        assert_eq!(wake["allocation"]["sequences"], json!([0]));
+    }
+}
+
+#[test]
+fn model_locations_replay_and_batch_limit() {
+    let tmp = tempdir().unwrap();
+    for mode in [RegisterPromotionMode::Auto, RegisterPromotionMode::Off] {
+        let mut cfg = StoreConfig::new(tmp.path().join(format!("{mode:?}")), "models");
+        cfg.register_promotion = mode;
+        let mut s = Store::open(cfg.clone()).unwrap();
+        s.model_create("port", "register", &spec()).unwrap();
+        assert_eq!(s.model_advance("port", 0, &json!(1)).unwrap()["version"], 1);
+        drop(s);
+        let mut s = Store::open(cfg).unwrap();
+        assert_eq!(
+            s.model_advance("port", 0, &json!(1)).unwrap()["duplicate"],
+            true
+        );
+        let too_many = vec![json!(0); 100001];
+        assert!(s.model_advance_batch("port", 1, &too_many).is_err());
+        assert_eq!(s.model_read("port", None).unwrap()["version"], 1);
+        assert_eq!(
+            s.model_advance_batch("port", 1, &too_many[..100000])
+                .unwrap()["version"],
+            100001
+        );
+        assert_eq!(s.model_list(1, "").unwrap()["models"][0]["version"], 100001);
+    }
+}
+
+fn contract() -> Value {
+    serde_json::from_str(include_str!("fixtures/contract.json")).unwrap()
+}
+fn manifest(root: &std::path::Path) -> Value {
+    serde_json::from_slice(&std::fs::read(root.join("manifest.json")).unwrap()).unwrap()
+}
+
+#[test]
+fn persistent_model_families_survive_coordinated_restore() {
+    use taskmem::service::backup::{backup, restore};
+    let tmp = tempdir().unwrap();
+    let db = tmp.path().join("models");
+    let mut store = Store::open(StoreConfig::new(&db, "scope")).unwrap();
+    assert!(
+        store
+            .model_create("other", "six_state", &json!({}))
+            .is_err()
+    );
+    let old = json!({"initial":0,"transitions":[[0,0]],"outputs":[null]});
+    let candidate = json!({"initial":0,"transitions":[[0,1],[0,1]],"outputs":["pass","review"]});
+    let machine = json!({"alphabet":["clean","found"],"old":old,"candidates":[candidate]});
+    store.model_create("checks", "machine", &machine).unwrap();
+    store.model_advance("checks", 0, &json!("found")).unwrap();
+    store
+        .model_create("signal", "temporal", &json!({"kind":"window","width":2}))
+        .unwrap();
+    store
+        .model_advance_batch("signal", 0, &[json!(2), json!(3)])
+        .unwrap();
+    let bundle = tmp.path().join("bundle");
+    let hash = backup(&db, &bundle).unwrap();
+    let dest = tmp.path().join("restored");
+    restore(&bundle, &dest, hash["manifest_sha256"].as_str().unwrap()).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        for dir in [&bundle, &dest] {
+            assert_eq!(dir.metadata().unwrap().permissions().mode() & 0o077, 0);
+        }
+    }
+    let mut restored = Store::open_existing(dest.join("taskmem.sqlite3"), "scope").unwrap();
+    for (name, query) in [("checks", Some(json!(0))), ("signal", None)] {
+        assert_eq!(
+            restored.model_read(name, query.as_ref()).unwrap(),
+            store.model_read(name, query.as_ref()).unwrap()
+        );
+    }
+    assert_eq!(
+        restored
+            .model_advance("checks", 0, &json!("found"))
+            .unwrap()["duplicate"],
+        true
+    );
+    assert_eq!(
+        restored
+            .model_advance_batch("signal", 0, &[json!(2), json!(3)])
+            .unwrap()["duplicate"],
+        true
+    );
+}
+
+#[test]
+fn backup_and_restore_compare_authoritative_model_captures() {
+    use taskmem::features::digest::sha256_hex;
+    use taskmem::service::backup::{backup, restore};
+    let tmp = tempdir().unwrap();
+    let root = tmp.path();
+    let db = root.join("live");
+    let a = root.join("A");
+    let b = root.join("B");
+    assert_eq!(
+        backup(&root.join("absent/missing"), &a).unwrap_err().class,
+        ErrorClass::NotFound
+    );
+    assert!(!a.exists() && !root.join("absent").exists());
+    let mut s = Store::open(StoreConfig::new(&db, "default")).unwrap();
+    let mut anchor = note("configuration evidence");
+    anchor.idempotency_key = Some("backup-anchor".into());
+    s.note(&anchor).unwrap();
+    s.model_create("port", "register", &spec()).unwrap();
+    s.model_advance("port", 0, &json!(1)).unwrap();
+    let ra = backup(&db, &a).unwrap();
+    s.model_advance("port", 1, &json!(0)).unwrap();
+    let rb = backup(&db, &b).unwrap();
+    drop(s);
+    let ma = manifest(&a);
+    let mut mb = manifest(&b);
+    assert_eq!(ma["source_export_sha256"], mb["source_export_sha256"]);
+    for (receipt, input, ver) in [(ra, &a, 1), (rb, &b, 2)] {
+        let hash = receipt["manifest_sha256"].as_str().unwrap();
+        let dir = root.join(format!("restored-{ver}"));
+        let m = manifest(input);
+        assert_eq!(m["models"][0]["version"], ver);
+        let retry = if ver == 1 {
+            "463f2998327eb3a694145e60"
+        } else {
+            "5aaf1e183f1faf12c327dc2f"
+        };
+        if cfg!(unix) {
+            assert_eq!(m["models"][0]["state"]["last_request_prefix"], retry)
+        }
+        let restored = restore(input, &dir, hash).unwrap();
+        assert_eq!(restored["manifest_sha256"], hash);
+        assert!(restore(input, &dir, hash).is_err());
+        let mut s = Store::open_existing(dir.join("taskmem.sqlite3"), "default").unwrap();
+        let answer = s.model_read("port", Some(&json!(0))).unwrap();
+        assert_eq!(answer["version"], ver);
+        assert_eq!(
+            answer["answer"]["value"],
+            json!({"numerator":if ver==1{7}else{1},"denominator":8})
+        );
+        assert_eq!(
+            s.model_advance("port", ver - 1, &json!(if ver == 1 { 1 } else { 0 }))
+                .unwrap()["duplicate"],
+            true
+        );
+    }
+    if cfg!(unix) {
+        let entry = mb["files"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|v| v["path"].as_str().unwrap().ends_with(".tmreg"))
+            .unwrap();
+        let name = entry["path"].as_str().unwrap();
+        let bytes = std::fs::read(a.join(name)).unwrap();
+        std::fs::write(b.join(name), &bytes).unwrap();
+        entry["sha256"] = sha256_hex(&bytes).into();
+        let raw = serde_json::to_vec(&mb).unwrap();
+        std::fs::write(b.join("manifest.json"), &raw).unwrap();
+        let dest = root.join("mixed");
+        let err = restore(&b, &dest, &sha256_hex(&raw)).unwrap_err();
+        assert!(err.message.contains("active model projection"), "{err}");
+        assert!(!dest.exists());
+    }
+}
+
+#[test]
+fn backup_memory_keeps_sql_retry_on_restore_and_promotion() {
+    use taskmem::service::backup::{backup_memory, restore};
+    let tmp = tempdir().unwrap();
+    let bundle = tmp.path().join("mem");
+    let target = tmp.path().join("restored");
+    let mut s = Store::open_memory("default").unwrap();
+    s.fact("key", "val", None).unwrap();
+    s.model_create("port", "register", &spec()).unwrap();
+    s.model_advance("port", 0, &json!(1)).unwrap();
+    let receipt = backup_memory(&mut s, &bundle).unwrap();
+    let m = manifest(&bundle);
+    assert_eq!(
+        m["models"][0]["state"]["last_request"],
+        "463f2998327eb3a694145e6014444480b2235be84aa6cfd57871cc64f1cd816c"
+    );
+    restore(
+        &bundle,
+        &target,
+        receipt["manifest_sha256"].as_str().unwrap(),
+    )
+    .unwrap();
+    let mut restored = Store::open_existing(target.join("taskmem.sqlite3"), "default").unwrap();
+    assert_eq!(s.export().unwrap(), restored.export().unwrap());
+    assert_eq!(
+        restored.model_read("port", Some(&json!(0))).unwrap()["answer"]["value"],
+        json!({"numerator":7,"denominator":8})
+    );
+    assert_eq!(
+        restored.model_advance("port", 0, &json!(1)).unwrap()["duplicate"],
+        true
+    );
+    let empty = tmp.path().join("empty");
+    let mut unrelated = Store::open_memory("default").unwrap();
+    backup_memory(&mut unrelated, &empty).unwrap();
+    assert_ne!(
+        m["source_export_sha256"],
+        manifest(&empty)["source_export_sha256"]
+    );
+}
+
+#[test]
+fn admitted_effect_replay_two_materializers() {
+    use taskmem::features::digest::hex_lower;
+    use taskmem::service::effects::{BatchV1, CheckpointV1};
+    let tmp = tempdir().unwrap();
+    let fixture = &contract()["admitted_effect_replay"];
+    let cp: CheckpointV1 = serde_json::from_value(fixture["checkpoint"].clone()).unwrap();
+    let raw = fixture["batches"].as_array().unwrap();
+    let batches: Vec<BatchV1> = raw
+        .iter()
+        .cloned()
+        .map(|v| serde_json::from_value(v).unwrap())
+        .collect();
+    let mut finals = vec![];
+    for replica in fixture["replicas"].as_array().unwrap() {
+        let db = tmp.path().join(replica["name"].as_str().unwrap());
+        let mut cfg = StoreConfig::new(&db, "project");
+        if replica["name"] == "A" {
+            cfg.register_promotion = RegisterPromotionMode::Off;
+        }
+        let clock: fn() -> f64 = if replica["name"] == "A" {
+            || 100.0
+        } else {
+            || 200.0
+        };
+        assert_eq!(Some(clock()), replica["wall_clock"].as_f64());
+        let mut s = Store::open_with_clock(cfg.clone(), clock).unwrap();
+        s.install_checkpoint_v1(&cp).unwrap();
+        let unrelated = {
+            let mut u = Store::open_with_clock(StoreConfig::new(&db, "other"), clock).unwrap();
+            for _ in 18..replica["local_allocator_high_water"].as_i64().unwrap() {
+                let mut n = note("unrelated");
+                n.event_time = replica["wall_clock"].as_number().cloned();
+                u.note(&n).unwrap();
+            }
+            u.export().unwrap()
+        };
+        assert_eq!(
+            s.raw_conn()
+                .query_row(
+                    "SELECT seq FROM sqlite_sequence WHERE name='events'",
+                    [],
+                    |r| r.get::<_, i64>(0)
+                )
+                .unwrap(),
+            replica["local_allocator_high_water"].as_i64().unwrap()
+        );
+        drop(s);
+        let replay_clock = || panic!("effect replay read the admission clock");
+        let mut s = Store::open_with_clock(cfg.clone(), replay_clock).unwrap();
+        let mut prev = vec![];
+        let mut receipts = vec![];
+        for (i, b) in batches.iter().enumerate() {
+            let expected = &fixture["expectations"][i];
+            if i == 1 {
+                assert!(s.apply_effect_v1(&batches[2]).is_err());
+                assert_eq!(s.effect_cursor().unwrap().unwrap()["position"], 42);
+            }
+            assert_eq!(
+                serde_json::to_value(s.apply_effect_v1(b).unwrap()).unwrap(),
+                raw[i]["receipt"]
+            );
+            receipts.push(raw[i]["receipt"].clone());
+            if i == 1 {
+                assert_eq!(
+                    serde_json::to_value(s.apply_effect_v1(b).unwrap()).unwrap(),
+                    raw[i]["receipt"]
+                );
+                let mut changed = b.clone();
+                changed.receipt.fingerprint = "0".repeat(64);
+                assert!(s.apply_effect_v1(&changed).is_err());
+                assert_eq!(prev, s.export().unwrap())
+            }
+            let lookup = s.lookup(&["build".into()], 1, None).unwrap();
+            assert_eq!(lookup["revision"], expected["evidence_revision"]);
+            assert_eq!(lookup["answer"]["build"], expected["lookup"]);
+            assert_eq!(lookup["evidence"][0]["source_id"], 27);
+            let cursor = s.effect_cursor().unwrap().unwrap();
+            assert_eq!(cursor["position"], expected["position"]);
+            let model = s.effect_model("port").unwrap();
+            let expected_model = if i == 0 {
+                &fixture["checkpoint"]["model"]
+            } else {
+                &raw[1]["state"]
+            };
+            for key in ["payload_hex", "bits", "version", "last_request"] {
+                assert_eq!(model[key], expected_model[key]);
+            }
+            let read = s.model_read("port", Some(&json!(0))).unwrap();
+            let value = &read["answer"]["value"];
+            assert_eq!(
+                format!("{}/{}", value["numerator"], value["denominator"]),
+                expected["query_age_0"]
+            );
+            for r in &receipts {
+                assert_eq!(
+                    serde_json::to_value(
+                        s.operation_receipt(r["operation_id"].as_str().unwrap())
+                            .unwrap()
+                            .unwrap()
+                    )
+                    .unwrap(),
+                    *r
+                )
+            }
+            if let Some(hex) = expected["citation_utf8_hex"].as_str() {
+                let version = expected["source_version"].as_u64().unwrap();
+                assert_eq!(
+                    hex_lower(&s.expand_citation(27, version, 0, 11).unwrap()),
+                    hex
+                )
+            }
+            prev = s.export().unwrap();
+            assert_eq!(prev[1]["created_at"].as_f64(), Some(12345.));
+            assert_eq!(prev[1]["event_time"].as_f64(), Some(12345.));
+            if i == 0 {
+                drop(s);
+                s = Store::open_with_clock(cfg.clone(), replay_clock).unwrap()
+            }
+        }
+        drop(s);
+        let mut s = Store::open(cfg).unwrap();
+        assert_eq!(
+            s.lookup(&["build".into()], 1, Some(0)).unwrap()["answer"]["build"],
+            "make"
+        );
+        assert_eq!(
+            s.lookup(&["build".into()], 1, Some(1)).unwrap_err().message,
+            fixture["expectations"][2]["pin_1_error"].as_str().unwrap()
+        );
+        assert!(s.expand_citation(27, 1, 0, 11).is_err());
+        finals.push(s.export().unwrap());
+        assert_eq!(
+            Store::open_existing(&db, "other")
+                .unwrap()
+                .export()
+                .unwrap(),
+            unrelated
+        );
+    }
+    assert_eq!(finals[0], finals[1]);
+}
+
+#[test]
+fn skills_share_portable_ownership_and_protect_edits() {
+    use taskmem::skills;
+    let tmp = tempdir().unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    std::fs::create_dir(root.join(".git")).unwrap();
+    let sub = root.join("sub");
+    std::fs::create_dir(&sub).unwrap();
+    let dest = root.join(".agents/skills/taskmem");
+    assert_eq!(
+        skills::install("codex", "project", &sub, true).unwrap()["destination"],
+        dest.to_str().unwrap()
+    );
+    assert!(!root.join(".agents").exists());
+    assert_eq!(
+        skills::install("codex", "project", &sub, false).unwrap()["changed"],
+        true
+    );
+    assert_eq!(
+        skills::install("agents", "project", &sub, false).unwrap()["changed"],
+        false
+    );
+    assert_eq!(
+        skills::status("agents", "project", &sub).unwrap()["status"],
+        "installed"
+    );
+    std::fs::write(dest.join("SKILL.md"), "custom").unwrap();
+    assert!(skills::install("codex", "project", &root, false).is_err());
+    assert!(skills::uninstall("agents", "project", &root, false).is_err());
+    assert_eq!(
+        std::fs::read_to_string(dest.join("SKILL.md")).unwrap(),
+        "custom"
+    );
+    std::fs::write(dest.join("SKILL.md"), skills::SKILL).unwrap();
+    assert_eq!(
+        skills::uninstall("agents", "project", &root, true).unwrap()["changed"],
+        true
+    );
+    assert!(dest.exists());
+    skills::uninstall("agents", "project", &root, false).unwrap();
+    assert!(!dest.exists());
+    assert_eq!(
+        skills::status("claude", "project", &root).unwrap()["destination"],
+        root.join(".claude/skills/taskmem").to_str().unwrap()
+    );
+}
+
+#[test]
+fn usage_readonly_and_legacy_vector_compaction() {
+    let tmp = tempdir().unwrap();
+    let db = tmp.path().join("store");
+    let mut s = Store::open(StoreConfig::new(&db, "ns")).unwrap();
+    let mut n = note("ordinary");
+    n.tags.push("auto".into());
+    assert_eq!(s.note(&n).unwrap()["id"], 1);
+    assert_eq!(s.note(&n).unwrap()["id"], 2);
+    s.record_read("wake", 2, Some("repo")).unwrap();
+    s.record_read("recall", 0, None).unwrap();
+    let usage = s.usage().unwrap();
+    assert_eq!(usage["namespaces"][0]["reads"]["empty"], 1);
+    assert_eq!(usage["namespaces"][0]["auto_sources"], 2);
+    assert_eq!(s.stats().unwrap()["reads"]["by_tool"]["wake"]["total"], 1);
+    s.raw_conn()
+        .execute(
+            "UPDATE events SET vector=? WHERE seq=1",
+            [serde_json::to_string(&vec![0.; 128]).unwrap()],
+        )
+        .unwrap();
+    assert_eq!(s.compact_vectors(true).unwrap()["converted"], 1);
+    drop(s);
+    let mut s = Store::open_read_only(db, "ns").unwrap();
+    assert_eq!(s.export().unwrap().len(), 2);
+    assert!(s.fact("k", "v", None).is_err());
+}
+
+#[test]
+fn backup_rejects_malformed_manifests_and_nonregular_inputs_before_publication() {
+    use taskmem::{
+        features::digest::sha256_hex,
+        service::backup::{backup, restore},
+    };
+    let tmp = tempdir().unwrap();
+    let db = tmp.path().join("empty");
+    let bundle = tmp.path().join("bundle");
+    drop(Store::open(StoreConfig::new(&db, "default")).unwrap());
+    let r = backup(&db, &bundle).unwrap();
+    let original = std::fs::read(bundle.join("manifest.json")).unwrap();
+    let expected = r["manifest_sha256"].as_str().unwrap();
+    let dest = tmp.path().join("restored");
+    assert!(restore(&bundle, &dest, &"0".repeat(64)).is_err());
+    assert!(restore(&bundle, &bundle.join("nested"), expected).is_err());
+    let sides = tmp.path().join("empty.sidecars");
+    std::fs::create_dir(&sides).unwrap();
+    assert!(backup(&db, &sides.join("bad")).is_err());
+    assert!(!sides.join("bad").exists());
+    let m = manifest(&bundle);
+    assert_eq!(m["source_events"], 0);
+    assert_eq!(m["source_export_sha256"], sha256_hex(&[]));
+    let mut wrong = m.clone();
+    wrong["version"] = 2.into();
+    let mut escape = m.clone();
+    escape["files"][0]["path"] = "../other".into();
+    let mut extra = m.clone();
+    extra["extra"] = true.into();
+    let mut dup = m.clone();
+    dup["files"]
+        .as_array_mut()
+        .unwrap()
+        .push(m["files"][0].clone());
+    let duplicate_key = String::from_utf8(original.clone()).unwrap().replacen(
+        "\"version\":1",
+        "\"version\":0,\"version\":1",
+        1,
+    );
+    for altered in [
+        wrong.to_string(),
+        escape.to_string(),
+        extra.to_string(),
+        dup.to_string(),
+        duplicate_key,
+    ] {
+        std::fs::write(bundle.join("manifest.json"), &altered).unwrap();
+        assert!(restore(&bundle, &dest, &sha256_hex(altered.as_bytes())).is_err());
+        assert!(!dest.exists());
+    }
+    std::fs::write(bundle.join("manifest.json"), original).unwrap();
+    std::fs::write(bundle.join("extra"), "extra").unwrap();
+    assert!(restore(&bundle, &dest, expected).is_err());
+    std::fs::remove_file(bundle.join("extra")).unwrap();
+    #[cfg(unix)]
+    {
+        let external = tmp.path().join("external");
+        std::fs::rename(bundle.join("taskmem.sqlite3"), &external).unwrap();
+        std::os::unix::fs::symlink(&external, bundle.join("taskmem.sqlite3")).unwrap();
+        assert!(restore(&bundle, &dest, expected).is_err());
+        assert!(!dest.exists());
+        std::fs::remove_file(bundle.join("taskmem.sqlite3")).unwrap();
+        std::fs::rename(&external, bundle.join("taskmem.sqlite3")).unwrap();
+    }
+    assert!(restore(&bundle, &dest, expected).is_ok());
+}
+
+#[test]
+fn metric_winners_are_selected_before_any_source_body_is_hydrated() {
+    let mut s = Store::open_memory("scope").unwrap();
+    assert_eq!(s.consolidate(8, 0, 1).unwrap()["source_count"], 0);
+    assert_eq!(
+        s.recall("needle", 1, 6000, "metric", false).unwrap()["matches"],
+        json!([])
+    );
+    s.note(&note("needle")).unwrap();
+    s.note(&note("unrelated")).unwrap();
+    // The losing event cannot be hydrated as a UTF-8 String.
+    s.raw_conn()
+        .execute("UPDATE events SET text=x'ff' WHERE id=2", [])
+        .unwrap();
+    for indexed in [false, true] {
+        if indexed {
+            s.consolidate(2, 0, 2).unwrap();
+        }
+        let matches = s.recall("needle", 1, 6000, "metric", false).unwrap();
+        assert_eq!(matches["matches"][0]["id"], 1);
+    }
+}
+
+#[test]
+fn readonly_model_handle_cannot_advance_an_existing_arena() {
+    let tmp = tempdir().unwrap();
+    let db = tmp.path().join("models");
+    let mut writer = Store::open(StoreConfig::new(&db, "r")).unwrap();
+    writer.model_create("a", "register", &spec()).unwrap();
+    writer.model_advance("a", 0, &json!(1)).unwrap();
+    drop(writer);
+    let mut reader = Store::open_read_only(&db, "r").unwrap();
+    assert!(reader.model_advance("a", 1, &json!(0)).is_err());
+    assert!(reader.model_advance("a", 0, &json!(1)).is_err());
+    assert_eq!(reader.model_read("a", None).unwrap()["version"], 1);
+}
+
+#[test]
+fn replayed_redaction_revokes_source_versions_and_receipts_cannot_restore_bytes() {
+    use taskmem::service::effects::{BatchV1, CheckpointV1};
+    let f = &contract()["admitted_effect_replay"];
+    let mut s = Store::open_memory("project").unwrap();
+    let cp: CheckpointV1 = serde_json::from_value(f["checkpoint"].clone()).unwrap();
+    s.install_checkpoint_v1(&cp).unwrap();
+    let mut batches = vec![];
+    for raw in f["batches"].as_array().unwrap() {
+        let b: BatchV1 = serde_json::from_value(raw.clone()).unwrap();
+        s.apply_effect_v1(&b).unwrap();
+        batches.push(b);
+    }
+    let r = json!({"space":"project","lineage":"L","operation_id":"erase","fingerprint":"f".repeat(64),"position":45,"evidence_revision":3,"source_id":27});
+    let erase:BatchV1=serde_json::from_value(json!({"position":45,"previous":44,"effect":"redact_source","id":27,"seq":1,"prior_source_version":2,"source_version":3,"invalidate_pins_including_seq":1,"receipt":r})).unwrap();
+    s.apply_effect_v1(&erase).unwrap();
+    assert_eq!(s.read_fact("build", 1000).unwrap()["status"], "absent");
+    assert_eq!(
+        s.lookup(&["build".into()], 1, Some(2)).unwrap_err().class,
+        ErrorClass::StaleRevision
+    );
+    for version in 1..=3 {
+        assert!(s.expand_citation(27, version, 0, 1).is_err())
+    }
+    assert_eq!(s.apply_effect_v1(&batches[0]).unwrap().operation_id, "P7");
+    assert_eq!(s.export().unwrap()[1]["text"], "[redacted by user]");
+    assert_eq!(
+        s.fact("build", "cargo build", Some("P7"))
+            .unwrap_err()
+            .class,
+        ErrorClass::Conflict
+    );
+}
+
+#[test]
+fn citation_requires_the_content_of_the_admitted_version() {
+    use taskmem::service::effects::{BatchV1, CheckpointV1};
+    let fixture = &contract()["admitted_effect_replay"];
+    let mut store = Store::open_memory("project").unwrap();
+    let checkpoint: CheckpointV1 = serde_json::from_value(fixture["checkpoint"].clone()).unwrap();
+    store.install_checkpoint_v1(&checkpoint).unwrap();
+    let batches: Vec<BatchV1> = serde_json::from_value(fixture["batches"].clone()).unwrap();
+    store.apply_effect_v1(&batches[0]).unwrap();
+    store.apply_effect_v1(&batches[1]).unwrap();
+    assert!(store.expand_citation(27, 1, 0, 1).is_ok());
+    store.revise(1, "locally edited").unwrap();
+    assert_eq!(
+        store.expand_citation(27, 1, 0, 1).unwrap_err().class,
+        ErrorClass::Conflict
+    );
+    assert_eq!(
+        store.apply_effect_v1(&batches[2]).unwrap_err().class,
+        ErrorClass::Conflict
+    );
+    assert_eq!(store.effect_cursor().unwrap().unwrap()["position"], 43);
+}
+
+#[test]
+fn hybrid_ranking_honors_phrase_pin_timestamp_and_encoder_similarity() {
+    use taskmem::{
+        features::{
+            unicode::UnicodeVersion,
+            vector::{embed_for_version, version_for_fingerprint},
+        },
+        math::metric::hybrid_sum_for_version,
+    };
+    let mut s =
+        Store::open_with_clock(StoreConfig::new(":memory:", "rank"), || 8_640_000.).unwrap();
+    let mut older = note("fox red");
+    older.event_time = Some(0.into());
+    s.note(&older).unwrap();
+    let newer = s.note(&note("fox red")).unwrap();
+    let mut pinned = note("fox red");
+    pinned.pin = true;
+    s.note(&pinned).unwrap();
+    let phrase = s.note(&note("red fox")).unwrap();
+    let lexical = s.recall("red fox", 4, 5000, "lexical", false).unwrap();
+    let hybrid = s.recall("red fox", 4, 5000, "hybrid", false).unwrap();
+    assert_eq!(lexical["matches"][0]["id"], phrase["id"]);
+    assert_eq!(lexical["matches"][1]["id"], 3);
+    assert_eq!(lexical["matches"][2]["id"], newer["id"]);
+    let encoder =
+        version_for_fingerprint(128, hybrid["retrieval"]["feature_space"].as_str().unwrap())
+            .unwrap();
+    assert_eq!(encoder, UnicodeVersion::DEFAULT);
+    let a = embed_for_version("red fox", 128, encoder).unwrap();
+    for m in hybrid["matches"].as_array().unwrap() {
+        let l = lexical["matches"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|l| l["id"] == m["id"])
+            .unwrap();
+        let b = embed_for_version(l["text"].as_str().unwrap(), 128, encoder).unwrap();
+        let similarity = hybrid_sum_for_version(&a, &b, encoder).unwrap().max(0.);
+        assert!(
+            (m["score"].as_f64().unwrap() - l["score"].as_f64().unwrap() - 0.6 * similarity).abs()
+                < 1e-14
+        );
+    }
+    assert_eq!(
+        s.recall("fox", 4, 5000, "bm25", false).unwrap()["matches"]
+            .as_array()
+            .unwrap()
+            .len(),
+        4
+    );
+    let limited = s.recall("red fox", 4, 2, "hybrid", false).unwrap();
+    assert_eq!(limited["chars"], 2);
+    assert_eq!(limited["matches"], json!([]));
+    s.learn_recall("red fox", 3, "positive", 4, 5000, false)
+        .unwrap();
+    s.learn_recall("red fox", 2, "partial", 4, 2, false)
+        .unwrap();
+    let wake = s
+        .wake_with_demand(5000, Some("fox"), "1/2", "previous_source")
+        .unwrap();
+    let select = &wake["query_selection"];
+    assert_eq!(select["observations"], 2);
+    assert_eq!(select["mean_next_age"], "4/3");
+    assert_eq!(select["effective_observations"], "9/5");
+    assert_eq!(select["demand_context"], "unconditional_backoff");
+}
+
+#[test]
+fn multi_namespace_backup_includes_every_arena_and_no_derived_files() {
+    use taskmem::service::backup::{backup, restore};
+    let tmp = tempdir().unwrap();
+    let db = tmp.path().join("shared");
+    for ns in ["z-namespace", "a-namespace"] {
+        let mut s = Store::open(StoreConfig::new(&db, ns)).unwrap();
+        s.fact("same", "old", None).unwrap();
+        s.fact("same", ns, None).unwrap();
+        s.note(&note("erased")).unwrap();
+        s.redact(2).unwrap();
+        s.model_create("port", "register", &spec()).unwrap();
+        s.model_advance("port", 0, &json!(1)).unwrap();
+        s.consolidate(2, 0, 1).unwrap();
+    }
+    let bundle = tmp.path().join("bundle");
+    let receipt = backup(&db, &bundle).unwrap();
+    let m = manifest(&bundle);
+    assert_eq!(m["source_events"], 6);
+    assert_eq!(m["models"][0]["namespace"], "a-namespace");
+    assert_eq!(m["models"][1]["namespace"], "z-namespace");
+    assert_eq!(
+        m["files"].as_array().unwrap().len(),
+        if cfg!(unix) { 3 } else { 1 }
+    );
+    let target = tmp.path().join("restored");
+    restore(
+        &bundle,
+        &target,
+        receipt["manifest_sha256"].as_str().unwrap(),
+    )
+    .unwrap();
+    for ns in ["z-namespace", "a-namespace"] {
+        let mut s = Store::open_existing(target.join("taskmem.sqlite3"), ns).unwrap();
+        assert_eq!(s.read_fact("same", 100).unwrap()["text"], ns);
+        assert_eq!(
+            s.model_advance("port", 0, &json!(1)).unwrap()["duplicate"],
+            true
+        );
+        assert_eq!(s.export().unwrap()[2]["kind"], "redacted");
+        assert_eq!(
+            s.recall(ns, 1, 1000, "metric", false).unwrap()["matches"][0]["seq"],
+            1
+        );
+    }
+}

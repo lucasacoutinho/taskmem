@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
 
-const harness = join(homedir(), ".local/share/taskmem/venv/bin/taskmem-harness");
+const harness = join(homedir(), ".local/share/taskmem/bin/taskmem-harness");
 
 function send(payload: object): Promise<string> {
   return new Promise<string>((resolve) => {

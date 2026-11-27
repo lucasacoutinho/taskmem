@@ -1,9 +1,0 @@
-name = "taskmemBounded"
-defaultTargets = ["bounded"]
-
-[[lean_lib]]
-name = "WordPacking"
-
-[[lean_exe]]
-name = "bounded"
-root = "Bounded"

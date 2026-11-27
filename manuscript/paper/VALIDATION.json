@@ -1,0 +1,82 @@
+{
+  "manuscript": "causal_memory.tex",
+  "date_local": "2026-11-26",
+  "timezone": "America/Sao_Paulo",
+  "kind": "Unified manuscript on causal memory capacity, demand, adaptive acquisition, and revision-consistent verification",
+  "empirical_agent_memory_performance_claims": false,
+  "pdf_compiled": true,
+  "pdf_note": "Built with pdfLaTeX and BibTeX, TeX Live 2025. Final pass has no unresolved references or citations and no overfull boxes. BibTeX reports three undated entries (pin, optmem, uniichat).",
+  "source_checks": {
+    "single_tex_source": true,
+    "balanced_environments_and_braces": true,
+    "balanced_math_delimiters": true,
+    "all_refs_and_citations_resolved": true,
+    "no_unused_bib_entries": true,
+    "no_non_ascii_tex_breaks": true
+  },
+  "evaluation": {
+    "events": 138,
+    "queries": 134,
+    "policy_budget_cases": 5360,
+    "sound_policy_audits": 4288,
+    "incorrect_certified_answers": 0,
+    "scope": "Typed synthetic contract diagnostic; supplied keys; no LLM, official e-means, or external-benchmark claim",
+    "correct_boolean_answers_sound_policies": 2438,
+    "abstentions_sound_policies": 1850,
+    "sqlite_comparison": {
+      "cases": 5896,
+      "answer_or_probe_count_discrepancies": 0,
+      "seeds": 11,
+      "logical_caps": [
+        0,
+        1,
+        2,
+        4
+      ],
+      "archive": "../benchmarks/results/manuscript/evaluation.json"
+    }
+  },
+  "scope": "The extension and its local CausalMemory imports were compiled with Lean 4.34.1 against the pinned mathlib. docs/THEORY.md records theorem-specific hypotheses and runtime boundaries.",
+  "storage_profiles": {
+    "results_directory": "../benchmarks/results/storage/",
+    "records_per_metric_fixture": 100000,
+    "metric_fixtures": [
+      "256 preassigned groups",
+      "8 trained groups, public MemoryStore.recall"
+    ],
+    "top_k": 8,
+    "timed_indexed_calls": 232,
+    "distance_or_source_id_mismatches": 0,
+    "register_steps_per_trial": 10000,
+    "register_trials_per_mode": 3,
+    "scope": "Single WSL2 host. Warm metric reads and durable single-step or batched register updates."
+  },
+  "pdf_pages": 45,
+  "lean_extension": {
+    "modules": 44,
+    "theorem_declarations_including_generated": 1303,
+    "audited_axioms": [
+      "Classical.choice",
+      "Quot.sound",
+      "propext"
+    ],
+    "complete_six_state_table_comparison": {
+      "initial_states": 1,
+      "transitions": 12,
+      "readouts": 18
+    },
+    "runtime_arithmetic_comparison": {
+      "exhaustive_compositions": 2001,
+      "classes": 45,
+      "additional_large_ranks": 1,
+      "square_root_cases": 18,
+      "logarithm_cases": 19,
+      "invalid_arguments": 16
+    }
+  },
+  "implementation_checks": {
+    "python_unittests": 307,
+    "exported_files_compared_with_installed_wheel": 81,
+    "upstream_lean_files_compared": 33
+  }
+}

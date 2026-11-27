@@ -1,0 +1,622 @@
+//! Command-line adapter for the frozen TaskMem 0.3 interface.
+mod args;
+mod artifacts;
+mod input;
+mod json;
+mod syntax;
+
+use crate::{
+    domain::{ErrorClass, EventKind, StoreError, StoreResult},
+    harness::{
+        attached::{self, ReaderConfig, RetrieveRequest},
+        profile,
+    },
+    math::theory,
+    service::{Note, OpenMode, Store, StoreConfig},
+};
+use args::{Cli, Command, DemandOptions, RankingOptions, SkillAction, WriteOptions};
+use serde_json::{Value, json};
+use std::{
+    ffi::OsString,
+    io::{self, Write},
+    process::ExitCode,
+};
+
+impl WriteOptions {
+    fn admit(
+        self,
+        store: &mut Store,
+        text: String,
+        kind: EventKind,
+        key: Option<String>,
+    ) -> StoreResult<Value> {
+        store
+            .note(&Note {
+                text,
+                kind,
+                key,
+                source: self.source,
+                tags: self.tags,
+                pin: self.pin,
+                event_time: self.event_time,
+                idempotency_key: self.idempotency_key,
+            })
+            .map_err(|e| match e.message.as_str() {
+                "only facts require a key" if kind != EventKind::Fact => {
+                    StoreError::invalid("A key is supported only for kind='fact'")
+                }
+                "only facts require a key"
+                | "Each key must be nonempty text up to 500 characters, without NUL" => {
+                    StoreError::invalid(
+                        "fact key must be nonempty text up to 500 characters, without NUL",
+                    )
+                }
+                _ => e,
+            })
+    }
+}
+
+fn recall(
+    store: &Store,
+    query: &str,
+    mode: &str,
+    ranking: RankingOptions,
+    demand: DemandOptions,
+    thread: Option<&str>,
+) -> StoreResult<Value> {
+    let original = matches!(mode, "messages" | "passages" | "timeline");
+    let default_demand = demand.demand_decay == "1"
+        && demand.demand_context == "unconditional"
+        && !ranking.include_superseded;
+    if thread.is_some()
+        || original
+        || (mode == "auto"
+            && default_demand
+            && !attached::bindings(store.raw_conn(), store.namespace())?.is_empty())
+    {
+        if !default_demand || !(original || mode == "auto") {
+            return Err(StoreError::invalid(
+                "Thread recall uses current sources and the default demand options",
+            ));
+        }
+        let mut req = RetrieveRequest::new(
+            query,
+            ranking.limit as i64,
+            ranking.budget_chars as i64,
+            thread,
+        );
+        req.granularity = original.then_some(mode);
+        return attached::retrieve(
+            store.raw_conn(),
+            store.namespace(),
+            &req,
+            &ReaderConfig::from_env(),
+        );
+    }
+    let mut result = store.recall_with_demand(
+        query,
+        ranking.limit,
+        ranking.budget_chars,
+        mode,
+        ranking.include_superseded,
+        &demand.demand_decay,
+        &demand.demand_context,
+    )?;
+    if let Some(info) = result["retrieval"].as_object_mut() {
+        match info["method"].as_str() {
+            Some("bm25") => {
+                info.remove("feature_space");
+            }
+            Some("metric") if info["index_status"] != "fresh" => {
+                info.remove("distance_evaluations");
+                info.remove("searched_groups");
+            }
+            Some("metric") => {
+                info.insert("metric_certificate".into(),json!({
+                    "scope":"Euclidean feature metric only; no semantic or answer guarantee",
+                    "method":"covering-radius triangle inequality over TMIDX001; strict cutoff and source-id ties",
+                    "arithmetic":"binary64 with outward-rounded radius and dimension-scaled safety margin",
+                    "margin_factor":32.0,"format":"TMIDX001",
+                }));
+            }
+            _ => {}
+        }
+    }
+    Ok(result)
+}
+
+fn run(command: Command, config: StoreConfig) -> StoreResult<Value> {
+    let no_create = config.mode == OpenMode::ReadWriteExisting;
+    // Payload errors for writes, recall and verify precede even opening the store.
+    let open = || {
+        let mut config = config.clone();
+        config.path = artifacts::resolved(&config.path)?;
+        let path = config.path.clone();
+        Store::open(config).map_err(|e| match e.class {
+            ErrorClass::NotFound if no_create => StoreError::not_found(format!(
+                "No TaskMem database at {}; initialize it first",
+                path.display()
+            )),
+            ErrorClass::Database if e.message.starts_with("unable to open database file:") => {
+                StoreError::database(e.cli_type, "unable to open database file")
+            }
+            ErrorClass::Io if matches!(e.cli_type, "FileExistsError" | "NotADirectoryError") => {
+                let parent = path.parent().unwrap_or(&path);
+                input::path_diagnostic(e, parent)
+            }
+            _ => e,
+        })
+    };
+    use Command::*;
+    match command {
+        Backup { directory } => {
+            crate::service::backup::backup(&input::expand_home(&config.path)?, &directory)
+        }
+        Restore {
+            backup_directory,
+            directory,
+            manifest_sha256,
+        } => crate::service::backup::restore(&backup_directory, &directory, &manifest_sha256),
+        Theory {
+            family,
+            operation,
+            arguments,
+            input,
+        } => {
+            if family == "catalog" {
+                return Ok(theory::catalog());
+            }
+            let args = input.json(arguments, "arguments")?;
+            if operation.is_none() && theory::FAMILIES.contains(&family.as_str()) {
+                return Err(StoreError::invalid(
+                    "supply an operation name and a JSON object of arguments",
+                ));
+            }
+            theory::run(&family, operation.as_deref().unwrap_or_default(), &args)
+        }
+        ExportTheory { directory } => artifacts::export(&directory),
+        BuildRegister => artifacts::build_register(),
+        BuildProfile => artifacts::build_profile(),
+        BuildMetric => artifacts::build_metric(),
+        Skills { action } => {
+            let cwd = std::env::current_dir()?;
+            match action {
+                SkillAction::Install(s) => {
+                    crate::skills::install(&s.target, &s.scope, &cwd, s.dry_run)
+                }
+                SkillAction::Uninstall(s) => {
+                    crate::skills::uninstall(&s.target, &s.scope, &cwd, s.dry_run)
+                }
+            }
+        }
+        Init => {
+            if no_create {
+                return Err(StoreError::invalid(
+                    "init creates the database; do not combine it with --no-create",
+                ));
+            }
+            let store = open()?;
+            Ok(
+                json!({"initialized":true,"db":store.path(),"namespace":store.namespace(),"stats":store.stats()?}),
+            )
+        }
+        Note {
+            text,
+            input,
+            write,
+            kind,
+            key,
+        } => {
+            let text = input.text(text, "text")?;
+            let mut store = open()?;
+            let kind = EventKind::parse_admissible(&kind).map_err(|_| {
+                StoreError::invalid(
+                    "kind must be one of decision, error, fact, note, observation, procedure",
+                )
+            })?;
+            write.admit(&mut store, text, kind, key)
+        }
+        Fact {
+            key,
+            text,
+            input,
+            write,
+        } => {
+            let text = input.text(text, "text")?;
+            write.admit(&mut open()?, text, EventKind::Fact, Some(key))
+        }
+        ReadFact { key, budget_chars } => open()?.read_fact(&key, budget_chars).map_err(|e| {
+            if e.message == "Each key must be nonempty text up to 500 characters, without NUL" {
+                StoreError::invalid("key must be nonempty text up to 500 characters, without NUL")
+            } else {
+                e
+            }
+        }),
+        Lookup { keys, evidence } => open()?.lookup(
+            &keys,
+            evidence.max_reads as usize,
+            evidence
+                .revision
+                .map(input::CliInteger::revision)
+                .transpose()?,
+        ),
+        Verify {
+            claims,
+            input,
+            evidence,
+        } => {
+            let value = input.json(claims, "claims")?;
+            open()?.verify(
+                &input::claims(&value)?,
+                evidence.max_reads as usize,
+                evidence
+                    .revision
+                    .map(input::CliInteger::revision)
+                    .transpose()?,
+            )
+        }
+        Profile { repository } => {
+            let store = open()?;
+            profile::profile(store.raw_conn(), store.profile_owner(), &repository)
+        }
+        Interpret {
+            repository,
+            text,
+            input,
+            conversation,
+            turn_id,
+            direct,
+            known,
+            change,
+            styles,
+            checks,
+        } => {
+            let text = input.text(text, "text")?;
+            let mut store = open()?;
+            let owner = store.profile_owner().to_owned();
+            let source = if direct {
+                profile::Source::Direct
+            } else {
+                profile::Source::Reported
+            };
+            let request = profile::TurnRequest {
+                repository,
+                text,
+                source,
+                known,
+                change,
+                styles,
+                checks,
+                ignore_unrecognized: false,
+            };
+            profile::interpret_turn(
+                store.raw_conn_mut(),
+                &owner,
+                &conversation,
+                &turn_id,
+                &request,
+            )
+        }
+        Wake {
+            budget_chars,
+            query,
+            repository,
+            text_only,
+            demand,
+            thread_id,
+        } => {
+            if text_only && repository.as_ref().is_some_and(|s| !s.is_empty()) {
+                return Err(StoreError::invalid(
+                    "The repository profile is structured. Use JSON output with --repository.",
+                ));
+            }
+            open()?.wake_scoped(
+                budget_chars,
+                query.as_deref(),
+                repository.as_deref(),
+                &demand.demand_decay,
+                &demand.demand_context,
+                thread_id.as_deref(),
+            )
+        }
+        Recall {
+            query,
+            input,
+            ranking,
+            mode,
+            demand,
+            thread_id,
+            ..
+        } => {
+            let query = input.text(query, "query")?;
+            let query = if mode == "timeline" {
+                &query
+            } else {
+                query.trim_matches(profile::is_py_space)
+            };
+            recall(
+                &open()?,
+                query,
+                &mode,
+                ranking,
+                demand,
+                thread_id.as_deref(),
+            )
+        }
+        LearnRecall {
+            query,
+            input,
+            relevant_seq,
+            observation_id,
+            ranking,
+            demand,
+        } => {
+            let query = input.text(query, "query")?;
+            open()?
+                .learn_recall_with_demand(
+                    query.trim_matches(profile::is_py_space),
+                    relevant_seq.source("relevant_seq")?,
+                    &observation_id,
+                    ranking.limit,
+                    ranking.budget_chars,
+                    ranking.include_superseded,
+                    &demand.demand_decay,
+                    &demand.demand_context,
+                )
+                .map_err(|e| {
+                    if e.class == ErrorClass::Database && e.message == "Query returned no rows" {
+                        StoreError::invalid("Unknown source sequence in this namespace")
+                    } else {
+                        e
+                    }
+                })
+        }
+        ReadTaskSource {
+            thread_id,
+            item_id,
+            offset,
+            budget_chars,
+        } => {
+            let store = open()?;
+            attached::read_task_source(
+                store.raw_conn(),
+                store.namespace(),
+                &thread_id,
+                &item_id,
+                offset.bounded("offset", 1 << 53)?,
+                budget_chars as i64,
+                &ReaderConfig::from_env(),
+            )
+        }
+        TaskStatus {
+            thread_id,
+            query,
+            limit,
+            budget_chars,
+        } => {
+            let store = open()?;
+            attached::task_status(
+                store.raw_conn(),
+                store.namespace(),
+                &thread_id,
+                &query,
+                limit as i64,
+                budget_chars as i64,
+                &ReaderConfig::from_env(),
+            )
+        }
+        ModelList { after, limit } => {
+            open()?.model_list(limit.try_into().unwrap_or(u32::MAX), &after)
+        }
+        ModelCreate {
+            name,
+            family,
+            specification,
+            input,
+        } => open()?.model_create(&name, &family, &input.json(specification, "specification")?),
+        ModelAdvance {
+            name,
+            expected_version,
+            event,
+            input,
+        } => {
+            let mut store = open()?;
+            let event = input.json(event, "event")?;
+            store.model_advance(
+                &name,
+                expected_version.bounded("expected_version", i64::MAX - 1)? as u64,
+                &event,
+            )
+        }
+        ModelAdvanceBatch {
+            name,
+            expected_version,
+            events,
+            input,
+        } => {
+            let mut store = open()?;
+            let value = input.json(events, "events")?;
+            let events = value.as_array().ok_or_else(|| {
+                StoreError::invalid("events must be a list of 1 to 100000 events")
+            })?;
+            if !(1..=theory::MAX_EVENTS).contains(&events.len()) {
+                return Err(StoreError::invalid(
+                    "events must be a list of 1 to 100000 events",
+                ));
+            }
+            let version =
+                expected_version.bounded("expected_version", i64::MAX - events.len() as i64)?;
+            store.model_advance_batch(&name, version as u64, events)
+        }
+        ModelRead { name, query } => open()?.model_read(
+            &name,
+            query.map(input::CliInteger::json).transpose()?.as_ref(),
+        ),
+        Nap { limit } => open()?.nap(limit),
+        Merge {
+            lo,
+            hi,
+            summary,
+            input,
+            summary_option,
+            expected_digest,
+        } => {
+            let text = input.read(summary, "summary", summary_option)?;
+            open()?.merge(
+                lo.source("lo")?,
+                hi.source("hi")?,
+                &text,
+                expected_digest.as_deref(),
+            )
+        }
+        Zoom { lo, hi } => open()?.zoom(lo.source("lo")?, hi.map(|n| n.source("hi")).transpose()?),
+        ForgetSummary { lo, hi } => open()?.forget_summary(lo.source("lo")?, hi.source("hi")?),
+        Consolidate { k, seed, epochs } => open()?
+            .consolidate(k, seed.source("seed")?, epochs)
+            .map_err(|e| {
+                if e.message != "invalid consolidation parameters" {
+                    return e;
+                }
+                StoreError::invalid(if !(1..=256).contains(&k) {
+                    "k must be an integer between 1 and 256"
+                } else if !(1..=100).contains(&epochs) {
+                    "epochs must be an integer between 1 and 100"
+                } else {
+                    "seed must be an integer between 0 and 9223372036854775807"
+                })
+            }),
+        Revise { seq, text, input } => {
+            let text = input.text(text, "text")?;
+            open()?.revise(seq.source("seq")?, &text)
+        }
+        Redact { seq } => open()?.redact(seq.source("seq")?),
+        Scrub => open()?.scrub(),
+        Stats => open()?.stats(),
+        Usage => open()?.usage(),
+        Export => Ok(Value::Array(open()?.export()?)),
+        CodexBlock | Mcp { .. } => unreachable!("dispatched before JSON commands"),
+    }
+}
+
+// Keep the service error categories. Translate the short library diagnostics to
+// the public v0.3 wording after the operation has selected its own failure.
+fn wire_error(err: StoreError) -> StoreError {
+    let msg = match err.message.as_str() {
+        "at most 32 tags" => "tags must be a list of at most 32 strings",
+        "limit must be 1 to 128" => "limit must be an integer between 1 and 128",
+        "limit must be 1 to 32" => "limit must be an integer between 1 and 32",
+        "too many keys" => "keys must be a list of at most 128 strings",
+        "invalid equals text" => "equals must be text up to 64000 characters, without NUL",
+        "invalid demand_decay" => {
+            "demand_decay must be in (0, 1] with a denominator of at most 16 bits"
+        }
+        _ => return err,
+    };
+    StoreError {
+        message: msg.into(),
+        ..err
+    }
+}
+
+fn stdout(bytes: &[u8]) -> StoreResult<()> {
+    let mut out = io::stdout().lock();
+    out.write_all(bytes)?;
+    out.flush()?;
+    Ok(())
+}
+
+fn dispatch(args: Cli) -> StoreResult<()> {
+    let path = args
+        .db
+        .or_else(|| std::env::var_os("TASKMEM_DB").map(Into::into))
+        .unwrap_or_else(|| "~/.taskmem/memory.sqlite3".into());
+    let ns = args
+        .namespace
+        .or_else(|| std::env::var("TASKMEM_NAMESPACE").ok())
+        .unwrap_or_else(|| "default".into());
+    let mut config = StoreConfig::new(path, ns);
+    config.profile_owner = args
+        .profile_owner
+        .or_else(|| std::env::var("TASKMEM_PROFILE_OWNER").ok());
+    if let Command::Mcp {
+        register_promotion,
+        max_frame_bytes,
+    } = args.command
+    {
+        config.register_promotion = register_promotion;
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()?;
+        let result = runtime.block_on(crate::mcp::serve(
+            config,
+            crate::mcp::ServeOptions {
+                max_frame_bytes,
+                ..Default::default()
+            },
+        ));
+        runtime.shutdown_background();
+        return result.map_err(|e| StoreError::internal(e.to_string()));
+    }
+    if matches!(args.command, Command::CodexBlock) {
+        return stdout(include_bytes!("../AGENTS.md"));
+    }
+    if args.no_create {
+        config.mode = OpenMode::ReadWriteExisting;
+    }
+    let text_only = matches!(
+        args.command,
+        Command::Wake {
+            text_only: true,
+            ..
+        } | Command::Recall {
+            text_only: true,
+            ..
+        }
+    );
+    let result = run(args.command, config).map_err(wire_error)?;
+    if text_only {
+        stdout(
+            result["text"]
+                .as_str()
+                .ok_or_else(|| StoreError::internal("Missing text result"))?
+                .as_bytes(),
+        )
+    } else {
+        let mut bytes = serde_json::to_vec_pretty(&result)?;
+        bytes.push(b'\n');
+        stdout(&bytes)
+    }
+}
+
+pub fn main_entry() -> ExitCode {
+    main_from(std::env::args_os())
+}
+
+pub fn main_from(argv: impl IntoIterator<Item = OsString>) -> ExitCode {
+    #[cfg(feature = "failpoints")]
+    if let Err(e) = crate::platform::failpoints::arm() {
+        eprintln!("taskmem: {e}");
+        return ExitCode::FAILURE;
+    }
+    let cli = match syntax::parse(argv) {
+        Ok(cli) => cli,
+        Err(status) => return status,
+    };
+    let mcp = matches!(cli.command, Command::Mcp { .. });
+    match dispatch(cli) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) if e.cli_type == "BrokenPipeError" => ExitCode::SUCCESS,
+        Err(e) => {
+            if mcp {
+                eprintln!("taskmem: {e}");
+            } else {
+                eprintln!(
+                    "{{\"error\": {}, \"type\": {}}}",
+                    json!(e.message),
+                    json!(e.cli_type)
+                );
+            }
+            ExitCode::from(e.exit_code() as u8)
+        }
+    }
+}

@@ -1,0 +1,2878 @@
+{
+  "stage": "specification",
+  "oracle_manifest": "6e09f6ca2ac93c2d583f2d5a554015391eebd9a7f92339beada42b4c84ba2f49",
+  "identity_shims": {
+    "cli": {
+      "read-fact": "read-fact",
+      "theory": "theory",
+      "export-theory": "export-theory",
+      "model-list": "model-list",
+      "model-create": "model-create",
+      "model-advance": "model-advance",
+      "model-advance-batch": "model-advance-batch",
+      "model-read": "model-read",
+      "build-register": "build-register",
+      "build-metric": "build-metric",
+      "build-profile": "build-profile",
+      "profile": "profile",
+      "interpret": "interpret",
+      "note": "note",
+      "fact": "fact",
+      "lookup": "lookup",
+      "verify": "verify",
+      "recall": "recall",
+      "read-task-source": "read-task-source",
+      "task-status": "task-status",
+      "learn-recall": "learn-recall",
+      "wake": "wake",
+      "nap": "nap",
+      "merge": "merge",
+      "zoom": "zoom",
+      "consolidate": "consolidate",
+      "stats": "stats",
+      "usage": "usage",
+      "export": "export",
+      "init": "init",
+      "codex-block": "codex-block",
+      "mcp": "mcp",
+      "revise": "revise",
+      "redact": "redact",
+      "scrub": "scrub",
+      "forget-summary": "forget-summary"
+    },
+    "mcp": {
+      "profile": "profile",
+      "read_fact": "read_fact",
+      "theory_catalog": "theory_catalog",
+      "theory_run": "theory_run",
+      "model_list": "model_list",
+      "model_create": "model_create",
+      "model_advance": "model_advance",
+      "model_advance_batch": "model_advance_batch",
+      "model_read": "model_read",
+      "note": "note",
+      "fact": "fact",
+      "recall": "recall",
+      "lookup": "lookup",
+      "verify": "verify",
+      "task_status": "task_status",
+      "read_task_source": "read_task_source",
+      "record_task_check": "record_task_check",
+      "learn_recall": "learn_recall",
+      "wake": "wake",
+      "nap": "nap",
+      "merge": "merge",
+      "zoom": "zoom",
+      "consolidate": "consolidate",
+      "stats": "stats"
+    },
+    "python_store": {
+      "__enter__": "__enter__",
+      "__exit__": "__exit__",
+      "__init__": "__init__",
+      "close": "close",
+      "compact_vectors": "compact_vectors",
+      "consolidate": "consolidate",
+      "export": "export",
+      "forget_summary": "forget_summary",
+      "interpret": "interpret",
+      "learn_recall": "learn_recall",
+      "lookup": "lookup",
+      "merge": "merge",
+      "model_advance": "model_advance",
+      "model_advance_batch": "model_advance_batch",
+      "model_create": "model_create",
+      "model_list": "model_list",
+      "model_read": "model_read",
+      "nap": "nap",
+      "note": "note",
+      "profile": "profile",
+      "read_fact": "read_fact",
+      "recall": "recall",
+      "record_read": "record_read",
+      "redact": "redact",
+      "revise": "revise",
+      "scrub": "scrub",
+      "stats": "stats",
+      "usage": "usage",
+      "verify": "verify",
+      "wake": "wake",
+      "zoom": "zoom"
+    },
+    "harness": {
+      "attach-lcode": "attach-lcode",
+      "detach-lcode": "detach-lcode",
+      "lcode-replies": "lcode-replies",
+      "profile": "profile",
+      "remember": "remember",
+      "recall": "recall",
+      "wake": "wake",
+      "read-task-source": "read-task-source",
+      "task-status": "task-status",
+      "usage": "usage",
+      "mcp": "mcp"
+    }
+  },
+  "installer_flags": {
+    "--prefix": "new explicit destination",
+    "--db": "MCP/CLI example and registration only",
+    "--namespace": "MCP/CLI example and registration only",
+    "--register-codex": "explicit registration, refuse existing name",
+    "--mcp": "built-in stdio example",
+    "--python": "real isolated compatibility Python install",
+    "--help": "stdout usage, exit 0"
+  },
+  "builders": {
+    "build-profile": [
+      "executable",
+      "select-recall 0 1 2",
+      "hybrid"
+    ],
+    "build-register": [
+      "executable",
+      "push 0 3 1",
+      "1"
+    ],
+    "build-metric": [
+      "library",
+      "taskmem_metric_filter_v1",
+      "metric_filter_abi.vectors"
+    ]
+  },
+  "backend": {
+    "auto_before_feedback": "cold_start",
+    "auto_with_feedback": "rust",
+    "register_or_model_operation_with_backend": "rust",
+    "member_filter_scalar": "rust",
+    "member_filter_optimized": "native",
+    "ordinary_interpret": "built-in host-attributed Rust reducer"
+  },
+  "retrieval_counters": {
+    "searched_groups": "integer 0..total_groups",
+    "examined_records": "integer 0..source_count",
+    "distance_evaluations": "integer 0..examined_records",
+    "remaining_lower_bound": "nonnegative finite distance or null when exhausted per specific operation",
+    "exact": "boolean"
+  },
+  "limits": {
+    "note_or_value_chars": 64000,
+    "summary_chars": 4000,
+    "key_chars": 500,
+    "namespace_chars": 200,
+    "hook_bytes": 1048576,
+    "distinct_probe_cap": 128,
+    "model_batch_events": 100000,
+    "json_max_depth": 256,
+    "mcp_max_frame_bytes_default": 268435456,
+    "mcp_frame_max_depth": 127
+  },
+  "errors": [
+    {
+      "condition": "bad_args",
+      "rust_variant": "Invalid",
+      "cli_type": "ValueError",
+      "cli_exit": 2,
+      "mcp_outcome": "tool",
+      "binding_exception": "ValueError",
+      "hook_policy": "preserve_host_response_and_log_class_only_on_failure"
+    },
+    {
+      "condition": "bad_json",
+      "rust_variant": "Json",
+      "cli_type": "JSONDecodeError",
+      "cli_exit": 2,
+      "mcp_outcome": "tool",
+      "binding_exception": "JSONDecodeError",
+      "hook_policy": "preserve_host_response_and_log_class_only_on_failure"
+    },
+    {
+      "condition": "bad_utf8",
+      "rust_variant": "Encoding",
+      "cli_type": "UnicodeDecodeError",
+      "cli_exit": 2,
+      "mcp_outcome": "tool",
+      "binding_exception": "UnicodeDecodeError",
+      "hook_policy": "preserve_host_response_and_log_class_only_on_failure"
+    },
+    {
+      "condition": "missing_store",
+      "rust_variant": "Missing",
+      "cli_type": "FileNotFoundError",
+      "cli_exit": 1,
+      "mcp_outcome": "tool",
+      "binding_exception": "FileNotFoundError",
+      "hook_policy": "preserve_host_response_and_log_class_only_on_failure"
+    },
+    {
+      "condition": "foreign_or_unsupported_schema",
+      "rust_variant": "Schema",
+      "cli_type": "ValueError",
+      "cli_exit": 2,
+      "mcp_outcome": "tool",
+      "binding_exception": "ValueError",
+      "hook_policy": "preserve_host_response_and_log_class_only_on_failure"
+    },
+    {
+      "condition": "malformed_sqlite",
+      "rust_variant": "Database",
+      "cli_type": "DatabaseError",
+      "cli_exit": 1,
+      "mcp_outcome": "tool",
+      "binding_exception": "DatabaseError",
+      "hook_policy": "preserve_host_response_and_log_class_only_on_failure"
+    },
+    {
+      "condition": "corrupt_arena",
+      "rust_variant": "Record",
+      "cli_type": "ValueError",
+      "cli_exit": 2,
+      "mcp_outcome": "tool",
+      "binding_exception": "ValueError",
+      "hook_policy": "preserve_host_response_and_log_class_only_on_failure"
+    },
+    {
+      "condition": "corrupt_derived_public_metric_recall",
+      "operation": "recall(mode=metric)",
+      "rust_variant": "ExactScanFallback",
+      "cli_type": null,
+      "cli_exit": 0,
+      "mcp_outcome": "successful_tool_result",
+      "binding_exception": null,
+      "hook_policy": "normal_success",
+      "expected": "ranking_exact=true and same ordered IDs and distances as exhaustive recall with no snapshot"
+    },
+    {
+      "condition": "corrupt_derived_direct_validation",
+      "operation": "metric_index::validate / standalone index reader",
+      "rust_variant": "Index",
+      "cli_type": null,
+      "cli_exit": null,
+      "mcp_outcome": "not_exposed",
+      "binding_exception": "ValueError",
+      "hook_policy": "not_exposed",
+      "expected": "validation error before returning any index result"
+    },
+    {
+      "condition": "busy",
+      "rust_variant": "Busy",
+      "cli_type": "OperationalError",
+      "cli_exit": 1,
+      "mcp_outcome": "tool",
+      "binding_exception": "OperationalError",
+      "hook_policy": "preserve_host_response_and_log_class_only_on_failure"
+    },
+    {
+      "condition": "stale_pin_or_model",
+      "rust_variant": "Stale",
+      "cli_type": "ValueError",
+      "cli_exit": 2,
+      "mcp_outcome": "tool",
+      "binding_exception": "ValueError",
+      "hook_policy": "preserve_host_response_and_log_class_only_on_failure"
+    },
+    {
+      "condition": "conflicting_idempotency",
+      "rust_variant": "Conflict",
+      "cli_type": "ValueError",
+      "cli_exit": 2,
+      "mcp_outcome": "tool",
+      "binding_exception": "ValueError",
+      "hook_policy": "preserve_host_response_and_log_class_only_on_failure"
+    },
+    {
+      "condition": "unavailable_optional_builder",
+      "rust_variant": "Unavailable",
+      "cli_type": "ValueError",
+      "cli_exit": 2,
+      "mcp_outcome": "tool",
+      "binding_exception": "ValueError",
+      "hook_policy": "preserve_host_response_and_log_class_only_on_failure"
+    },
+    {
+      "condition": "other_io_or_failed_builder",
+      "rust_variant": "Io",
+      "cli_type": "OSError",
+      "cli_exit": 1,
+      "mcp_outcome": "tool",
+      "binding_exception": "OSError",
+      "hook_policy": "preserve_host_response_and_log_class_only_on_failure",
+      "type_rule": "For an OS error use error_origin.os_types, with OSError as the fallback. For a child builder failure without an OS errno use the explicit builder contract."
+    },
+    {
+      "condition": "excess_depth",
+      "rust_variant": "InputDepthLimit",
+      "cli_type": "ValueError",
+      "cli_exit": 2,
+      "mcp_outcome": "tool",
+      "binding_exception": "ValueError",
+      "hook_policy": "preserve_host_response_and_log_class_only_on_failure"
+    },
+    {
+      "condition": "invalid_argv",
+      "rust_variant": "Usage",
+      "cli_type": null,
+      "cli_exit": 2,
+      "mcp_outcome": "protocol_-32602_if_request_structure_invalid",
+      "binding_exception": "SystemExit",
+      "hook_policy": "preserve_host_response_and_log_class_only_on_failure"
+    },
+    {
+      "condition": "cancelled",
+      "rust_variant": "Cancelled",
+      "cli_type": null,
+      "cli_exit": 130,
+      "mcp_outcome": "cancel_notification_suppresses_reply",
+      "binding_exception": "KeyboardInterrupt",
+      "hook_policy": "preserve_host_response_and_log_class_only_on_failure",
+      "cli_stdout": "",
+      "cli_stderr": ""
+    },
+    {
+      "condition": "internal_or_panic",
+      "rust_variant": "Internal",
+      "cli_type": "RuntimeError",
+      "cli_exit": 1,
+      "mcp_outcome": "protocol_-32603",
+      "binding_exception": "RuntimeError",
+      "hook_policy": "preserve_host_response_and_log_class_only_on_failure"
+    },
+    {
+      "condition": "usage_counter_failure",
+      "rust_variant": "Accounting",
+      "cli_type": null,
+      "cli_exit": 0,
+      "mcp_outcome": "successful_read",
+      "binding_exception": null,
+      "hook_policy": "preserve_host_response_and_log_class_only_on_failure"
+    },
+    {
+      "condition": "unsupported_authoritative_arena",
+      "rust_variant": "UnsupportedArena",
+      "cli_type": "RuntimeError",
+      "cli_exit": 1,
+      "binding_exception": "RuntimeError",
+      "mcp_outcome": "tool",
+      "hook_policy": "preserve_host_response_and_log_class_only_on_failure"
+    },
+    {
+      "condition": "skill_destination_conflict",
+      "rust_variant": "SkillConflict",
+      "cli_type": "ValueError",
+      "cli_exit": 2,
+      "binding_exception": null,
+      "mcp_outcome": "not_exposed",
+      "hook_policy": "not_exposed"
+    },
+    {
+      "condition": "resource_exhausted",
+      "rust_variant": "ResourceExhausted",
+      "cli_type": "OSError",
+      "cli_exit": 1,
+      "binding_exception": "OSError",
+      "mcp_outcome": "tool",
+      "hook_policy": "preserve_host_response_and_log_class_only_on_failure"
+    },
+    {
+      "condition": "file_is_directory",
+      "rust_variant": "Io",
+      "cli_type": "IsADirectoryError",
+      "cli_exit": 1,
+      "mcp_outcome": "tool",
+      "binding_exception": "IsADirectoryError",
+      "hook_policy": "preserve_host_response_and_log_class_only_on_failure"
+    },
+    {
+      "condition": "file_permission_denied",
+      "rust_variant": "Io",
+      "cli_type": "PermissionError",
+      "cli_exit": 1,
+      "mcp_outcome": "tool",
+      "binding_exception": "PermissionError",
+      "hook_policy": "preserve_host_response_and_log_class_only_on_failure"
+    },
+    {
+      "condition": "sqlite_cannot_open",
+      "rust_variant": "Database",
+      "cli_type": "OperationalError",
+      "cli_exit": 1,
+      "mcp_outcome": "tool",
+      "binding_exception": "OperationalError",
+      "hook_policy": "preserve_host_response_and_log_class_only_on_failure"
+    },
+    {
+      "condition": "deadline_exceeded",
+      "rust_variant": "DeadlineExceeded",
+      "cli_type": null,
+      "cli_exit": null,
+      "mcp_outcome": "tool",
+      "binding_exception": null,
+      "hook_policy": "not_exposed",
+      "scope": "MCP tools/call precommit deadline; applies to the optional timeout metadata and its default."
+    },
+    {
+      "condition": "file_already_exists",
+      "rust_variant": "Io",
+      "cli_type": "FileExistsError",
+      "cli_exit": 1,
+      "mcp_outcome": "tool",
+      "binding_exception": "FileExistsError",
+      "hook_policy": "preserve_host_response_and_log_class_only_on_failure"
+    },
+    {
+      "condition": "path_component_not_directory",
+      "rust_variant": "Io",
+      "cli_type": "NotADirectoryError",
+      "cli_exit": 1,
+      "mcp_outcome": "tool",
+      "binding_exception": "NotADirectoryError",
+      "hook_policy": "preserve_host_response_and_log_class_only_on_failure"
+    },
+    {
+      "condition": "sqlite_readonly",
+      "rust_variant": "Database",
+      "cli_type": "OperationalError",
+      "cli_exit": 1,
+      "mcp_outcome": "tool",
+      "binding_exception": "OperationalError",
+      "hook_policy": "preserve_host_response_and_log_class_only_on_failure"
+    },
+    {
+      "condition": "sqlite_full",
+      "rust_variant": "Database",
+      "cli_type": "OperationalError",
+      "cli_exit": 1,
+      "mcp_outcome": "tool",
+      "binding_exception": "OperationalError",
+      "hook_policy": "preserve_host_response_and_log_class_only_on_failure"
+    },
+    {
+      "condition": "sqlite_ioerr",
+      "rust_variant": "Database",
+      "cli_type": "OperationalError",
+      "cli_exit": 1,
+      "mcp_outcome": "tool",
+      "binding_exception": "OperationalError",
+      "hook_policy": "preserve_host_response_and_log_class_only_on_failure"
+    },
+    {
+      "condition": "sqlite_other",
+      "rust_variant": "Database",
+      "cli_type": "DatabaseError",
+      "cli_exit": 1,
+      "mcp_outcome": "tool",
+      "binding_exception": "DatabaseError",
+      "hook_policy": "preserve_host_response_and_log_class_only_on_failure",
+      "type_rule": "Select the class in error_origin.sqlite_types for the actual primary code; DatabaseError is the fallback."
+    }
+  ],
+  "binary_layouts": {
+    "endian": "little unless explicitly stated",
+    "section_alignment": 64,
+    "arena_half": {
+      "bytes": 64,
+      "fields": [
+        [
+          "generation",
+          0,
+          "Q"
+        ],
+        [
+          "bits",
+          8,
+          "I"
+        ],
+        [
+          "slot_format_one",
+          12,
+          "I"
+        ],
+        [
+          "payload_big_endian_right_aligned",
+          16,
+          "32s"
+        ],
+        [
+          "truncated_sha256",
+          48,
+          "12s"
+        ],
+        [
+          "crc32c",
+          60,
+          "I"
+        ]
+      ],
+      "select": "Validate both halves independently. Select the valid half of greatest generation. On a tie, compare the entire decoded tuple (generation, payload, request digest). If equal select half zero. A conflicting tie or no valid half is a corrupt authoritative record."
+    },
+    "index_header": {
+      "bytes": 128,
+      "fields": [
+        [
+          "magic",
+          0,
+          "8s"
+        ],
+        [
+          "version",
+          8,
+          "I"
+        ],
+        [
+          "dtype",
+          12,
+          "B"
+        ],
+        [
+          "flags",
+          13,
+          "B"
+        ],
+        [
+          "reserved",
+          14,
+          "H"
+        ],
+        [
+          "revision",
+          16,
+          "q"
+        ],
+        [
+          "state_version",
+          24,
+          "Q"
+        ],
+        [
+          "dimension",
+          32,
+          "I"
+        ],
+        [
+          "clusters",
+          36,
+          "I"
+        ],
+        [
+          "views",
+          40,
+          "I"
+        ],
+        [
+          "reserved2",
+          44,
+          "I"
+        ],
+        [
+          "members",
+          48,
+          "Q"
+        ],
+        [
+          "created_at",
+          56,
+          "d"
+        ],
+        [
+          "feature_sha256",
+          64,
+          "32s"
+        ],
+        [
+          "off_centroids",
+          96,
+          "Q"
+        ],
+        [
+          "off_views",
+          104,
+          "Q"
+        ],
+        [
+          "off_members",
+          112,
+          "Q"
+        ],
+        [
+          "off_vectors",
+          120,
+          "Q"
+        ]
+      ],
+      "accepted_constants": {
+        "magic_ascii": "TMIDX001",
+        "version": 2,
+        "dtype": 0,
+        "flags": 1,
+        "reserved": 0,
+        "reserved2": 0
+      }
+    },
+    "cluster": {
+      "bytes": 64,
+      "fields": [
+        [
+          "cluster_id",
+          0,
+          "I"
+        ],
+        [
+          "count",
+          4,
+          "I"
+        ],
+        [
+          "member_offset",
+          8,
+          "Q"
+        ],
+        [
+          "weight_lo",
+          16,
+          "d"
+        ],
+        [
+          "weight_hi",
+          24,
+          "d"
+        ],
+        [
+          "m2_hi",
+          32,
+          "d"
+        ],
+        [
+          "radius_hi",
+          40,
+          "d"
+        ],
+        [
+          "center_error",
+          48,
+          "d"
+        ],
+        [
+          "reserved",
+          56,
+          "Q"
+        ]
+      ]
+    },
+    "view_header": {
+      "bytes": 64,
+      "fields": [
+        [
+          "decay_or_zero",
+          0,
+          "d"
+        ],
+        [
+          "weight_logscale",
+          8,
+          "d"
+        ],
+        [
+          "weight_lo",
+          16,
+          "d"
+        ],
+        [
+          "weight_hi",
+          24,
+          "d"
+        ],
+        [
+          "distance_hi",
+          32,
+          "d"
+        ],
+        [
+          "lipschitz_hi",
+          40,
+          "d"
+        ],
+        [
+          "hessian_hi",
+          48,
+          "d"
+        ],
+        [
+          "reserved",
+          56,
+          "Q"
+        ]
+      ]
+    },
+    "member": {
+      "bytes": 24,
+      "fields": [
+        [
+          "id",
+          0,
+          "q"
+        ],
+        [
+          "seq_or_minus_one",
+          8,
+          "q"
+        ],
+        [
+          "created_at",
+          16,
+          "d"
+        ]
+      ]
+    },
+    "footer": {
+      "bytes": 64,
+      "fields": [
+        [
+          "body_sha256",
+          0,
+          "32s"
+        ],
+        [
+          "mirror_magic",
+          32,
+          "8s"
+        ],
+        [
+          "file_bytes",
+          40,
+          "Q"
+        ],
+        [
+          "reserved",
+          48,
+          "16s"
+        ]
+      ]
+    },
+    "view_cluster_body": "<ddd then two dim-element little-endian f64 centroid endpoint arrays",
+    "sections": [
+      "header",
+      "cluster records",
+      "centroid endpoints",
+      "views and per-cluster terms",
+      "member records",
+      "member f64 vectors",
+      "footer"
+    ]
+  },
+  "encoder": {
+    "new_store_ucd": "15.1.0",
+    "per_store_ucd_fingerprints": {
+      "13.0.0": "taskmem-lexical-hash-v1:5396220073c5e1d0d024b3acfa0d827411571f78920dc3fae5599ca43c14341d",
+      "14.0.0": "taskmem-lexical-hash-v1:f526c541e7931b5bb40a7bb2b8817c11bb9623f459801f9bc6326822003cf0de",
+      "15.0.0": "taskmem-lexical-hash-v1:5b7936691621abd82d55b106c75c57662b101e57adbe33ff40806b4daebb6dfe",
+      "15.1.0": "taskmem-lexical-hash-v1:1ab8e285cb6b381ebacb3712b3180a0dafc3599fddc79dd614431b97a2c22feb",
+      "16.0.0": "taskmem-lexical-hash-v1:787b33aa3b68ce895a7d64cb7988650e0a6204923f01ffd28a2311d7c8beaba1",
+      "17.0.0": "taskmem-lexical-hash-v1:00aab6f455cdd7c2b73a167adef3b5f37822bf500a36f3ee5043cad6996b3a74"
+    },
+    "note": "Fingerprint derivation uses the oracle configuration with the indicated UCD version. Each matching set of Unicode tables requires separate vector tests."
+  },
+  "binary_fixtures": {
+    "one_record_index_v2": {
+      "bytes": 5568,
+      "sha256": "6e6b179e76d0ddbc19bffdc091cea687eafef00236868007460c9d700ec74d7e",
+      "base64": "VE1JRFgwMDECAAAAAAEAAAAAAAAAAAAAAQAAAAAAAACAAAAAAQAAAAEAAAAAAAAAAQAAAAAAAAAAAABA/FTZQSr1ARHqchoTBpp4sEbS/jAnP3TgJnGhywSqW45r3OOnwAAAAAAAAADACAAAAAAAAEARAAAAAAAAgBEAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAA8D8AAAAAAADwPwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8D8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8D8AAAAAAADwPwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8D8AAAAAAADwPwAAAAAAAAAAAAAAAAAA8D8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABwAAAAAAAAAAAAAAAAAAAAAAAED8VNlBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACP39Bd5pErunxnE8U1tSZykwVuEvWRtwA/6kRFwLvze1RNSURYMDAxwBUAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "generator": {
+        "function": "sidecar_index.build_tmidx",
+        "snapshot": {
+          "certificate": {},
+          "dimension": 128,
+          "created_at": 1700000000.0,
+          "records": [
+            {
+              "id": 7,
+              "created_at": 1700000000.0,
+              "vector": [
+                1.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0
+              ]
+            }
+          ],
+          "clusters": [
+            {
+              "member_ids": [
+                7
+              ]
+            }
+          ],
+          "views": [
+            {
+              "name": "all",
+              "decay_seconds": null,
+              "weight_scale_log": 0.0,
+              "total_weight": 1.0,
+              "distortion": 0.0
+            }
+          ]
+        },
+        "revision": 0,
+        "state_version": 1,
+        "seq_by_id_pairs": [
+          [
+            7,
+            0
+          ]
+        ],
+        "feature_version": "taskmem-lexical-hash-v1:1ab8e285cb6b381ebacb3712b3180a0dafc3599fddc79dd614431b97a2c22feb"
+      }
+    },
+    "width_9_arena": {
+      "bytes": 128,
+      "sha256": "a7a0e7c50519c7e18e0483588fd748f09d686741af0d4658c151da20478cf113",
+      "base64": "AgAAAAAAAAAJAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEBq6urq6urq6urq6ur0eQftQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "generator": {
+        "function": "register_arena._encode",
+        "bits": 9,
+        "generation": 2,
+        "payload_hex": "0101",
+        "request_sha256_hex": "abababababababababababababababababababababababababababababababab",
+        "append_zero_bytes": 64
+      }
+    },
+    "three_record_index_v1": {
+      "bytes": 20288,
+      "base64": "VE1JRFgwMDEBAAAAAAEAAAIAAAAAAAAAAwAAAAAAAACAAAAAAgAAAAMAAAAAAAAAAwAAAAAAAAAAAABA/FTZQSr1ARHqchoTBpp4sEbS/jAnP3TgJnGhywSqW45r3OOnAAEAAAAAAAAAEQAAAAAAAIBCAAAAAAAAAEMAAAAAAAAAAAAAAgAAAAAAAAAAAAAA/////////z8BAAAAAAAAQE4AAAAAAPA/zzt/Zp6g5j/ECh8AxkjMPAAAAAAAAAAAAQAAAAEAAAACAAAAAAAAAAAAAAAAAPA/AAAAAAAA8D8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD1///////fPwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD5///////fPwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAA4D8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgAAAAAA4D8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8L8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPC/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABj1QAAAAAAAAACA////////B0ACAAAAAAAIQL9VVVVVVdU/SzOQRad54j/AVVVVVVXFPwAAAAAAAAAA/////////z8BAAAAAAAAQE4AAAAAAPA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPX//////98/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPn//////98/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAADgPwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGAAAAAADgPwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADwPwAAAAAAAPA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADwvwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8L8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACAxkNBAAAAAAAAAID///////8HQAIAAAAAAAhAv1VVVVVV1T9LM5BFp3niP8BVVVVVVcU/AAAAAAAAAAD/////////PwEAAAAAAABATgAAAAAA8D8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA9f//////3z8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA+f//////3z8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAOA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAYAAAAAAOA/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPA/AAAAAAAA8D8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPC/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADwvwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///////wdAAgAAAAAACEC/VVVVVVXVP0szkEWneeI/wFVVVVVVxT8AAAAAAAAAAP////////8/AQAAAAAAAEBOAAAAAADwPwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD1///////fPwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD5///////fPwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAA4D8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgAAAAAA4D8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8D8AAAAAAADwPwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8L8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPC/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAQPxU2UEDAAAAAAAAAAIAAAAAAAAAAACAQPxU2UECAAAAAAAAAAEAAAAAAAAAAABAQPxU2UEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADwPwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8D8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA8L8AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAJ6bNq+kO0dfyCusBQ9AblgahqkZOsPaJ0cIqzR/4CehVE1JRFgwMDFATwAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      "sha256": "3efa8ad8a609ea9d654b705b207f41b719295a0aa60db253687c3553e173ff64",
+      "snapshot": {
+        "namespace": "default",
+        "revision": 2,
+        "state_version": 3,
+        "state_digest": "a772840f0f83f53ec5aed80b3c3cc2a44bdbaf04db74d2083340fabc3977598c",
+        "feature_version": "taskmem-lexical-hash-v1:1ab8e285cb6b381ebacb3712b3180a0dafc3599fddc79dd614431b97a2c22feb",
+        "format_version": 1,
+        "file_bytes": 20288,
+        "file_sha256": "3efa8ad8a609ea9d654b705b207f41b719295a0aa60db253687c3553e173ff64",
+        "created_at": 1700000000.0
+      },
+      "expected": {
+        "status": "stale: exhaustive fallback",
+        "hits": [
+          [
+            2,
+            "0x0.0p+0"
+          ],
+          [
+            1,
+            "0x1.6a09e667f3bcdp+0"
+          ],
+          [
+            3,
+            "0x1.6a09e667f3bcdp+0"
+          ]
+        ]
+      },
+      "recipe": "Three ordinary notes alpha, beta and gamma in that order in a new default namespace, timestamps 1700000000+i, admission and build clock pinned at 1700000000. Consolidate with k=2, seed=1729, epochs=3 using the historical version-1 emitter. Bind these captured bytes and manifest to the same database identity using the normal historical snapshot metadata. Verify format=1 on disk, then issue metric recall beta, limit=3 at the fixed clock; the v2 reader must use exhaustive authoritative rows, matching all IDs and distance bits.",
+      "snapshot_storage": "Use a relative path in the private sidecar directory, the supplied file SHA, exact file bytes, and frozen version-1 metadata. Archive fixture is for derived input only."
+    }
+  },
+  "rng_vectors": {
+    "0": {
+      "generator": "One CPython random.Random instance, seeded by the first call. Execute remaining calls in order on the same state. Each seed transcript starts fresh.",
+      "calls": [
+        {
+          "call": "seed",
+          "arguments": [
+            0
+          ],
+          "version": 2
+        },
+        {
+          "call": "random",
+          "arguments": [],
+          "result_hex": "0x1.b0580f98a7dbep-1"
+        },
+        {
+          "call": "random",
+          "arguments": [],
+          "result_hex": "0x1.84129978f9c1ap-1"
+        },
+        {
+          "call": "random",
+          "arguments": [],
+          "result_hex": "0x1.aeaa51052e978p-2"
+        },
+        {
+          "call": "randrange",
+          "arguments": [
+            2
+          ],
+          "result": 1
+        },
+        {
+          "call": "randrange",
+          "arguments": [
+            3
+          ],
+          "result": 2
+        },
+        {
+          "call": "randrange",
+          "arguments": [
+            129
+          ],
+          "result": 124
+        },
+        {
+          "call": "randrange",
+          "arguments": [
+            8589934601
+          ],
+          "result": 6341935620
+        },
+        {
+          "call": "shuffle",
+          "arguments": [
+            [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11
+            ]
+          ],
+          "mutated_argument": [
+            6,
+            5,
+            10,
+            11,
+            7,
+            0,
+            1,
+            4,
+            2,
+            8,
+            3,
+            9
+          ],
+          "result": null
+        }
+      ]
+    },
+    "17": {
+      "generator": "One CPython random.Random instance, seeded by the first call. Execute remaining calls in order on the same state. Each seed transcript starts fresh.",
+      "calls": [
+        {
+          "call": "seed",
+          "arguments": [
+            17
+          ],
+          "version": 2
+        },
+        {
+          "call": "random",
+          "arguments": [],
+          "result_hex": "0x1.0b41799a81ba6p-1"
+        },
+        {
+          "call": "random",
+          "arguments": [],
+          "result_hex": "0x1.9d0692d36b4a6p-1"
+        },
+        {
+          "call": "random",
+          "arguments": [],
+          "result_hex": "0x1.ebc5f89766600p-1"
+        },
+        {
+          "call": "randrange",
+          "arguments": [
+            2
+          ],
+          "result": 1
+        },
+        {
+          "call": "randrange",
+          "arguments": [
+            3
+          ],
+          "result": 0
+        },
+        {
+          "call": "randrange",
+          "arguments": [
+            129
+          ],
+          "result": 71
+        },
+        {
+          "call": "randrange",
+          "arguments": [
+            8589934601
+          ],
+          "result": 115692582
+        },
+        {
+          "call": "shuffle",
+          "arguments": [
+            [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11
+            ]
+          ],
+          "mutated_argument": [
+            9,
+            0,
+            2,
+            1,
+            3,
+            10,
+            7,
+            5,
+            8,
+            4,
+            11,
+            6
+          ],
+          "result": null
+        }
+      ]
+    },
+    "-19": {
+      "generator": "One CPython random.Random instance, seeded by the first call. Execute remaining calls in order on the same state. Each seed transcript starts fresh.",
+      "calls": [
+        {
+          "call": "seed",
+          "arguments": [
+            -19
+          ],
+          "version": 2
+        },
+        {
+          "call": "random",
+          "arguments": [],
+          "result_hex": "0x1.5ab03c82c4ab9p-1"
+        },
+        {
+          "call": "random",
+          "arguments": [],
+          "result_hex": "0x1.91dfe6b94e69ep-1"
+        },
+        {
+          "call": "random",
+          "arguments": [],
+          "result_hex": "0x1.0a7a8a47b95c0p-1"
+        },
+        {
+          "call": "randrange",
+          "arguments": [
+            2
+          ],
+          "result": 0
+        },
+        {
+          "call": "randrange",
+          "arguments": [
+            3
+          ],
+          "result": 1
+        },
+        {
+          "call": "randrange",
+          "arguments": [
+            129
+          ],
+          "result": 88
+        },
+        {
+          "call": "randrange",
+          "arguments": [
+            8589934601
+          ],
+          "result": 1121323946
+        },
+        {
+          "call": "shuffle",
+          "arguments": [
+            [
+              0,
+              1,
+              2,
+              3,
+              4,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              11
+            ]
+          ],
+          "mutated_argument": [
+            7,
+            3,
+            8,
+            0,
+            9,
+            2,
+            10,
+            1,
+            11,
+            5,
+            6,
+            4
+          ],
+          "result": null
+        }
+      ]
+    }
+  },
+  "metric_filter_abi": {
+    "symbol": "taskmem_metric_filter_v1",
+    "input_representation": "data points to row-major little-endian binary64; query points to native doubles, output is an array of u64 record ordinals. Assume supported platform and FE_TONEAREST. On rejection the caller must exhaustively scan.",
+    "arguments": [
+      "data",
+      "bytes:u64",
+      "query",
+      "dimension:u32",
+      "cutoff:f64",
+      "output",
+      "capacity:u64",
+      "written:u64*"
+    ],
+    "vectors": [
+      {
+        "rows": [
+          [
+            0,
+            0
+          ],
+          [
+            3,
+            4
+          ],
+          [
+            1,
+            0
+          ]
+        ],
+        "query": [
+          0,
+          0
+        ],
+        "dimension": 2,
+        "bytes": 48,
+        "cutoff": 1,
+        "capacity": 3,
+        "return_code": 1,
+        "ordinals": [
+          0,
+          2
+        ]
+      },
+      {
+        "rows": [
+          [
+            0,
+            0
+          ],
+          [
+            3,
+            4
+          ],
+          [
+            1,
+            0
+          ]
+        ],
+        "query": [
+          0,
+          0
+        ],
+        "dimension": 2,
+        "bytes": 48,
+        "cutoff": 1,
+        "capacity": 2,
+        "return_code": 0,
+        "ordinals": null
+      },
+      {
+        "rows": [
+          [
+            1.5,
+            0.0
+          ],
+          [
+            2.0,
+            0.0
+          ],
+          [
+            2.5,
+            0.0
+          ]
+        ],
+        "query": [
+          0,
+          0
+        ],
+        "dimension": 2,
+        "bytes": 48,
+        "cutoff": 2,
+        "capacity": 3,
+        "return_code": 1,
+        "ordinals": [
+          0,
+          1
+        ]
+      }
+    ],
+    "raw_vectors": [
+      {
+        "data_hex": "000000000000f87f0000000000000000",
+        "query": [
+          0,
+          0
+        ],
+        "dimension": 2,
+        "bytes": 16,
+        "cutoff": 2,
+        "capacity": 1,
+        "return_code": 1,
+        "ordinals": [
+          0
+        ],
+        "meaning": "The ABI retains a nonfinite partial distance for the caller to examine. The store rejects nonfinite authoritative coordinates."
+      }
+    ]
+  },
+  "new_surfaces": {
+    "skills/list": "taskmem skills list",
+    "skills/status": "taskmem skills status --target codex|claude|agents --scope project|user",
+    "skills/install": "taskmem skills install --target codex|claude|agents --scope project|user [--dry-run]",
+    "skills/uninstall": "taskmem skills uninstall --target codex|claude|agents --scope project|user [--dry-run]",
+    "stdio_frame_cap": "taskmem mcp --max-frame-bytes N (positive encoded-byte limit before the delimiter, default 268435456)",
+    "diagnostics": "taskmem --diagnostics=json COMMAND",
+    "request_timeout": "tools/call params._meta[\"taskmem.local/timeoutMs\"]; see request_deadline for method, type, bounds and outcomes",
+    "attached_export_bytes": "TASKMEM_ATTACHED_MAX_BYTES (attached reader initialization), default 134217728",
+    "backup": "taskmem --db FILE backup NEW_DIRECTORY",
+    "restore": "taskmem restore BACKUP_DIRECTORY NEW_DIRECTORY --manifest-sha256 HEX",
+    "register_promotion": "taskmem --db FILE mcp --register-promotion auto|off (startup only; default auto)"
+  },
+  "python_shims": {
+    "taskmem.theory.run": "run(family,operation,arguments) returns the library result, raising ValueError on an unknown operation",
+    "taskmem.demand.allocate_sources": "allocate_sources(candidates, budget) takes (source sequence number, rendered character cost, weight) triples and a character budget. It returns (selected sequence numbers in ascending order, total rendered characters spent, total covered weight). Maximize weight, then minimize character cost, then choose the lexicographically smallest sequence list. Preserve the exact tuple in the binding.",
+    "taskmem.__main__": "python -m taskmem <argv>",
+    "taskmem.mcp_server": "python -m taskmem.mcp_server <server argv>",
+    "compat_module_launcher": "plain install: venv/bin/python accepts exactly -m taskmem or -m taskmem.mcp_server followed by their documented argv; other interpreter forms exit 2 with usage and no writes. Explicit --python selects a real interpreter/venv."
+  },
+  "diagnostics_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "operation",
+      "category",
+      "correlation_id"
+    ],
+    "properties": {
+      "operation": {
+        "type": "string",
+        "maxLength": 80
+      },
+      "category": {
+        "type": "string",
+        "maxLength": 48
+      },
+      "correlation_id": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{32}$"
+      },
+      "counts": {
+        "type": "object",
+        "propertyNames": {
+          "enum": [
+            "items",
+            "bytes",
+            "attempts"
+          ]
+        },
+        "additionalProperties": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    }
+  },
+  "transport_errors": {
+    "busy": {
+      "isError": true,
+      "category": "busy",
+      "retryable": true,
+      "max_response_payload_utf8_bytes": 512,
+      "excludes": "protocol wrapper and client-supplied request id"
+    },
+    "tool_domain_errors": "An errors row with mcp_outcome \"tool\" returns isError=true and category equal to that row’s lower_snake_case condition, with a short redacted message. Additional condition-specific fields use the corresponding transport contract.",
+    "rejected_frame": {
+      "when": "A request line exceeds --max-frame-bytes before its delimiter, or nests containers deeper than 127 levels counting the request object (the deepest rmcp's serde_json parser accepts).",
+      "outcome": "Serve complete requests that arrived earlier, stop reading, end the session with exit status 1 and no JSON-RPC reply for the rejected line. stderr names the reason: 'MCP request exceeds N bytes' or 'MCP request nests deeper than 127 levels'.",
+      "reason": "rmcp drops a line it cannot parse without replying; ending the session keeps the client from waiting on a request that will never be answered.",
+      "fixture": "With --max-frame-bytes 4096 send a ping of exactly 4096 bytes (served), then one write holding a 64-byte ping and a 4097-byte ping: the first is served, then exit 1. With the default cap send a request at 127 levels (served) and at 128 levels (exit 1)."
+    }
+  },
+  "unicode_vectors": {
+    "input_strings": [
+      "Straße Ａ Σ 𝔸",
+      "á á",
+      "𐕰 X 𞀰 𮯰 𖵀 𖺠"
+    ],
+    "hash_encoding": "struct.pack(<128d) returned lexical embedding, sha256",
+    "cpython": {
+      "3.10.19": {
+        "unidata_version": "13.0.0",
+        "expected_embedding_sha256": [
+          "d9a464580b3aa4d23dd6e069289cc5d13e6c8b88624822370048017f6c4d4654",
+          "b0a2b1cbcd3f79cc3cf60eec1a13535806a252a862451b682b98bf8080aa74d1",
+          "62f29e3e124022f83d6edc1e411b9a579375b2ec9a8c0bb5b20fc9896e6a5282"
+        ]
+      },
+      "3.11.14": {
+        "unidata_version": "14.0.0",
+        "expected_embedding_sha256": [
+          "d9a464580b3aa4d23dd6e069289cc5d13e6c8b88624822370048017f6c4d4654",
+          "b0a2b1cbcd3f79cc3cf60eec1a13535806a252a862451b682b98bf8080aa74d1",
+          "189dc0a7cb9429ba7c5490fe872fa8e592152f2c4a1ffa3a0c900f2de874a580"
+        ]
+      },
+      "3.12.12": {
+        "unidata_version": "15.0.0",
+        "expected_embedding_sha256": [
+          "d9a464580b3aa4d23dd6e069289cc5d13e6c8b88624822370048017f6c4d4654",
+          "b0a2b1cbcd3f79cc3cf60eec1a13535806a252a862451b682b98bf8080aa74d1",
+          "93cd6b062abd005df079cb2524e1c1ec6440751bbb0dc3863a21c31ffe6c5546"
+        ]
+      },
+      "3.13.12": {
+        "unidata_version": "15.1.0",
+        "expected_embedding_sha256": [
+          "d9a464580b3aa4d23dd6e069289cc5d13e6c8b88624822370048017f6c4d4654",
+          "b0a2b1cbcd3f79cc3cf60eec1a13535806a252a862451b682b98bf8080aa74d1",
+          "513c82185c87db355da81787a51ea68980e562187343f66d2e081f24a5928880"
+        ]
+      },
+      "3.14.3": {
+        "unidata_version": "16.0.0",
+        "expected_embedding_sha256": [
+          "d9a464580b3aa4d23dd6e069289cc5d13e6c8b88624822370048017f6c4d4654",
+          "b0a2b1cbcd3f79cc3cf60eec1a13535806a252a862451b682b98bf8080aa74d1",
+          "76f39b054a46da22fc1f6c9be4839bc572ca6f0cfae1d34645fa8576f2666a6a"
+        ]
+      },
+      "3.15.0a6": {
+        "unidata_version": "17.0.0",
+        "expected_embedding_sha256": [
+          "d9a464580b3aa4d23dd6e069289cc5d13e6c8b88624822370048017f6c4d4654",
+          "b0a2b1cbcd3f79cc3cf60eec1a13535806a252a862451b682b98bf8080aa74d1",
+          "af9631d1163f2cac30ecbad32aac2c1fb96c3eca13199ebd0e18732566c0f5ba"
+        ]
+      }
+    }
+  },
+  "covering_radius": {
+    "regression_id": "sidecar/covering-radius/two-dyadic-points",
+    "defect": "NUM-001",
+    "dimension": 2,
+    "vectors_hex": [
+      [
+        "0x1.0000000000002p+0",
+        "0x1.0000000000002p+0"
+      ],
+      [
+        "-0x1.0000000000003p+0",
+        "-0x1.0000000000003p+0"
+      ]
+    ],
+    "weights": [
+      1,
+      1
+    ],
+    "stored_midpoint_hex": [
+      "-0x1.0000000000000p-53",
+      "-0x1.0000000000000p-53"
+    ],
+    "legacy_radius_hex": "0x1.6a09e667f3bd0p+0",
+    "corrected_radius_hex": "0x1.6a09e667f3bd1p+0",
+    "max_exact_squared_distance_minus_legacy_radius_squared": "2551638783749657/40564819207303340847894502572032",
+    "cases": [
+      "Repeat after adding 126 zero coordinates to each member. Confirm both the bounds routine and the serialized cluster field.",
+      "At dimension 2 add a separate cluster with vectors [7,7] and [8,8]. Query each member, the witness midpoint, [3,4], [0,0] and [7.5,7.5] at k=1,2,4. Compare public ordering by binary64 distance then ID with exhaustive search; at least one case must prune a group.",
+      "At dimension 128 create two notes with the supplied padded vectors in an isolated store fixture. For each query radius, numerical witness, source 1, alternating signs and k=1,2 compare IDs and distance bits before and after consolidation(k=1,seed=0,epochs=1). Assert absent then fresh index status on the original oracle. A port may safely fall back if legacy geometric verification fails."
+    ]
+  },
+  "hybrid_sum": {
+    "regression_id": "retrieval/hybrid/ordered-float-sum",
+    "query_vector_prefix": [
+      1.0,
+      1.1102230246251565e-16,
+      -1.0
+    ],
+    "query_zero_pad_to": 128,
+    "record_vector_fill": 1.0,
+    "record_dimension": 128,
+    "operation": "sum(a*b for a,b in zip(query,record)) before clamping",
+    "expected_sum_hex_by_cpython": {
+      "3.10.19": "0x0.0p+0",
+      "3.11.14": "0x0.0p+0",
+      "3.12.12": "0x1.0000000000000p-53",
+      "3.13.12": "0x1.0000000000000p-53",
+      "3.14.3": "0x1.0000000000000p-53",
+      "3.15.0a6": "0x1.0000000000000p-53"
+    },
+    "public_probe": {
+      "note": "indigo",
+      "id": 1,
+      "query": "amber quartz lilac",
+      "mode": "hybrid",
+      "limit": 1,
+      "assign_stored_f64_vector": {
+        "dimension": 128,
+        "default": 0.0,
+        "indices": [
+          51,
+          71,
+          95
+        ],
+        "values_hex": [
+          "0x1.deeea11683f49p+1",
+          "0x1.deeea11683f49p-53",
+          "-0x1.deeea11683f49p+0"
+        ]
+      },
+      "expected_ids_by_cpython": {
+        "3.10.19": [],
+        "3.11.14": [],
+        "3.12.12": [
+          1
+        ],
+        "3.13.12": [
+          1
+        ],
+        "3.14.3": [
+          1
+        ],
+        "3.15.0a6": [
+          1
+        ]
+      }
+    }
+  },
+  "cli_closed_stdout": {
+    "condition": "downstream closes stdout during a CLI result write",
+    "exit": 0,
+    "stderr": "empty",
+    "test": "Run stats with stdout read end already closed, then read-fact large --budget-chars 50000 for a 40000-character value through the same kind of pipe. The defined exit is 0 with empty stderr for both, including final flushing; check the legacy difference in CLI-001."
+  },
+  "limit_outcomes": {
+    "note_or_value_chars": "ValueError above cap",
+    "summary_chars": "ValueError above cap",
+    "key_chars": "ValueError above cap",
+    "namespace_chars": "ValueError above cap",
+    "distinct_probe_cap": "ValueError for more than 128 supplied keys or claims, before deduplication, or max_reads outside 0..128. Repeated keys inside an admitted request charge one actual probe.",
+    "model_batch_events": "ValueError before mutation above cap",
+    "json_max_depth": "ValueError for a CLI domain document exceeding depth. Over MCP the whole request is limited to mcp_frame_max_depth; see transport_errors.rejected_frame.",
+    "hook_bytes": "preserve host-specific fallback on oversize input",
+    "mcp_max_frame_bytes_default": "end the session as in transport_errors.rejected_frame above the cap"
+  },
+  "builder_cache_root": "Nonempty XDG_CACHE_HOME selects its taskmem subdirectory; otherwise use ~/.cache/taskmem. Return the absolute published artifact path.",
+  "request_deadline": {
+    "method": "tools/call",
+    "field": "params._meta[\"taskmem.local/timeoutMs\"]",
+    "type": "JSON integer, excluding boolean",
+    "units": "monotonic milliseconds from complete frame receipt",
+    "default": 120000,
+    "range_all_tools": [
+      1,
+      120000
+    ],
+    "range_extended_bulk_only": [
+      120001,
+      3600000
+    ],
+    "bulk_tools": [
+      "consolidate",
+      "model_advance_batch"
+    ],
+    "invalid": "JSON-RPC -32602, same request ID, no store operation",
+    "on_precommit_expiry": {
+      "isError": true,
+      "category": "deadline_exceeded",
+      "publication": false
+    },
+    "cumulative_contention_ms": 15000,
+    "examples": [
+      {
+        "id": "default-compute",
+        "request": {
+          "jsonrpc": "2.0",
+          "id": 7,
+          "method": "tools/call",
+          "params": {
+            "name": "consolidate",
+            "arguments": {
+              "k": 1,
+              "seed": 0,
+              "epochs": 1
+            }
+          }
+        },
+        "fixture": "Fresh independent seeded store with two notes, no index, monotonic test clock starts at 0. For computation cases advance the injected clock during index preparation before acquiring the writer, with zero lock/queue wait. For contention hold the writer checkout for the full interval.",
+        "advance_clock_ms": 121000,
+        "expected": "deadline_exceeded at 120000 ms; no snapshot published"
+      },
+      {
+        "id": "extended-compute",
+        "request": {
+          "jsonrpc": "2.0",
+          "id": 7,
+          "method": "tools/call",
+          "params": {
+            "name": "consolidate",
+            "arguments": {
+              "k": 1,
+              "seed": 0,
+              "epochs": 1
+            },
+            "_meta": {
+              "taskmem.local/timeoutMs": 180000
+            }
+          }
+        },
+        "fixture": "Fresh independent seeded store with two notes, no index, monotonic test clock starts at 0. For computation cases advance the injected clock during index preparation before acquiring the writer, with zero lock/queue wait. For contention hold the writer checkout for the full interval.",
+        "advance_clock_ms": 121000,
+        "expected": "successful complete snapshot published at 121000 ms"
+      },
+      {
+        "id": "extended-contention",
+        "request": {
+          "jsonrpc": "2.0",
+          "id": 7,
+          "method": "tools/call",
+          "params": {
+            "name": "consolidate",
+            "arguments": {
+              "k": 1,
+              "seed": 0,
+              "epochs": 1
+            },
+            "_meta": {
+              "taskmem.local/timeoutMs": 180000
+            }
+          }
+        },
+        "fixture": "Fresh independent seeded store with two notes, no index, monotonic test clock starts at 0. For computation cases advance the injected clock during index preparation before acquiring the writer, with zero lock/queue wait. For contention hold the writer checkout for the full interval.",
+        "advance_clock_ms": 15001,
+        "expected": "busy after 15000 cumulative wait milliseconds; no snapshot published"
+      }
+    ],
+    "boundary_cases": [
+      {
+        "tool": "lookup",
+        "timeout_ms": 1,
+        "expect": "accepted"
+      },
+      {
+        "tool": "lookup",
+        "timeout_ms": 120000,
+        "expect": "accepted"
+      },
+      {
+        "tool": "lookup",
+        "timeout_ms": 120001,
+        "expect": "invalid_params"
+      },
+      {
+        "tool": "lookup",
+        "timeout_ms": 0,
+        "expect": "invalid_params"
+      },
+      {
+        "tool": "lookup",
+        "timeout_ms": true,
+        "expect": "invalid_params"
+      },
+      {
+        "tool": "lookup",
+        "timeout_ms": 1.5,
+        "expect": "invalid_params"
+      },
+      {
+        "tool": "lookup",
+        "timeout_ms": null,
+        "expect": "invalid_params"
+      },
+      {
+        "tool": "consolidate",
+        "timeout_ms": 120001,
+        "expect": "accepted"
+      },
+      {
+        "tool": "consolidate",
+        "timeout_ms": 3600000,
+        "expect": "accepted"
+      },
+      {
+        "tool": "consolidate",
+        "timeout_ms": 3600001,
+        "expect": "invalid_params"
+      }
+    ]
+  },
+  "allocate_sources_examples": {
+    "candidates": [
+      [
+        41,
+        4,
+        7
+      ],
+      [
+        83,
+        3,
+        7
+      ],
+      [
+        17,
+        3,
+        7
+      ]
+    ],
+    "cases": [
+      {
+        "budget": 0,
+        "result": [
+          [],
+          0,
+          0
+        ]
+      },
+      {
+        "budget": 4,
+        "result": [
+          [
+            17
+          ],
+          3,
+          7
+        ]
+      },
+      {
+        "budget": 6,
+        "result": [
+          [
+            17,
+            83
+          ],
+          6,
+          14
+        ]
+      }
+    ]
+  },
+  "failpoint_selector": {
+    "test_child_env": "TASKMEM_TEST_FAILPOINT",
+    "accepted": [
+      "sql_before_commit",
+      "sql_after_commit",
+      "arena_before_write",
+      "arena_torn_write",
+      "arena_before_sync",
+      "arena_after_sync",
+      "index_before_rename",
+      "index_after_rename",
+      "skill_before_publish",
+      "skill_after_publish",
+      "receipt_received",
+      "arena_repair_write",
+      "arena_repair_sync",
+      "arena_successor_write",
+      "arena_successor_sync",
+      "sql_writer_attempt",
+      "sql_writer_acquired",
+      "sql_writer_released",
+      "arena_lock_attempt",
+      "arena_lock_acquired",
+      "arena_lock_released",
+      "snapshot_barrier"
+    ],
+    "control": "Only the test driver can arm the private inherited control channel. Identify the point, actor, occurrence and action. The failpoints build reports the actual boundary and waits for continue or termination. receipt_received is observed by the driver. Unknown names, malformed actions and missing armed channels fail before mutation. Unset runs normally. Shipping executables never read the selector or open the channel.",
+    "replay": "The arena_after_sync_lost_reply driver arms arena_after_sync on the release-profile failpoint child and checks the durable reopen/retry result after terminating that child.",
+    "repair_io_actions": "At each of the four phase-specific arena I/O selectors allow continue, terminate or fail(EIO). A write also accepts zero_progress (return 0) or prefix(n) with 1..64 bytes: perform the real write of that prefix, report completion and wait. Continue returns its actual byte count so the caller must finish short writes; terminate models a torn write. Termination before any bytes covers prefix length zero. Sync EIO returns an error before a success can be observed. Reject all other point/action pairs.",
+    "lock_actions": "At the actual SQLite writer and arena acquisition sites report attempt immediately before the call, acquired after success and released after unlock. The driver holds or continues an actor at each signal. A test-only promotion adapter can request the inverted acquisition sequence as a negative control. It must reach the real first attempt and fail the trace check before blocking. The private harness terminates and reaps stopped actors on failure or watchdog expiry.",
+    "snapshot_barrier": "In the private test channel select operation (backup or restore), barrier kind (file, nested_directory, staging_root, manifest_file, publish, published_root, destination_parent), relative fixture object, before/after and occurrence. Emit the boundary at actual I/O. Permit continue or terminate at either edge, and fail(EIO) only before an operation. The deterministic loss adapter can omit the selected barrier in a mutation run. Record acknowledged outcomes separately from the model. Refuse any other phase/action combination.",
+    "arena_phase": "For an existing arena and a fresh single or batch advance, arena_before_write, arena_torn_write, arena_before_sync and arena_after_sync refer only to the successor publication half, after the selected half has been durably protected. The torn-write driver selects its interrupted byte prefix. Protection, including a matching retry where there is no successor, uses arena_repair_write and arena_repair_sync. The explicit arena_successor_* selectors address the same successor I/O with phase-specific actions."
+  },
+  "metric_reader_geometry": {
+    "regression_id": "sidecar/reader/verify-before-pruning",
+    "trust": "Every newly acquired v2 handle starts geometrically unverified. The flags, writer identity and file integrity status cannot certify a radius. Before any pruning, validate each group against its member coordinates. If a single enclosure is insufficient, use the authoritative exhaustive route for the entire request. Reuse the geometry verdict only for the same pinned immutable handle and identity. Invalidate on replacement or reopen.",
+    "midpoint": "Clamp the binary64 value 0.5*(lo+hi) to [lo,hi]; if the addition overflows use lo*0.5+hi*0.5 before clamping. Match the oracle operation order.",
+    "pruning": "For validated groups, center_distance uses the oracle Euclidean distance. margin = 32 * 2^-52 * (dimension+2) * max(1,center_distance,radius). Use max(0,center_distance-radius-margin), order groups by (lower_bound,group_id), stop only when lower_bound exceeds the current kth distance. Ties remain eligible.",
+    "counter_scope": "Count validation member checks, bytes and elapsed time as first-use work. Include all in cold end-to-end timing. Query distance_evaluations counts evaluated candidate-to-query distances; member-to-center validation checks have a separate acceptance counter. Stable warm queries do not revalidate.",
+    "fixture": {
+      "ids": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "coordinates": "The first two member vectors and centroid midpoint are from covering_radius; the second cluster consists of [7,7] and [8,8].",
+      "clusters": [
+        [
+          1,
+          2
+        ],
+        [
+          3,
+          4
+        ]
+      ],
+      "query_f64_hex": [
+        "0x1.f333333333333p+1",
+        "0x1.f333333333333p+1"
+      ],
+      "k": 1,
+      "expected_first_id": 1,
+      "expected_distance_hex": "0x1.067a60a4f71c0p+2",
+      "oracle_check": "Compute exhaustive ordering by distance and ID from the four original vectors independently of the geometric bounds."
+    },
+    "cases": [
+      {
+        "name": "unverified_geometry",
+        "input": "At the decoded-generation test boundary, provide this membership with a zero radius for the first group and completed byte-integrity verification. Use the ordinary reader admission and top-k selection path.",
+        "expected": "Geometric validation rejects the group, zero groups are pruned, and exhaustive selection returns the stated ID and distance. The validation hook records the rejection. Disabling validation must fail this case."
+      },
+      {
+        "name": "genuine_legacy_file",
+        "input": "Open an unmodified historical v2 fixture emitted by the frozen writer for the two-point witness in covering_radius.",
+        "expected": "The genuine one-step underestimate is detected exactly. Public metric recall takes exhaustive fallback, returns exhaustive IDs/distance bits and never identifies the handle as verified."
+      },
+      {
+        "name": "certified_generation",
+        "input": "Supply a new generation with validated enclosures for all four members and the same query. Repeat on the same pinned handle, then reopen.",
+        "expected": "Both indexed selections return the stated ID and distance. All four member distances to their respective centers are checked on first use; the next query performs zero validation checks. Reopen performs validation again. Equality at the kth cutoff never prunes ties."
+      }
+    ]
+  },
+  "metric_layout_boundaries": {
+    "ordinal_counts": [
+      0,
+      1,
+      63,
+      64,
+      65,
+      128,
+      129
+    ],
+    "arena_widths": [
+      0,
+      1,
+      7,
+      8,
+      9,
+      255,
+      256
+    ],
+    "bitset": "Compare in-range membership to a set, mask unused trailing bits, reject ordinal n, and check that large external IDs do not affect allocation. At n=65 with equal headers and exact capacities, four u32 ordinals tie two words and five favor a bitset.",
+    "arena": "Accept valid zero padding and reject nonzero padding outside the logical width, including unused storage bytes when a field is byte-aligned. At full width there are no unused payload bits; exercise the highest legal bit instead."
+  },
+  "configured_byte_limits": {
+    "encoding": "Optional ASCII decimal digit string; parse as positive i64. An unset variable selects its documented default. Reject empty strings, negative values, zero, whitespace, non-digits or overflow before starting the associated facility.",
+    "examples": {
+      "invalid": [
+        "",
+        "0",
+        "-1",
+        "12x",
+        " 5",
+        "9223372036854775808"
+      ],
+      "valid": [
+        "1",
+        "8388608",
+        "1073741824",
+        "9223372036854775807"
+      ]
+    },
+    "initialization": "Parsing the positive maximum only sets a ceiling; allocate on demand. For an invalid attached allowance fail the first attached operation before launching the reader, using errors.bad_args (CLI exit 2 and MCP isError). Local operations independent of the attached reader continue. Do not echo the supplied setting value."
+  },
+  "output_progress": {
+    "idle_timeout_ms": 15000,
+    "start": "On the first blocked write of a staged frame start the 15000 ms monotonic no-progress clock, including when zero bytes of that frame were written. Reset only on a positive byte count. At expiry close the affected transport, drop queued responses and release resources. Preserve committed store state, and retain any applicable retry receipt. No further error frame is appended to a blocked output stream.",
+    "fixture": "Serve large_reply to a pipe reader. Permit exactly a prefix, stall progress, advance the writer clock 14999 then 1 ms. Assert no other frame interleaves, another connection commits while stalled, closure occurs at the limit. For a one-second pause followed by resumed reads compare the full original digest.",
+    "zero_offset_fixture": "Fill a real Linux pipe to its measured native capacity with one complete valid LF-terminated JSON-RPC result frame, padding its result string until the full serialized length equals the pipe capacity while the reader is paused. Verify it ended at the delimiter and the pipe has no residual capacity; issue the next staged reply and observe zero bytes written on its first blocked write. An equivalent controlled no-progress sink is required on each native target. Advance a test clock to 14999 ms (still open), then 15000 ms (closed). Drain the pipe: exactly the prior complete frame followed by EOF. Assert no bytes of the current frame, no permits left, and completion of an independent DB write during the wait. Repeat the existing nonzero-offset and recovered-reader cases."
+  },
+  "attached_export_cap": {
+    "applies_to": "Fully scoped attached recall in messages, passages or timeline mode after binding. Cap counts every raw export octet, including the header, UTF-8 data, separators and final LF. Exactly L bytes are accepted when the configured cap is L. On crossing the cap stop reading, reap the exporter, discard the whole staged snapshot and release private scratch.",
+    "wire_on_overflow": {
+      "adapter": "Successful recall domain result: CLI exit 0, JSON stdout and empty stderr; MCP tools/call succeeds with isError false (or omitted per MCP default) and the identical decoded result.",
+      "template": {
+        "text": "Original lcode messages are unavailable for this task.",
+        "chars": 54,
+        "budget_chars": 2000,
+        "matches": [],
+        "truncated": false,
+        "retrieval": {
+          "method": "source_unavailable",
+          "thread_id": "synthetic-cap"
+        }
+      },
+      "budget_rule": "Preserve the reference unavailable payload. Slice its explanatory text to budget_chars; chars and truncated refer to that text. source_unavailable is the incomplete-evidence signal. Return zero matches even if the prefix contains the query. A client cannot infer absence from that result."
+    },
+    "fixture": {
+      "thread_id": "synthetic-cap",
+      "header": {
+        "format": "lcode-messages-v1",
+        "thread": "synthetic-cap",
+        "workspace": "<absolute-test-checkout>"
+      },
+      "messages": [
+        {
+          "id": "m00000",
+          "kind": "user_message",
+          "text": "Prefix copperquill."
+        },
+        {
+          "id": "m00001",
+          "kind": "assistant_message",
+          "text": "Final jasperneedle."
+        }
+      ],
+      "serialization": "In an attached temporary Git checkout substitute the native absolute checkout path into the header, emit header then both message objects in the listed order as sorted-key compact UTF-8 JSON followed by LF per record, including the last. Measure the complete stream L in bytes after path substitution; store its hash and L in the receipt. Body hash and byte count below exclude the header. Use the same exact bytes and namespace in both runs. Complete or validate the header-only attach first.",
+      "body_bytes": 139,
+      "body_sha256": "d03d91452f194134600e5c7fd04332f9c77e30c2fcc570c1a6b11555fa7567e0",
+      "requests": [
+        {
+          "query": "copperquill",
+          "mode": "messages",
+          "thread_id": "synthetic-cap",
+          "limit": 1,
+          "budget_chars": 2000
+        },
+        {
+          "query": "jasperneedle",
+          "mode": "messages",
+          "thread_id": "synthetic-cap",
+          "limit": 1,
+          "budget_chars": 2000
+        }
+      ],
+      "at_limit": "Run each adapter with TASKMEM_ATTACHED_MAX_BYTES=L. Both successful recalls return their respective item IDs m00000 and m00001. Assert each expected body and retrieval metadata against the complete reference.",
+      "over_limit": "Restart or initialize the same adapter with TASKMEM_ATTACHED_MAX_BYTES=L-1. Both queries produce exactly the unavailable result above. Even the fully received first message must be discarded. Ensure no retained staging and repeat at L to confirm normal recovery."
+    }
+  },
+  "write_retry_identity": {
+    "model": "An append without an idempotency key has no durable client retry identity. A disconnect after a possible commit leaves its outcome unknown to the caller. The CLI, library and MCP adapters do not automatically resend it. An explicit later unkeyed append is a separate operation. A keyed note reuses the original namespace, key and unchanged request contents; matching receipts return the original ID/sequence and duplicate=true. Conflicting use retains its specified error. The model advance, learning and other operations use their own version/receipt or observation-ID contract.",
+    "case": "On each independent fresh DB lose the reply after SQL commit, restart the client and reopen the store. For an unkeyed note(\"fixed\"), inspect the store before any explicit second call: exactly ID 1 seq 0. A deliberate second identical note returns ID 2 seq 1 duplicate=false. On the other DB repeat with a stable idempotency key; the explicit retry returns ID 1 seq 0 duplicate=true and leaves one row. Record retry attempts and receipts, including zero adapter-initiated retries for the unkeyed case. On a precommit interruption with no publication, a later unkeyed submission is still a new append.",
+    "current_fact": "Across a fresh connection, an unkeyed ordinary note can create a second ID; an unchanged still-current fact can reuse its ID. Neither is a durable client retry identity.",
+    "distinct_fact_operations": {
+      "input": {
+        "kind": "fact",
+        "key": "demo.port",
+        "text": "8443",
+        "source": null,
+        "tags": [],
+        "pin": false,
+        "event_time": null
+      },
+      "case": "Use an empty store and the same namespace for every request. Set idempotency_key to A then B. Both results must be newly admitted with (id,seq) equal to (1,0) and (2,1). Lookup is sourced from B. Close connections between calls; retry A and B unchanged. Each returns its own id and seq with duplicate=true; neither changes the current pointer. The unkeyed identical input reuses B without another event.",
+      "conflict": "Change tags to [\"changed\"] and retry each explicit identity separately. Both operations must fail for conflicting input. The final archive still contains exactly two events and the pointer still references B.",
+      "negative_control": "A mutation that applies current-fact coalescing to a fresh explicit operation ID must fail at the second write and on recovery of B. Repeat the original checks after restoring the guard."
+    }
+  },
+  "error_origin": {
+    "precedence": "First apply documented operation outcomes (including closed CLI stdout, cancellation, contention timeouts, secondary usage accounting and derived-read fallback). For an underlying SQLite result use its primary result code (extended & 255); keep its extended code in the binding where supported. For an OS filesystem/process failure preserve its platform OSError subclass. Select resource_exhausted only for a TaskMem-owned quota. Generic OSError is the final raw OS fallback. Never infer the class from message text or the file path. Use the errors row for CLI exit, tool outcome and hook behavior.",
+    "os_types": {
+      "EISDIR": "IsADirectoryError",
+      "ENOTDIR": "NotADirectoryError",
+      "ENOENT": "FileNotFoundError",
+      "EEXIST": "FileExistsError",
+      "EACCES|EPERM|ENOTCAPABLE": "PermissionError",
+      "ECHILD": "ChildProcessError",
+      "EAGAIN|EALREADY|EINPROGRESS|EWOULDBLOCK": "BlockingIOError",
+      "EPIPE|ESHUTDOWN": "BrokenPipeError",
+      "ECONNABORTED": "ConnectionAbortedError",
+      "ECONNREFUSED": "ConnectionRefusedError",
+      "ECONNRESET": "ConnectionResetError",
+      "EINTR": "InterruptedError",
+      "ESRCH": "ProcessLookupError",
+      "ETIMEDOUT": "TimeoutError",
+      "otherwise": "OSError"
+    },
+    "platform": "Resolve symbolic errno on the executing target, including its native winerror-to-errno translation. Distinct aliases select one class. Test supported errno names against type(OSError(errno, synthetic_message)).",
+    "sqlite_types": {
+      "INTERNAL|NOTFOUND": "InternalError",
+      "NOMEM": "MemoryError",
+      "ERROR|PERM|ABORT|BUSY|LOCKED|READONLY|INTERRUPT|IOERR|FULL|CANTOPEN|PROTOCOL|EMPTY|SCHEMA": "OperationalError",
+      "CORRUPT|NOTADB": "DatabaseError",
+      "TOOBIG": "DataError",
+      "CONSTRAINT|MISMATCH": "IntegrityError",
+      "MISUSE|RANGE": "InterfaceError",
+      "otherwise": "DatabaseError"
+    },
+    "source": "CPython 3.13.12 Modules/_sqlite/util.c get_exception_class; database error returns only. OK/ROW/DONE are normal statuses of their respective interfaces.",
+    "fixtures": {
+      "parent_paths": "Create a regular file f in a disposable private directory. CLI --db f/db stats and the equivalent binding open: FileExistsError (EEXIST) on the POSIX reference. --db f/dir/db stats and binding open: NotADirectoryError (ENOTDIR). Both CLI errors exit 1. Check native CPython mappings on every platform.",
+      "readonly": "Attempt an insert on an existing temporary DB opened mode=ro: SQLITE_READONLY, OperationalError. Also run the installed writer with read access and write permission denied under a disposable native user; record whether the underlying failure arose from SQLite or the OS and require the corresponding class.",
+      "full": "On a temporary SQLite DB, create a blob table, set max_page_count to its current page_count, then insert a 32768-byte zeroblob. Expect SQLITE_FULL and OperationalError. Exercise the identical underlying result through the service error adapter and installed CLI/binding using controlled test storage.",
+      "diagnostics": "Use separate private path/text/query sentinels. A legacy ordinary error response keeps the prescribed class. Diagnostics omit the actual private values, raw SQL, stack traces and OS paths. Read only the redacted sink in the leak test."
+    }
+  },
+  "metric_offset_malformations": {
+    "oracle": "Exercise the decoded layout validator on typed descriptors. Model all on-disk offsets/counts in their declared unsigned widths; an upper-bit read that would be negative after a signed cast is a large unsigned value and must be range-checked. Compute checked add/multiply and alignment before constructing slices or allocating arrays. A descriptor must first satisfy all invariants; a successful checksum alone cannot confer validity.",
+    "reference": "Use the valid one_record_index_v2 descriptor as a positive control and a disjoint two-cluster partition for ownership. Only the named logical property changes in each negative case. Check the same validation error travels from the file reader into the public fallback via its normal validation result on a temporary store. Direct validation fails, and public recall matches authoritative exhaustive IDs and distance bits. No bytes beyond the declared extent are accessed.",
+    "cases": {
+      "centroids-cross-views": "The first view starts inside the required centroid region.",
+      "member-extent-overflow": "The member base is the largest aligned u64; a nonempty member table cannot fit.",
+      "unaligned-vectors": "The vector base is in bounds but fails the format alignment.",
+      "member-range-end": "A group ends one member beyond the declared member count.",
+      "view-product-overflow": "The product of valid-width dimension, cluster count and view count exceeds the representable file extent.",
+      "cross-cluster-ownership": "Two groups claim one shared member ordinal; total group counts can still match the global count.",
+      "view-member-overlap": "Each region start fits individually, but the last required view extends into the member table."
+    }
+  },
+  "kernel_stack_measure": {
+    "scope": "On a dedicated thread, measure additional stack from the advancing kernel entry before its prologue through its return, including all callees and ABI red-zone access. Exclude harness, SQL and service stack use. Use the pinned optimized shipping kernel and preserve its code generation, ABI, unwind and stack-probe options.",
+    "measurement": "A native instruction trace or equivalent dynamic binary instrumentation follows every original instruction that can change the stack pointer, including call/return, tail calls and stack probes, plus actual read/write addresses in the test thread stack. Capture the entry pointer and the deepest of (1) observed stack pointer and (2) actual addressed stack byte, relative to entry in the growth direction. Use shadow/instrumentation storage outside the application stack. Count sparse reservations and actual red-zone use once. Report pointer excursion and below-pointer access separately. A stack paint or compiler per-frame report alone cannot pass the gate.",
+    "gate": "At batch sizes 1 and 100000 use the two exact arena-and-io model_create_inputs. Peak additional bytes must be <=8192. Run the optimized kernel in the exact shipping artifact. Build separate dense/sparse test-control executables with the identical toolchain, optimization flags, target and ABI. Instrument controls and shipping code with the same recorded tracer executable and configuration; bind all digests. Calibration code does not enter the shipped binary. Report unavailable and withhold performance signoff if the backend cannot observe the full dynamic interval.",
+    "controls": "Exercise 4096-byte and 12288-byte densely touched controls (respectively below and above limit), plus an optimized 10240-byte stack reservation touching only an endpoint. Keep its address from escaping into heap allocation and verify the emitted frame in disassembly. The sparse control must fail the 8192 gate even when a paint observes <=8192. Where supported, add an ABI red-zone leaf and nested caller/callee control. Prove the measurement records the app frames, not the profiler stack."
+  },
+  "outcome_audit_fixture": {
+    "fixture": {
+      "events": [
+        {
+          "seq": 0,
+          "kind": "fact",
+          "key": "k",
+          "text": "one"
+        }
+      ],
+      "questions": [
+        {
+          "id": "q",
+          "revision": 0,
+          "claims": [
+            {
+              "key": "k",
+              "equals": "one"
+            }
+          ],
+          "expected": true
+        }
+      ]
+    },
+    "report": {
+      "workload": {
+        "budgets": [
+          1
+        ],
+        "fixture_sha256": "bc23025717596e6a28428ac11b3b2b4fdb32069d292eddb828956bb7d0dec563"
+      },
+      "summary": [
+        {
+          "policy": "keyed_contract",
+          "budget": 1,
+          "correct": 1,
+          "wrong": 0,
+          "unresolved": 0
+        },
+        {
+          "policy": "archive_scan",
+          "budget": 1,
+          "correct": 1,
+          "wrong": 0,
+          "unresolved": 0
+        },
+        {
+          "policy": "bm25_verified",
+          "budget": 1,
+          "correct": 1,
+          "wrong": 0,
+          "unresolved": 0
+        },
+        {
+          "policy": "hash_vector_verified",
+          "budget": 1,
+          "correct": 1,
+          "wrong": 0,
+          "unresolved": 0
+        },
+        {
+          "policy": "bm25_unverified_control",
+          "budget": 1,
+          "correct": 1,
+          "wrong": 0,
+          "unresolved": 0
+        }
+      ],
+      "source_sha256": {}
+    },
+    "outcomes": [
+      {
+        "query_id": "q",
+        "policy": "keyed_contract",
+        "budget": 1,
+        "answer": true,
+        "expected": true,
+        "candidate_reads": 0,
+        "key_probes": 1,
+        "routing_scored_records": 0,
+        "read_units": 1
+      },
+      {
+        "query_id": "q",
+        "policy": "archive_scan",
+        "budget": 1,
+        "answer": true,
+        "expected": true,
+        "candidate_reads": 0,
+        "key_probes": 1,
+        "routing_scored_records": 0,
+        "read_units": 1
+      },
+      {
+        "query_id": "q",
+        "policy": "bm25_verified",
+        "budget": 1,
+        "answer": true,
+        "expected": true,
+        "candidate_reads": 0,
+        "key_probes": 1,
+        "routing_scored_records": 0,
+        "read_units": 1
+      },
+      {
+        "query_id": "q",
+        "policy": "hash_vector_verified",
+        "budget": 1,
+        "answer": true,
+        "expected": true,
+        "candidate_reads": 0,
+        "key_probes": 1,
+        "routing_scored_records": 0,
+        "read_units": 1
+      },
+      {
+        "query_id": "q",
+        "policy": "bm25_unverified_control",
+        "budget": 1,
+        "answer": true,
+        "expected": true,
+        "candidate_reads": 0,
+        "key_probes": 1,
+        "routing_scored_records": 0,
+        "read_units": 1
+      }
+    ],
+    "variants": [
+      "complete (5 distinct tuples, labels and counts agree)",
+      "remove the last outcome: coverage error",
+      "append another copy of the first outcome: duplicate identity error"
+    ],
+    "rule": "Use the question × frozen policy list × budget product, recompute truth from event history, and compare summary counts. A green summary does not stand in for outcome identities. The tracked conformance case uses this tiny fixture; archival benchmark executables and reports stay local."
+  },
+  "arena_generation_cases": {
+    "bits": 9,
+    "half_0": {
+      "generation": 5,
+      "payload_hex": "0001",
+      "request_sha256_hex": "1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    "encoding": "Encode each half with the reference slot encoder, including its own CRC32C. All example halves pass their individual format and checksum checks.",
+    "half_1": {
+      "equal": {
+        "generation": 5,
+        "payload_hex": "0001",
+        "request_sha256_hex": "1111111111111111111111111111111111111111111111111111111111111111",
+        "selected_half": 0
+      },
+      "changed_payload": {
+        "generation": 5,
+        "payload_hex": "0002",
+        "request_sha256_hex": "1111111111111111111111111111111111111111111111111111111111111111",
+        "expected_error": "corrupt_arena"
+      },
+      "changed_receipt": {
+        "generation": 5,
+        "payload_hex": "0001",
+        "request_sha256_hex": "2222222222222222222222222222222222222222222222222222222222222222",
+        "expected_error": "corrupt_arena"
+      },
+      "newer": {
+        "generation": 6,
+        "payload_hex": "0002",
+        "request_sha256_hex": "2222222222222222222222222222222222222222222222222222222222222222",
+        "selected_half": 1
+      }
+    },
+    "error_observation": "A public model read fails and an attempted advance cannot publish. Compare all 128 bytes before and after the rejected advance."
+  },
+  "coordinated_restore": {
+    "namespace": "default",
+    "model": "port",
+    "family": "register",
+    "specification": {
+      "family": "full",
+      "rho": "1/4",
+      "epsilon": "13/32",
+      "horizon": 8
+    },
+    "setup": "Admit one note with text configuration evidence and idempotency key backup-anchor. Create the model. Advance at expected version 0 with event 1 and capture A. Advance at version 1 with event 0 and capture B. Event exports from A and B are equal.",
+    "captures": {
+      "A": {
+        "version": 1,
+        "payload_hex": "0001",
+        "arena_retry_prefix_hex": "463f2998327eb3a694145e60",
+        "query_age": 0,
+        "answer": "7/8"
+      },
+      "B": {
+        "version": 2,
+        "payload_hex": "0002",
+        "arena_retry_prefix_hex": "5aaf1e183f1faf12c327dc2f",
+        "query_age": 0,
+        "answer": "1/8"
+      }
+    },
+    "restore": "Restore B to a new directory. Verify the complete file manifest, logical export, active version, payload, retry digest and public answer against capture B, including a duplicate retry for expected version 1 with event 0. Restoring A by its own manifest must pass for A. Compare with the selected capture even when the live store has advanced.",
+    "stale_arena": "Pair B database and B manifest with the complete valid arena from A. The logical export passes and both halves have valid checksums. Reject the backup before publishing the destination. Independently verify that substituting the stale active model record after a file-integrity check still fails the model comparison.",
+    "sql_only": "On Windows capture the same transitions in a SQL-backed model. Require version, payload, the full stored retry digest, its matching 12-byte prefix, public answer and duplicate retry. Pairing A database with the B manifest must fail.",
+    "in_memory": "Serialize exclusive use of the original idle, autocommit in-memory store connection, and copy through the SQLite backup API to a distinct destination. Restore events, SQL model version, payload and last_request. Require duplicate retry after reopen. A second independent in-memory source is empty and must fail comparison. Compare restored model state before issuing the retry. An eligible SQL model reopened with arenas enabled may promote before detecting a duplicate. Verify the same logical version, payload and retry state afterward, independent of slot location."
+  },
+  "cargo_dependencies": {
+    "edition": "2024",
+    "rust_version": "1.97.1",
+    "runtime": {
+      "rusqlite": {
+        "version": "=0.37.0",
+        "default-features": false,
+        "features": [
+          "bundled",
+          "backup",
+          "hooks",
+          "limits"
+        ]
+      },
+      "clap": {
+        "version": "=4.5.53",
+        "default-features": false,
+        "features": [
+          "std",
+          "derive",
+          "help",
+          "usage",
+          "error-context"
+        ]
+      },
+      "serde": {
+        "version": "=1.0.228",
+        "features": [
+          "derive"
+        ]
+      },
+      "serde_json": {
+        "version": "=1.0.145",
+        "features": [
+          "arbitrary_precision",
+          "float_roundtrip",
+          "unbounded_depth"
+        ]
+      },
+      "sha2": "=0.10.9",
+      "blake2b_simd": "=1.0.4",
+      "crc32c": "=0.6.8",
+      "num-bigint": "=0.4.6",
+      "num-rational": "=0.4.2",
+      "num-traits": "=0.2.19",
+      "tempfile": "=3.23.0",
+      "flate2": {
+        "version": "=1.1.5",
+        "default-features": false,
+        "features": [
+          "rust_backend"
+        ]
+      }
+    },
+    "target": {
+      "cfg(unix)": {
+        "dependencies": {
+          "rustix": {
+            "version": "=1.1.2",
+            "features": [
+              "fs",
+              "event",
+              "pipe",
+              "process"
+            ]
+          }
+        }
+      },
+      "cfg(windows)": {
+        "dependencies": {
+          "windows-sys": {
+            "version": "=0.61.2",
+            "features": [
+              "Win32_Foundation",
+              "Win32_Storage_FileSystem",
+              "Win32_Security",
+              "Win32_Security_Authorization",
+              "Win32_System_IO",
+              "Win32_System_Threading",
+              "Win32_System_Pipes",
+              "Win32_System_JobObjects"
+            ]
+          }
+        }
+      }
+    },
+    "python_binding": {
+      "pyo3": {
+        "version": "=0.27.2",
+        "features": [
+          "extension-module",
+          "abi3-py310"
+        ]
+      }
+    },
+    "native_sqlite": {
+      "owner": "rusqlite",
+      "transitive": "libsqlite3-sys 0.35.0",
+      "sqlite": "3.50.2",
+      "LIBSQLITE3_FLAGS": "-DSQLITE_ENABLE_STMT_SCANSTATUS -DSQLITE_SECURE_DELETE",
+      "assert_options": [
+        "ENABLE_FTS5",
+        "ENABLE_STMT_SCANSTATUS",
+        "SECURE_DELETE",
+        "DEFAULT_FOREIGN_KEYS",
+        "THREADSAFE"
+      ],
+      "flag_sources": "The bundled libsqlite3-sys build enables FTS5, default foreign keys and thread safety. LIBSQLITE3_FLAGS supplies SQLITE_ENABLE_STMT_SCANSTATUS and SQLITE_SECURE_DELETE. Check all required settings on the linked binary."
+    },
+    "reproduce": "Apply runtime to Cargo dependencies and each target to its target-specific dependencies. Apply python_binding only in its separate binding workspace. Commit both release lockfiles when implementing. Record cargo tree --locked for each release target.",
+    "dev_dependencies": {},
+    "test_build": "The initial Rust test harness uses the standard test framework, seeded fixture generators and a test-only failpoints feature. The independent MCP client ships in the separate pinned Python wheelhouse. A new test crate requires an explicit workspace pin and lock update."
+  },
+  "skill_destinations": {
+    "project_root": "resolve checkout root before writing",
+    "user_root": "resolved user home directory",
+    "targets": {
+      "codex": ".agents/skills/taskmem/",
+      "agents": ".agents/skills/taskmem/",
+      "claude": ".claude/skills/taskmem/"
+    },
+    "output": "Report the resolved absolute destination on dry run and successful install. A dry run writes no files.",
+    "shared_alias": "Within a scope codex and agents are aliases for one portable install and one ownership manifest keyed by resolved destination. Installing either then the other is idempotent. Uninstall with either alias removes the same owned installation, subject to the usual edit-conflict checks. Claude uses a separate destination."
+  },
+  "arena_receipt_repair": {
+    "precondition": "Promote the coordinated_restore register and durably advance to version 1. Advance at expected version 1 with event 0. In history E return EIO from the data sync after the whole 64-byte write. In history S complete the same advance and lose its successful reply. Close and reopen in a new process; both histories can present the identical selected record and retry digest for version 2.",
+    "rule": "While holding the arena lock, if the authoritative selected half matches the retry, rewrite its exact validated 64 bytes at slot_index * 128 + selected_half * 64. Never truncate, clear or change halves. Loop on short writes, fail on a zero-byte write, and sync before duplicate success. Do not rerun the transition, change generation, or touch the other half. The rule applies equally when a fresh process cannot establish whether an earlier sync succeeded.",
+    "positive": "For E and S separately require a 64-byte complete rewrite and successful data sync, duplicate=true, version 2, B payload and retry identity, and zero modifications outside the selected half. A fresh read returns B. For an equal valid tie the existing half-zero selection rule applies.",
+    "negative": "Inject write EIO, zero progress and sync EIO separately during the reopened retry. Require an I/O failure and no success receipt. Interrupt after each prefix of 0 through 64 bytes, checking both prior outcomes. A durable version 2 remains version 2. If the original version 2 never persisted, version 1 or the complete version 2 is recoverable and the same request converges to version 2. A short successful write must finish the remaining bytes in order before the sync.",
+    "crash_model": "Interrupted positional writes may retain old or new bytes at the addressed offsets; a completed successful data sync makes prior writes durable. No repair first erases the slot. Independent device corruption outside this model requires backup recovery.",
+    "release_scope": "The reference test establishes a missing repair write in the retry path by fault injection. It does not demonstrate physical data loss.",
+    "shipping_history": "Run history S on the ordinary shipping executable. Receive the prior successful update in a driver, discard the reply, terminate the process externally, reopen using the identical executable and replay. Check logical version, payload, receipt and an unchanged sibling half. Outcome S cannot cover an injected error or establish syscall ordering."
+  },
+  "promotion_backup_lock_order": {
+    "actors": [
+      "P = register promotion on first eligible advance",
+      "B = coordinated file-backed backup"
+    ],
+    "seed": "On a supported host create two 9-bit registers in one namespace: one already promoted and one initially SQL-only using use_register_arena=False. Close the seed connections. Both actors must then contend for the same existing arena. Give P and B independent processes, connections and an instrumented lock boundary.",
+    "schedules": [
+      "P holds SQLite writer, then B attempts it; release P to acquire the arena and finish promotion.",
+      "B holds SQLite writer, then P attempts it; release B to acquire the arena and finish capture."
+    ],
+    "barriers": "Record before-attempt, acquired and released events for the actual SQLite reservation and arena lock. Hold the winner after writer acquisition and before its first arena attempt. The loser announces its first lock attempt. Require it to be SQLite; a lock inversion fails on the trace before it can hang. Release the winner, then the loser. Check SQLite acquired before an arena, release arena before SQL writer; use a finite watchdog for each run. Record stage, actor, path identity, seed and both traces on failure.",
+    "outcome": "Carefully distinguish promotion from any subsequent arena-only advance: after the promotion transaction commits, an advance may race the backup. Anchor a capture at its actual successful acquisition of all required locks. Restore it in a new directory and compare event/model state and retry identity at that instant. The final live store must contain exactly one acknowledged advance. No deadlock, mixed backup or lost acknowledged write. If backup holds the writer past the contention deadline, other writes report busy within their existing bound and can retry once the lock is released.",
+    "negative_control": "Swap the promoter lock order in the test lock adapter; the same two-process case must reject its first arena attempt while it has no writer, with deterministic cleanup. Repeat with only the backup actor inverted and require rejection on its first out-of-order acquisition."
+  },
+  "arena_successor_protection": {
+    "ordering": "Hold the arena lock for the entire operation and validate the full input first. On every valid fresh advance or fresh batch, rewrite the complete selected half at its own offset, complete short writes and require a successful data sync. Until it succeeds the predecessor half must remain untouched. Publish the newly computed generation in the other half and sync before acknowledgement. A matching duplicate uses only the selected-half repair in arena_receipt_repair. No durability inference from generation, checksum or memory of a previous call.",
+    "fixture": "Use the 9-bit full register in coordinated_restore. Initialize at G0, then admit (expected=0,event=1) and observe its successful G1 receipt. For (expected=1,event=0) return EIO after the G2 write before a successful sync. A reopened process can see the valid G2 bytes. It submits a fresh successor (expected=2,event=1), or batch (expected=2,events=[1]). Use distinct fresh roots for both API variants.",
+    "negative_control": "Without selected-half protection, let the G2 write be unpersisted and retain 32 bytes of the G3 write over the G1 half. The CRC check rejects the torn half; G0 is now visible despite the acknowledged G1. Construct this image from reference-encoded halves. Record modeled loss separately from observed syscall order. In the instrumented release-profile test, disable the protection step and require this same fixture to fail before reinstating it.",
+    "release": "Test all prefix lengths 0..64 separately in protection and publication, both half orientations, and prior G2 sync success/lost reply versus EIO. Before protection is durable the other half is byte-identical and the acknowledged floor (G1, or G2 if acknowledged) survives. After protection succeeds every successor split yields G2 or G3. Write errors, zero progress or sync failure during protection must return I/O failure with zero successor bytes attempted. After acknowledged G3 reopen and require that exact generation and retry identity. Reject a missing child receipt.",
+    "rollback": "Record the digest of the actual candidate rollback binary and test both complete-half-repair and successor protection on it. A writable rollback for stores with existing or promotable arena models requires passing both. Otherwise enforce read-only access or use a verified disposable copy and disallow that binary as a writer on the authoritative data. A candidate may be tested unmodified using a disposable externally faulting filesystem or I/O interposer that first proves the required write-prefix and sync-error controls. Bind those results to the actual executable digest, harness and filesystem. If that facility cannot qualify the actual candidate, enforce the read-only or disposable-copy fallback. A test-build receipt alone cannot qualify a different executable. The rollback-candidate input manifest and its qualified modes are defined in rollback_candidate."
+  },
+  "admitted_effect_replay": {
+    "format": "Logical admitted effects v1. Input to the production Rust applier after decoding. Use the records as supplied, including assigned IDs, timestamps and normalized state. The fixture does not prescribe a cloud wire encoding.",
+    "fingerprints": {
+      "encoding": "SHA-256 of compact UTF-8 JSON with sorted object keys, no final newline. The three preimages below are fixture data for opaque operation fingerprints. The model last_request is separately the local register digest.",
+      "P7": {
+        "text": "cargo build",
+        "kind": "fact",
+        "key": "build",
+        "source": null,
+        "tags": [],
+        "pin": false,
+        "event_time": null
+      },
+      "M8": [
+        "model_advance",
+        "port",
+        1,
+        0
+      ],
+      "R9": [
+        "revise",
+        27,
+        1,
+        "cargo check"
+      ]
+    },
+    "checkpoint": {
+      "space": "project",
+      "lineage": "L",
+      "position": 41,
+      "evidence_revision": 0,
+      "sources": [
+        {
+          "id": 18,
+          "seq": 0,
+          "source_version": 1,
+          "text": "make",
+          "key": "build",
+          "kind": "fact",
+          "active": true,
+          "supersedes": null,
+          "created_at": 900,
+          "event_time": 900,
+          "tags": [],
+          "pin": false,
+          "source": null
+        }
+      ],
+      "receipts": [],
+      "model": {
+        "name": "port",
+        "version": 1,
+        "payload_hex": "0001",
+        "bits": 9,
+        "last_request": "463f2998327eb3a694145e6014444480b2235be84aa6cfd57871cc64f1cd816c",
+        "specification": {
+          "family": "full",
+          "rho": "1/4",
+          "epsilon": "13/32",
+          "horizon": 8
+        }
+      }
+    },
+    "replicas": [
+      {
+        "name": "A",
+        "wall_clock": 100,
+        "local_allocator_high_water": 18
+      },
+      {
+        "name": "B",
+        "wall_clock": 200,
+        "local_allocator_high_water": 26
+      }
+    ],
+    "batches": [
+      {
+        "position": 42,
+        "previous": 41,
+        "effect": "assign_new_current_fact",
+        "source": {
+          "id": 27,
+          "seq": 1,
+          "source_version": 1,
+          "text": "cargo build",
+          "key": "build",
+          "kind": "fact",
+          "supersedes": 18,
+          "created_at": 12345,
+          "event_time": 12345,
+          "tags": [],
+          "pin": false,
+          "source": null
+        },
+        "prior_current": 18,
+        "receipt": {
+          "space": "project",
+          "lineage": "L",
+          "operation_id": "P7",
+          "fingerprint": "72477cc481df41bbbce93a81e241d423c5215a04d3f152f75651ff6f45b1edc8",
+          "position": 42,
+          "evidence_revision": 1,
+          "source_id": 27
+        }
+      },
+      {
+        "position": 43,
+        "previous": 42,
+        "effect": "set_model_state",
+        "prior_model_version": 1,
+        "state": {
+          "name": "port",
+          "version": 2,
+          "payload_hex": "0002",
+          "bits": 9,
+          "last_request": "5aaf1e183f1faf12c327dc2fb8c223022f04684c61fc34533bff62e7e572c776"
+        },
+        "receipt": {
+          "space": "project",
+          "lineage": "L",
+          "operation_id": "M8",
+          "fingerprint": "58628dec1361058949980df1141d9703c059f3a77e9e92331fbf1aadbf9e864c",
+          "position": 43,
+          "evidence_revision": 1,
+          "model": "port",
+          "model_version": 2
+        }
+      },
+      {
+        "position": 44,
+        "previous": 43,
+        "effect": "edit_source",
+        "id": 27,
+        "seq": 1,
+        "prior_source_version": 1,
+        "source_version": 2,
+        "text": "cargo check",
+        "invalidate_pins_including_seq": 1,
+        "receipt": {
+          "space": "project",
+          "lineage": "L",
+          "operation_id": "R9",
+          "fingerprint": "9ea28faeece3ad5ed5b3e102428c091d92546f70336f7700d0454cca09914297",
+          "position": 44,
+          "evidence_revision": 2,
+          "source_id": 27
+        }
+      }
+    ],
+    "expectations": [
+      {
+        "position": 42,
+        "evidence_revision": 1,
+        "lookup": "cargo build",
+        "current_source_id": 27,
+        "source_version": 1,
+        "citation_utf8_hex": "636172676f206275696c64",
+        "span": [
+          0,
+          11
+        ],
+        "query_age_0": "7/8",
+        "receipt_ids": [
+          "P7"
+        ]
+      },
+      {
+        "position": 43,
+        "evidence_revision": 1,
+        "lookup": "cargo build",
+        "same_source_export_as": 42,
+        "model_version": 2,
+        "payload_hex": "0002",
+        "last_request": "5aaf1e183f1faf12c327dc2fb8c223022f04684c61fc34533bff62e7e572c776",
+        "query_age_0": "1/8",
+        "receipt_ids": [
+          "P7",
+          "M8"
+        ]
+      },
+      {
+        "position": 44,
+        "evidence_revision": 2,
+        "lookup": "cargo check",
+        "current_source_id": 27,
+        "source_version": 2,
+        "citation_utf8_hex": "636172676f20636865636b",
+        "span": [
+          0,
+          11
+        ],
+        "created_at": 12345,
+        "event_time": 12345,
+        "pin_0_value": "make",
+        "pin_1_error": "revision invalidated by in-place fact edit; request the current revision",
+        "query_age_0": "1/8",
+        "receipt_ids": [
+          "P7",
+          "M8",
+          "R9"
+        ]
+      }
+    ],
+    "procedure": "Install the same checkpoint in two new, separate local stores; arrange different clocks and unrelated ID allocations as given. Drive the production admitted-effect applier from its trusted storage interface. Verify the source directory and logical source IDs independently of SQLite rowids. Check literal expectations on both materializations at each position, all receipt fields against the supplied records, current and historical fact answers, and unchanged unrelated rows. Expand the current version at the indicated byte span. Close and reopen B after position 42. Deliver the identical position-43 batch twice; the second application leaves state, receipts and cursor unchanged. Reopen both before the final comparison. On Windows exercise the SQL materializer and unsupported-authoritative-arena outcome. The native arena leg runs on POSIX-capable targets.",
+    "controls": [
+      "Re-admit P7 as a public command on scratch copies of the two checkpoints. Verify fresh ID/time assignment or explicit rejection; equal fact text alone does not satisfy the expected projection.",
+      "Try position 44 immediately after 42. Reject the gap without changing any cursor, receipt or source. Discarding position 43 or advancing the cursor without its model effect must fail the model/receipt assertions even though the public evidence revision at 42 and 43 agrees.",
+      "Substitute a changed effect for an already applied position with a different digest. Reject it and retain the recorded state. Remove each expected native child receipt and reject the corresponding join.",
+      "Arm a clock and an ID allocator that fail immediately if the production applier calls either during replay. Apply a separately captured branch that redacts the edited source: its current bytes and historical pins become inaccessible, while authorized receipt metadata cannot restore the text. Run a captured keyed-retry and distinct explicit-ID pair from write_retry_identity and both SQL and eligible arena source transitions from coordinated_restore. Capture admitted logical effects before backend-specific materialization, replay into independent stores, and compare to the admitting store’s logical output."
+    ]
+  },
+  "backup_manifest": {
+    "schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "version",
+        "files",
+        "source_events",
+        "source_export_sha256",
+        "models"
+      ],
+      "properties": {
+        "format": {
+          "const": "taskmem-backup"
+        },
+        "version": {
+          "const": 1
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "path",
+              "bytes",
+              "sha256"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "pattern": "^(taskmem\\.sqlite3|taskmem\\.sqlite3\\.sidecars/[0-9a-f]{16}\\.tmreg)$"
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          }
+        },
+        "source_events": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "source_export_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "models": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "namespace",
+              "name",
+              "family",
+              "version",
+              "payload_bits",
+              "payload_sha256",
+              "state"
+            ],
+            "properties": {
+              "namespace": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "family": {
+                "enum": [
+                  "register",
+                  "machine",
+                  "temporal"
+                ]
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "payload_bits": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "payload_sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "state": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "backend",
+                      "last_request"
+                    ],
+                    "properties": {
+                      "backend": {
+                        "const": "sql"
+                      },
+                      "last_request": {
+                        "anyOf": [
+                          {
+                            "type": "null"
+                          },
+                          {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "backend",
+                      "slot",
+                      "last_request_prefix"
+                    ],
+                    "properties": {
+                      "backend": {
+                        "const": "arena"
+                      },
+                      "slot": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "last_request_prefix": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{24}$"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "name": "manifest.json",
+    "identity": "The backup receipt supplies SHA-256 of the exact manifest.json bytes. Write UTF-8 JSON. On restore verify the caller-supplied digest before trusting any entry. Reject duplicate JSON keys, duplicate file or model identities, unknown fields/versions, malformed UTF-8 and extra or missing bundle files. Each file hash covers raw bytes. Require one taskmem.sqlite3 and exactly the authoritative arenas referenced by it, named for their namespace. Exclude journal, WAL, SHM and disposable search indexes. Use a standalone SQLite backup image with any committed WAL pages incorporated.",
+    "projection": "For each namespace in UTF-8 byte order and each exported source in ascending seq, emit one UTF-8 compact JSON array [namespace,id,seq,text,kind,key,source,tags,pin,event_time,created_at,supersedes,active] plus LF. Use JSON strings without ASCII-escaping Unicode or escaping slash, lowercase hex for control escapes, ordinary JSON short escapes where applicable, decimal integers, booleans and null. Encode the two time fields as lowercase 16-hex big-endian IEEE-754 binary64 bit patterns inside JSON strings. Hash the concatenation with SHA-256; an empty archive hashes zero bytes. Count rows including tombstones and superseded sources. Compare restored rows and source digest to the captured projection.",
+    "models": "Exactly one entry per (namespace,name) in UTF-8 byte order. Independently enumerate all models and their authoritative locations from the capture and restored DB. For SQL hash the exact stored payload BLOB. For a packed arena hash exactly ceil(bits/8) active payload bytes in their logical big-endian encoding; exclude the fixed 32-byte slot padding, header and CRC. Compare each version, family, bit count and retry binding. A SQL row carries its entire last_request or null. An arena row carries its slot number and actual 12-byte prefix, including initial zero bytes. Follow the SQL pointer to the selected validated half, not the stale inline SQL payload. Reject namespace-to-arena path collisions and manifest identity/entry-count mismatches.",
+    "restore": "taskmem restore BACKUP_DIRECTORY NEW_DIRECTORY --manifest-sha256 HEX. Require a distinct, nonexistent destination outside the input bundle and any existing TaskMem sidecar directory. Open relative to pinned directories. Refuse symlinks, reparse points, nonregular files or invalid paths. Copy and hash from the same opened input handles into a private staging directory on the destination filesystem. Reopen and verify the staged database, file sizes, authoritative sidecars, logical export, SQLite integrity and all active model records. Validate the supported TaskMem DB identity/schema before accepting. Finish all writes and close writable SQLite verification handles. Verify without changing the sealed files. Sync every staged authoritative file after its last write and every containing directory bottom-up, including the nested sidecar directory and staging root. Atomically publish the verified tree without replacing an existing destination on the same filesystem. Sync the published directory and its parent before returning directory and manifest_sha256. Never modify the bundle or an existing store. After a crash reconcile a published destination against this digest; incomplete private staging is never a usable restore. Opening the restored store starts a fresh local lineage and invalidates externally cached pins.",
+    "controls": [
+      "Restore bundles A and B from coordinated_restore; each must match its own manifest and logical model state. Substitute the other valid arena; reject. Recompute file and outer hashes around a stale arena while leaving the captured model projection for B; reject the stale payload/version.",
+      "Require rejection of an incorrect external digest, missing or extra file, duplicate key/path/model, unknown version, path escape, symlink, truncated copy and preexisting destination. Original bundle, external targets and existing destination must be unchanged.",
+      "Restore a SQL-only model on all targets and an arena-backed store on supporting targets; validate full versus prefix retry identity. On a host without an arena reader reject an authoritative arena and retain the bundle. Test a destination race and externally supplied corrupt file detected before publication without acknowledging a partial restore.",
+      "Run the installed file-backed backup command on a missing leaf and a misspelled absent parent, with and without --no-create. Require missing_store, exit 1, no success receipt and no newly created source, source parent, destination or bundle. Check wrong DB identity leaves the input intact and that an explicitly initialized empty TaskMem store can be backed up and restored.",
+      "Require the publication_durability cases, including a deliberately dropped sidecar-directory barrier and an error at the post-publication parent barrier; a hash-valid staging tree alone cannot satisfy manifest-v1."
+    ],
+    "source_open": "File-backed CLI backup always opens an existing TaskMem store without creating or initializing anything, even if --no-create is omitted. Bind SQLite OPEN_READWRITE without OPEN_CREATE to the existing path and validate its identity. Never create a missing parent. Perform this before reserving a destination or writing a manifest. Preserve the missing_store error for a missing source and the ordinary permission/identity errors for existing invalid inputs. An existing initialized empty store is a valid backup source. The in-memory capture path takes the already-open Store connection; a new CLI process cannot use an anonymous :memory: database to recover a different process’s state.",
+    "publication_durability": {
+      "order": [
+        "Seal and verify the complete copied database and every referenced arena. The verification path cannot leave authoritative WAL/SHM files or further pending writes.",
+        "Complete a data-and-required-metadata durability barrier on each authoritative file after its final write. Complete directory-entry barriers on each nested directory deepest first, then on the staging root.",
+        "For restore, rename the sealed staging directory atomically without replacement, sync the published directory and complete the destination-parent barrier. For backup, flush the temporary manifest file and publish its final name only after the other staged files and nested directories are durable; flush the bundle directory and its parent.",
+        "Acknowledge only after all required barriers succeed."
+      ],
+      "failure": "An error at a pre-publication barrier yields an I/O error and no visible completed result. A final directory/parent error after publication yields an unknown durable outcome and no success receipt. Preserve the input and avoid overwriting an existing result. Reconcile the exact destination against the trusted manifest and repeat the durability barriers under exclusive control before accepting it. A concurrent mismatch or changed destination must be left alone. Keep the existing I/O CLI error class and exit 1. For the post-publication error, start the error message with the stable text \"publication outcome unknown\". Emit no success JSON. The flush-failure control must observe this prefix only after publication. If exclusive in-place reconciliation is unavailable, leave the uncertain directory untouched and repeat restore from the trusted input into a different new directory. A backup without a separately retained trusted manifest digest needs a fresh capture.",
+      "native": "The filesystem adapter must establish both file and directory-entry persistence for its actual target and storage. Use native file and directory barriers on POSIX. On Windows use a qualified file-flush and same-volume, no-replace metadata publication sequence with a durable directory-entry boundary. A write-through move alone cannot flush earlier copied file contents. An unsupported storage/flush operation must not yield success.",
+      "test": "Drive SQL-only and multi-arena trees through the real publication code, observing the order of every barrier and the success receipt. A deterministic writeback model separately tracks file contents, directory entries and the final destination name. At every boundary crash before and after completion and discard writes not made durable. After any acknowledgement the destination must reopen against the original trusted manifest with all source bytes and active models. Omit each file or directory barrier individually, and reorder acknowledgement before the final parent barrier as a negative control. Reject each omitted or misordered required barrier from its observed trace. For each sole persistence dependency, also exhibit permitted loss of the corresponding bytes or name. A redundant native flush may preserve state even when the trace correctly fails. Interruptions before publication leave the input intact and cannot acknowledge an incomplete result.",
+      "targets": "The installed backup/restore/manifest-v1 child verifies the normal path and external reopen on Linux PR and all four release targets. Its receipt must link the corresponding per-target recovery-snapshot-publication result. The latter runs the deterministic loss schedules, flush-error returns and mutation controls against the release-profile failpoints build. Exercise SQL-only everywhere and real multi-arena input where the provider advertises POSIX arena support. No fault selector ships in the installed binary."
+    }
+  },
+  "rollback_candidate": {
+    "input": "Before running the harness, the release coordinator records one candidate per target from the previous verified release package or approved frozen fallback. Pin the expected SHA-256 of its candidate.json in release-inputs.json. The archived trusted artifact inventory supplies expected file hashes. A candidate path or a digest printed by the test subject cannot select the expected value.",
+    "identity": "candidate.json v1 names target, kind (native or python), invocation and sorted relative-path/size/SHA-256 records for the launcher and complete runtime closure. For Python include the exact interpreter build and installed package modules, extension modules, SQLite and runtime libraries that execute the fallback, or use a content-addressed sealed runtime image. Bind the invocation to this isolated runtime, including module search paths. The expected artifact_sha256 is the SHA-256 of the exact trusted inventory bytes; immediately before launch verify the inventory and its executable/runtime files against that independent input.",
+    "outcomes": "Every POSIX target emits the rollback-candidate class receipt even when the candidate fails writable qualification. A writable verdict needs both external tests on that exact candidate. For read-only or disposable-copy mode, actually attempt a write, verify enforcement or isolation, and verify authoritative DB and arena hashes. Record the mode, expected/observed manifest digest, tree, target, syscall interposer or filesystem calibration and both recovery outcomes. A disqualified candidate with no tested fallback fails the gate. Check both SQLite and sidecar writes. On an isolated copy of the frozen Python store set PRAGMA query_only and attempt an already-promoted register advance as a negative control. A SQL-only restriction cannot establish filesystem read-only operation.",
+    "controls": [
+      "Keep the launcher but replace one installed module, or substitute the current shipping executable and its receipt; reject before spawning.",
+      "Delete either recovery outcome and reject writable qualification. The fallback-mode test must fail if writes can reach authoritative files."
+    ],
+    "release_inputs": "The coordinator freezes release-inputs.json before launching checks; pass its SHA-256 as an independent CI run input. Its version-1 object contains format=taskmem-release-inputs, version=1 and candidates keyed by target. Each candidate names its relative inventory path, SHA-256 and expected invocation. Release entries cover linux, wsl, macos and windows; Linux PRs require linux. Resolve the inventory inside the verified package or sealed runtime. The job cannot derive or replace its expected hash from the installed subject.",
+    "windows_sql": "On Windows a designated candidate independently verifies its pinned inventory, opens a disposable copy of a SQL-only store with sources and a 257-bit register, verifies source identity and full request digest, then exercises the declared fallback mode. Writable SQL mode must commit a fresh fact and model advance, reopen and recover both receipts. Read-only or disposable-copy mode must demonstrate isolation for both write paths. An existing authoritative POSIX-arena fixture must be refused for writable service with every input hash preserved. Both a missing Windows rollback receipt and a substituted current shipping receipt fail the release join. POSIX two-half fault scenarios apply only on POSIX-capable hosts."
+  },
+  "register_promotion": {
+    "surface": "Full MCP server startup reads one enum before opening the store. Omission is auto. Accept exactly auto or off; reject a missing or unknown option value as CLI usage with exit 2 before opening a database. Model tool schemas are unchanged. The setting lasts for the process and every store connection it creates.",
+    "auto": "Use the normal eligibility rules on create or advance: only supported file-backed registers or machines up to 256 bits may acquire an arena slot. Ineligible models and hosts use SQL for unslotted state.",
+    "off": "Set the existing use_register_arena store creation option to false. Do not allocate a new slot or promote an unslotted model during creation, advance, batch or retry. This setting controls future promotion only. On a capable host an existing slot remains authoritative and must be accessed through its arena. Opening off never switches an existing slot to stale inline SQL. On an incapable host keep the existing unsupported-authoritative-arena error.",
+    "check": "Use the same installed executable, two fresh roots, namespace default and the exact full-256 model_create_inputs[0] from the arena-and-io workload. Submit model_create, model_advance, its exact expected-version-and-event retry, model_advance_batch and model_read through real MCP. Use an independent read-only SQLite connection outside timings to check slot_index before and after warmup, after measurement, and after closing and reopening each server with its original setting. Where supported require a non-null stable slot for auto and NULL throughout for off; model version, answers, payload and duplicate behavior must agree. Else both new stores stay SQL. Reopen the auto-created slot with off on a supported host and require the latest arena state and retry binding. A negative run that strips off must detect the unintended promotion on a supported host. On Windows also run the imported-slot case from unsupported_existing_slot with explicit off against the shipping MCP process.",
+    "unsupported_existing_slot": {
+      "fixture": "Transfer a fully initialized, closed schema-4 fixture from a capable host; no migration or WAL recovery should be needed. In namespace default the same full-256 model used in the promotion test has a non-null slot. Use a successful advance at expected version 0 with event 1. Check the authoritative slot holds version 1, age-zero answer 7/8 and the original retry binding; stale inline SQL contains version 0 and would answer 1/8. Keep an untouched template plus the SHA-256 of its complete database and every arena file.",
+      "matrix": {
+        "target": "native Windows",
+        "executable": "installed shipping taskmem",
+        "argv": [
+          "taskmem",
+          "--db",
+          "FILE",
+          "mcp",
+          "--register-promotion",
+          "off"
+        ],
+        "operations": [
+          {
+            "method": "model_read",
+            "query": 0
+          },
+          {
+            "method": "model_advance",
+            "expected_version": 0,
+            "event": 1
+          },
+          {
+            "method": "model_advance_batch",
+            "expected_version": 1,
+            "events": [
+              0
+            ]
+          }
+        ],
+        "expect": "unsupported_authoritative_arena"
+      },
+      "procedure": "Use a fresh verified copy for each operation and a dedicated server on that copy. Initialize MCP without modifying the existing store. Each tool call must return the UnsupportedArena tool error before reading a stale inline value, replaying a receipt or attempting any mutation. Close the server and handles before hashing files; require the exact input file set, byte lengths and SHA-256s, including the SQLite header and arena. Unrelated writers are excluded from this fixture. Keep the default or explicit auto path under errors/unsupported_authoritative_arena, and the explicit off path under models/promotion/off-unsupported-existing-slot. A fresh all-SQL store and a capable-host off reopen are separate cases.",
+      "release_controls": "Reject a missing off child, auto substituted for the off argv, successful stale SQL answers or duplicate receipts, or a changed database/arena file after an apparently correct error. Preserve target, event, shipping executable digest, concrete argv, method, outcome, file lengths and before/after hashes in the evidence. Linux capability-disabled runs are additional controls only."
+    }
+  }
+}

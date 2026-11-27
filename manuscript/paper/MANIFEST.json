@@ -1,0 +1,55 @@
+{
+  "manuscript": "causal_memory.tex",
+  "files": [
+    {
+      "path": ".gitignore",
+      "bytes": 69,
+      "sha256": "637483b33fa4d8809f81b605829d30f3288552ed0fadfd6b98318711d001324a"
+    },
+    {
+      "path": "README.md",
+      "bytes": 3213,
+      "sha256": "232aba2da51e75c423d3e2d486e27755afc03b42217861f4d2e981e75d037922"
+    },
+    {
+      "path": "VALIDATION.json",
+      "bytes": 2850,
+      "sha256": "14d6bd6a33c6e6991d3a6f8a5a15422d09889f8c57523d187df8b8c720ed94bc"
+    },
+    {
+      "path": "causal_memory.pdf",
+      "bytes": 715350,
+      "sha256": "e4eab97a8b287d4781d51461601470761a0c5793fa04cc4f372c1b84df064b47"
+    },
+    {
+      "path": "causal_memory.tex",
+      "bytes": 153712,
+      "sha256": "2b7c9c393b9c7852bfa4fe321c1e1ca08d7459c0267c15366516978995be24a4"
+    },
+    {
+      "path": "figures/memory_families.json",
+      "bytes": 1505,
+      "sha256": "a70ae552c5b0cd310a250b7fd80d818c875da9f07138ca905c6e4bd34bf1a9a6"
+    },
+    {
+      "path": "figures/memory_families.pdf",
+      "bytes": 18024,
+      "sha256": "612b755c53eafd8aad92cc9e2c02ec58877981f86960a32d4b062ea67d0440c9"
+    },
+    {
+      "path": "figures/memory_families.png",
+      "bytes": 143165,
+      "sha256": "9acb6dc9c4bbdfa2cd4ea2dc2c628fb48e8a8bc11dfbbc8d64b7f24c5960d519"
+    },
+    {
+      "path": "plot_memory_families.py",
+      "bytes": 3111,
+      "sha256": "93dbfb502fd578ccf67e2175f2143a45c36dcd1a1cf1405d8684150861eaac73"
+    },
+    {
+      "path": "references.bib",
+      "bytes": 18545,
+      "sha256": "7a1bc63757e7ce10650bced3bf8453fc3d3e908cf5eae7a77b9f9a6767804021"
+    }
+  ]
+}

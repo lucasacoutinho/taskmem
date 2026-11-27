@@ -1,0 +1,39 @@
+name = "taskmemManuscript"
+version = "0.1.0"
+defaultTargets = ["CausalMemory", "TaskMemManuscript", "TaskMemBounded", "interpret", "profile", "bounded"]
+
+[[require]]
+name = "mathlib"
+git = "https://github.com/leanprover-community/mathlib4"
+rev = "v4.34.1"
+
+# Retrospective capacity, demand, migration and scoped interpretation (from taskmem/formal).
+# The globs compile every submodule, including those outside the root's import closure.
+[[lean_lib]]
+name = "CausalMemory"
+globs = ["CausalMemory", "CausalMemory.+"]
+
+# Manuscript extension proofs (from taskmem/manuscript).
+[[lean_lib]]
+name = "TaskMemManuscript"
+globs = ["TaskMemManuscript", "TaskMemManuscript.+"]
+
+# Packed register kernel and its refinement to the paper's register (from taskmem/bounded).
+[[lean_lib]]
+name = "TaskMemBounded"
+roots = ["WordPacking", "Bounded", "PaperRefinement"]
+
+# Scoped instruction interpreter (from taskmem/formal).
+[[lean_exe]]
+name = "interpret"
+root = "ScopedMemoryCLI"
+
+# Scoped profile reducer used by build-profile (from taskmem/lean).
+[[lean_exe]]
+name = "profile"
+root = "ProfileBridge"
+
+# Packed register engine used by build-register (from taskmem/bounded).
+[[lean_exe]]
+name = "bounded"
+root = "Bounded"

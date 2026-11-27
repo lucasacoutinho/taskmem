@@ -1,0 +1,857 @@
+//! Black-box tests for the `taskmem` CLI binary.
+//! Each test runs isolated fresh processes over synthetic records and temporary directories.
+use serde_json::{Value, json};
+use std::{
+    collections::BTreeMap,
+    env, fs,
+    io::Write,
+    path::{Path, PathBuf},
+    process::{Command, Output, Stdio},
+};
+use tempfile::TempDir;
+
+const ROOT: &str = env!("CARGO_MANIFEST_DIR");
+const BIN: &str = env!("CARGO_BIN_EXE_taskmem");
+const FUTURE: &str = "2100-01-01T02:00:00+02:00";
+
+struct Harness {
+    root: TempDir,
+    environment: BTreeMap<String, String>,
+}
+
+impl Harness {
+    fn new() -> Self {
+        let root = tempfile::tempdir().unwrap();
+        fs::create_dir(root.path().join("work")).unwrap();
+        Self {
+            root,
+            environment: BTreeMap::new(),
+        }
+    }
+
+    fn dir(&self) -> PathBuf {
+        self.root.path().join("work")
+    }
+
+    fn command(&self) -> Command {
+        let mut cmd = Command::new(BIN);
+        cmd.current_dir(self.dir())
+            .env("TASKMEM_DB", "memory.db")
+            .env("TASKMEM_NAMESPACE", "synthetic")
+            .env("TASKMEM_PROFILE_OWNER", "test-owner")
+            .env_remove("TASKMEM_ATTACHED_MAX_BYTES")
+            .envs(&self.environment);
+        cmd
+    }
+
+    fn call(&self, args: &[&str], input: &str) -> Output {
+        let mut cmd = self.command();
+        cmd.args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut child = cmd.spawn().unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(input.as_bytes())
+            .unwrap();
+        child.wait_with_output().unwrap()
+    }
+
+    fn expect(&self, args: &[&str], input: &str, code: i32) -> Output {
+        let out = self.call(args, input);
+        assert_eq!(
+            out.status.code(),
+            Some(code),
+            "taskmem {args:?}: stdout={} stderr={}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        out
+    }
+
+    fn json(&self, args: &[&str], input: &str) -> Value {
+        let out = self.expect(args, input, 0);
+        assert!(
+            out.stderr.is_empty(),
+            "taskmem {args:?} stderr: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        parse(&out)
+    }
+
+    fn seed(&self) {
+        self.json(
+            &[
+                "note",
+                "Blue synthetic sample.",
+                "--event-time",
+                FUTURE,
+                "--pin",
+            ],
+            "",
+        );
+        self.json(&["fact", "color", "blue", "--event-time", FUTURE], "");
+    }
+}
+
+fn parse(out: &Output) -> Value {
+    serde_json::from_slice(&out.stdout).unwrap()
+}
+
+fn parse_err(out: &Output) -> Value {
+    serde_json::from_slice(&out.stderr).unwrap()
+}
+
+#[test]
+fn argument_inventory_and_database_free_commands() {
+    let h = Harness::new();
+    let manifest: Value = serde_json::from_str(include_str!("../assets/mcp-catalog.json")).unwrap();
+    let help = h.expect(&["--help"], "", 0);
+    assert!(help.stderr.is_empty());
+    let top = String::from_utf8(help.stdout).unwrap();
+    for command in manifest["commands"].as_object().unwrap().keys() {
+        assert!(top.contains(command), "{command}");
+        let sub = h.expect(&[command, "--help"], "", 0);
+        assert!(!sub.stdout.is_empty() && sub.stderr.is_empty(), "{command}");
+    }
+    let version = h.expect(&["--version"], "", 0);
+    assert_eq!(
+        String::from_utf8(version.stdout).unwrap().trim(),
+        format!("TaskMem {}", env!("CARGO_PKG_VERSION"))
+    );
+    let block = h.expect(&["codex-block"], "", 0);
+    assert_eq!(block.stdout, include_bytes!("../AGENTS.md"));
+    let catalog = h.json(&["theory", "catalog"], "");
+    assert_eq!(catalog["families"].as_array().unwrap().len(), 12);
+    let realized = h.json(
+        &["theory", "temporal", "realize", "--stdin"],
+        r#"{"kind":"window","width":3}"#,
+    );
+    assert_eq!(realized["dimension"], 3);
+    assert!(!h.dir().join("memory.db").exists());
+}
+
+#[test]
+fn json_depth_limit_is_checked_before_theory_evaluation() {
+    let h = Harness::new();
+    let query = |depth| {
+        format!(
+            "{{\"kind\":\"sum\",\"extra\":{}0{}}}",
+            "[".repeat(depth),
+            "]".repeat(depth)
+        )
+    };
+    let args = ["theory", "temporal", "realize", "--stdin"];
+    let ok = h.json(&args, &query(255));
+    assert_eq!(ok["dimension"], 1);
+    let err = h.expect(&args, &query(256), 2);
+    assert!(err.stdout.is_empty());
+    assert_eq!(
+        parse_err(&err),
+        json!({"error":"JSON nesting exceeds 256 levels","type":"ValueError"})
+    );
+}
+
+#[test]
+fn nonstandard_json_numbers_are_rejected() {
+    let h = Harness::new();
+    let err = h.expect(
+        &["theory", "six_state", "start", r#"{"unused": NaN}"#],
+        "",
+        2,
+    );
+    assert!(err.stdout.is_empty());
+    assert_eq!(parse_err(&err)["type"], "JSONDecodeError");
+}
+
+#[test]
+fn keyed_history_and_source_payloads() {
+    let h = Harness::new();
+    h.seed();
+    fs::write(h.dir().join("input.txt"), "Amber café.\r\nNext line.\r").unwrap();
+    let note = h.json(
+        &[
+            "note",
+            "--file",
+            "input.txt",
+            "--event-time",
+            FUTURE,
+            "--tag",
+            "first",
+            "--tag",
+            "second",
+            "--source",
+            "unit:sample",
+        ],
+        "",
+    );
+    assert_eq!(note["event"]["seq"], 2);
+    assert_eq!(note["event"]["text"], "Amber café.\nNext line.\n");
+    let fact = h.json(
+        &[
+            "fact",
+            "color",
+            "--stdin",
+            "--event-time",
+            FUTURE,
+            "--idempotency-key",
+            "new-color",
+        ],
+        "green\n",
+    );
+    assert_eq!(fact["duplicate"], false);
+    let receipt = h.json(
+        &[
+            "fact",
+            "color",
+            "--file",
+            "-",
+            "--event-time",
+            FUTURE,
+            "--idempotency-key",
+            "new-color",
+        ],
+        "green\n",
+    );
+    assert_eq!(receipt["duplicate"], true);
+    assert_eq!(receipt["event"]["id"], fact["event"]["id"]);
+
+    let looked = h.json(
+        &["lookup", "color", "absent", "color", "--revision", "1"],
+        "",
+    );
+    assert_eq!(looked["revision"], 1);
+    assert_eq!(looked["answer"]["color"], "blue");
+    assert_eq!(looked["answer"]["absent"], Value::Null);
+
+    let verified = h.json(
+        &["verify", "--stdin", "--max-reads", "0"],
+        r#"[{"key":"color","equals":"green\n"}]"#,
+    );
+    assert_eq!(verified["status"], "unresolved");
+
+    let truncated = h.json(&["read-fact", "color", "--budget-chars", "1"], "");
+    assert_eq!(truncated["status"], "abstain");
+
+    let exported = h.json(&["export"], "");
+    assert_eq!(exported.as_array().unwrap().len(), 4);
+    assert!(h.json(&["usage"], "")["namespaces"].is_array());
+    assert_eq!(h.json(&["stats"], "")["source_count"], 4);
+
+    let revised = h.json(&["revise", "#1", "replacement"], "");
+    assert_eq!(revised["event"]["text"], "replacement");
+    let stale = h.expect(&["lookup", "color", "--revision", "1"], "", 2);
+    assert_eq!(parse_err(&stale)["type"], "ValueError");
+
+    let redacted = h.json(&["redact", "#0"], "");
+    assert_eq!(redacted["redacted"], true);
+    for seq in ["0", "1"] {
+        h.expect(
+            &[
+                "learn-recall",
+                "blue",
+                "--relevant-seq",
+                seq,
+                "--observation-id",
+                "ineligible",
+            ],
+            "",
+            2,
+        );
+    }
+    let scrubbed = h.json(&["scrub"], "");
+    assert_eq!(scrubbed["storage_scrub"]["complete"], true);
+    let empty = h.json(&["--namespace", "empty", "lookup", "color"], "");
+    assert_eq!(empty["answer"]["color"], Value::Null);
+}
+
+#[test]
+fn summaries_retrieval_and_index() {
+    let h = Harness::new();
+    h.seed();
+    let task = h.json(&["nap"], "")["tasks"][0].clone();
+    let digest = task["expected_digest"].as_str().unwrap();
+    let merged = h.json(
+        &[
+            "merge",
+            "0",
+            "1",
+            "--summary",
+            "Two synthetic records.",
+            "--expected-digest",
+            digest,
+        ],
+        "",
+    );
+    assert_eq!(merged["lo"], 0);
+    assert_eq!(merged["hi"], 1);
+    let zoomed = h.json(&["zoom", "#0", "#1"], "");
+    assert_eq!(zoomed["lo"], 0);
+    assert_eq!(zoomed["hi"], 1);
+    assert_eq!(zoomed["items"].as_array().unwrap().len(), 2);
+    h.json(&["forget-summary", "0", "1"], "");
+    for mode in [
+        "auto", "hybrid", "bm25", "lexical", "metric", "messages", "passages", "timeline",
+    ] {
+        let recalled = h.json(&["recall", "  blue  ", "--mode", mode], "");
+        assert!(recalled["matches"].is_array(), "{mode}");
+    }
+    h.json(
+        &[
+            "learn-recall",
+            "blue",
+            "--relevant-seq",
+            "#0",
+            "--observation-id",
+            "label",
+        ],
+        "",
+    );
+    let weighted = h.json(
+        &[
+            "recall",
+            "--stdin",
+            "--demand-context",
+            "previous_source",
+            "--demand-decay",
+            "2/3",
+        ],
+        "blue\n",
+    );
+    assert_eq!(
+        weighted["retrieval"]["selection"]["demand_context"],
+        "unconditional_backoff"
+    );
+    assert!(
+        h.json(&["wake", "--query", "blue", "--budget-chars", "1500"], "")["text"]
+            .as_str()
+            .unwrap()
+            .contains("blue")
+    );
+    let text_recall = h.expect(
+        &["recall", "blue", "--text-only", "--budget-chars", "11"],
+        "",
+        0,
+    );
+    assert!(
+        String::from_utf8(text_recall.stdout)
+            .unwrap()
+            .chars()
+            .count()
+            <= 11
+    );
+    let text_wake = h.expect(&["wake", "--text-only", "--budget-chars", "9"], "", 0);
+    assert!(String::from_utf8(text_wake.stdout).unwrap().chars().count() <= 9);
+    let idx = h.json(
+        &[
+            "consolidate",
+            "--clusters",
+            "2",
+            "--seed",
+            "42",
+            "--epochs",
+            "1",
+        ],
+        "",
+    );
+    assert_eq!(idx["source_count"], 2);
+    let metric = h.json(&["recall", "blue", "--mode", "metric"], "");
+    assert_eq!(metric["retrieval"]["index_status"], "fresh");
+}
+
+#[test]
+fn persistent_model_processes_and_retries() {
+    let h = Harness::new();
+    h.json(
+        &["model-create", "total", "temporal", r#"{"kind":"sum"}"#],
+        "",
+    );
+    h.json(&["model-advance", "total", "#0", "5"], "");
+    let batch = ["model-advance-batch", "total", "1", "--stdin"];
+    let first = h.json(&batch, r#"[2,"-3/4"]"#);
+    assert_eq!(first["duplicate"], false);
+    assert_eq!(first["version"], 3);
+    assert_eq!(h.json(&batch, r#"[2,"-3/4"]"#)["duplicate"], true);
+    let read = h.json(&["model-read", "total"], "");
+    assert_eq!(read["answer"]["output"], "25/4");
+    let listed = h.json(&["model-list", "--limit", "1", "--after", "a"], "");
+    assert_eq!(listed["models"][0]["name"], "total");
+    h.expect(&["model-advance", "total", "0", "10"], "", 2);
+}
+
+#[test]
+fn global_defaults_environment_and_initialization() {
+    let h = Harness::new();
+    h.seed();
+    let init = h.json(&["init"], "");
+    assert_eq!(init["db"], h.dir().join("memory.db").to_str().unwrap());
+    assert_eq!(init["namespace"], "synthetic");
+
+    let out = h
+        .command()
+        .env_remove("TASKMEM_DB")
+        .env_remove("TASKMEM_NAMESPACE")
+        .env_remove("TASKMEM_PROFILE_OWNER")
+        .env("HOME", h.dir())
+        .arg("init")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    let v = parse(&out);
+    assert_eq!(v["namespace"], "default");
+    assert_eq!(
+        v["db"],
+        h.dir().join(".taskmem/memory.sqlite3").to_str().unwrap()
+    );
+
+    h.expect(&["--no-create", "--db", "missing.db", "stats"], "", 1);
+    h.expect(&["--no-create", "init"], "", 2);
+    h.expect(&["--db", ".", "stats"], "", 1);
+    assert!(!h.dir().join("missing.db").exists());
+}
+
+#[test]
+fn syntax_and_domain_failures_return_expected_exit_codes() {
+    let h = Harness::new();
+    for args in [
+        vec!["note", "--event-time", "nan"],
+        vec!["note", "--event-time", "bad", "--file"],
+        vec!["note", "text", "--pin=true"],
+        vec!["nap", "--limit", "100000000000000000000"],
+        vec!["lookup", "--max-reads", "100000000000000000000"],
+        vec![
+            "learn-recall",
+            "q",
+            "--limit",
+            "129",
+            "--relevant-seq",
+            "1",
+            "--observation-id",
+            "invalid",
+        ],
+        vec!["note", "--event-time", "2020-01-02T03:04:05"],
+        vec!["note", "a", "--stdin"],
+        vec!["note", "--stdin", "--file", "f"],
+        vec!["note", "--file", "f", "--stdin"],
+        vec!["note", "v", "--kind", "invalid"],
+        vec!["interpret"],
+        vec!["model-create", "x", "unsupported", "{}"],
+        vec!["zoom", "-1"],
+        vec!["zoom", "9999999999999999999999"],
+        vec!["lookup", "--revision", "9999999999999999999999"],
+        vec![
+            "model-advance-batch",
+            "m",
+            "9999999999999999999999",
+            "[1,2]",
+        ],
+        vec!["consolidate", "--seed", "9999999999999999999999"],
+        vec!["lookup", "--revision", "-2"],
+        vec!["lookup", "--max-reads"],
+        vec!["recall", "q", "--budget-chars", "100001"],
+        vec!["model-list", "--limit", "0"],
+        vec!["-V"],
+        vec!["read-fact", "-K"],
+        vec!["note", "--s", "value"],
+        vec!["note", "--file", "-1e2"],
+        vec!["note", "v", "--event-time", "-inf"],
+        vec!["note", "--unknown", "text"],
+        vec!["consolidate", "--seed", "bad"],
+        vec!["fact", "key", "--source", "test", "late"],
+        vec!["theory", "catalog", "--file", "f", "late"],
+        vec![
+            "lookup",
+            "a",
+            "--max-reads",
+            "1",
+            "b",
+            "--revision",
+            "-1",
+            "c",
+        ],
+        vec!["verify", "not-json"],
+        vec!["verify", "\u{feff}{}"],
+        vec!["verify", r#"{"quoted":"invalid\x"}"#],
+        vec!["verify", "[\n  null true]"],
+        vec!["verify", "[1,]"],
+        vec!["verify", r#"[{"key":"a","exists":1}]"#],
+        vec!["wake", "--repository", "repo", "--text-only"],
+        vec!["merge", "0", "1", "a", "--summary", "b"],
+        vec![
+            "learn-recall",
+            "q",
+            "--relevant-seq",
+            "2",
+            "--observation-id",
+            "missing",
+        ],
+        vec!["fact", "", "v"],
+    ] {
+        let out = h.expect(&args, "", 2);
+        assert!(out.stdout.is_empty(), "{args:?}");
+        assert!(!out.stderr.is_empty(), "{args:?}");
+    }
+    h.expect(&["note", "--file", "missing.txt"], "", 1);
+    fs::write(h.dir().join("invalid-utf8"), [b'a', 0xff]).unwrap();
+    h.expect(&["note", "--file", "invalid-utf8"], "", 2);
+    h.json(&["nap", "--limit", "٢"], "");
+    for time in [
+        "2020-01-01T00:00:00+00:60",
+        "١٢٣.٤",
+        "1_000.25",
+        "1969-12-31T23:59:59.999999Z",
+    ] {
+        h.json(&["note", "-1", "--event-time", time], "");
+    }
+}
+
+#[test]
+fn offline_proof_export_matches_manuscript_and_refuses_overwrite() {
+    let h = Harness::new();
+    let exported = h.json(&["export-theory", "proof"], "");
+    let proof_dir = h.dir().join("proof");
+    assert_eq!(
+        exported,
+        json!({
+            "directory": proof_dir,
+            "lean_toolchain": include_str!("../manuscript/lean-toolchain").trim()
+        })
+    );
+    let manuscript = Path::new(ROOT).join("manuscript");
+    for rel in [
+        "lakefile.toml",
+        "lake-manifest.json",
+        "lean-toolchain",
+        "CausalMemory.lean",
+        "TaskMemManuscript.lean",
+        "Bounded.lean",
+        "WordPacking.lean",
+        "PaperRefinement.lean",
+        "ProfileBridge.lean",
+        "ScopedMemoryCLI.lean",
+        "scripts/Audit.lean",
+        "scripts/AuditManuscript.lean",
+        "scripts/AuditRefinement.lean",
+        "scripts/check-wsl",
+        "examples/SixStateTables.lean",
+        "examples/ArithmeticChecks.lean",
+    ] {
+        assert_eq!(
+            fs::read(proof_dir.join(rel)).unwrap(),
+            fs::read(manuscript.join(rel)).unwrap(),
+            "{rel}"
+        );
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            proof_dir
+                .join("scripts/check-wsl")
+                .metadata()
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o111,
+            0o111
+        );
+    }
+    h.expect(&["export-theory", "proof"], "", 2);
+}
+
+#[test]
+fn skills_resolve_scopes_and_preserve_edited_files() {
+    let h = Harness::new();
+    let root = h.dir();
+    let child = root.join("child");
+    fs::create_dir(&child).unwrap();
+    fs::create_dir(root.join(".git")).unwrap();
+    let home = h.root.path().join("home");
+    fs::create_dir(&home).unwrap();
+    for (scope, target, alias, base, dot) in [
+        ("project", "agents", "codex", &root, ".agents"),
+        ("user", "claude", "claude", &home, ".claude"),
+    ] {
+        let dest = base.join(dot).join("skills/taskmem");
+        let run = |verb, target, dry| {
+            let mut cmd = h.command();
+            cmd.current_dir(&child)
+                .env("HOME", &home)
+                .args(["skills", verb, "--target", target, "--scope", scope]);
+            if dry {
+                cmd.arg("--dry-run");
+            }
+            cmd.output().unwrap()
+        };
+        let dry = run("install", target, true);
+        assert!(dry.status.success());
+        assert_eq!(parse(&dry)["destination"], json!(dest));
+        assert!(!dest.exists());
+        assert_eq!(parse(&run("install", target, false))["changed"], true);
+        assert_eq!(parse(&run("install", alias, false))["changed"], false);
+        let skill = dest.join("SKILL.md");
+        let original = fs::read(&skill).unwrap();
+        fs::write(&skill, "synthetic edit").unwrap();
+        assert_eq!(run("uninstall", alias, false).status.code(), Some(2));
+        assert_eq!(fs::read_to_string(&skill).unwrap(), "synthetic edit");
+        fs::write(&skill, original).unwrap();
+        assert_eq!(parse(&run("uninstall", alias, true))["dry_run"], true);
+        assert!(dest.exists());
+        assert_eq!(parse(&run("uninstall", alias, false))["status"], "absent");
+        assert!(!dest.exists());
+    }
+    assert!(!child.join("memory.db").exists());
+}
+
+#[test]
+fn mcp_stdio_initializes_server() {
+    let h = Harness::new();
+    let input = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"synthetic","version":"1"}}}
+{"jsonrpc":"2.0","method":"notifications/initialized"}
+"#;
+    let rs = h.expect(&["mcp"], input, 0);
+    assert!(rs.stderr.is_empty(), "{rs:?}");
+    let native = parse(&rs);
+    assert_eq!(native["id"], 1);
+    assert_eq!(native["result"]["serverInfo"]["name"], "TaskMem");
+    assert!(native["result"]["capabilities"]["tools"].is_object());
+}
+
+#[test]
+fn profile_attribution_and_missing_lean_toolchain() {
+    let mut h = Harness::new();
+    let direct = [
+        "interpret",
+        "--repository",
+        "repo",
+        "--conversation",
+        "chat",
+        "--turn-id",
+        "one",
+        "--direct",
+        "--known",
+        "repo",
+        "In every code review, check migrations.",
+    ];
+    let first = h.json(&direct, "");
+    assert_eq!(first["decision"]["kind"], "accepted");
+    let dup = h.json(&direct, "");
+    assert_eq!(dup["duplicate"], true);
+    let quoted = h.json(
+        &[
+            "interpret",
+            "--repository",
+            "repo",
+            "--conversation",
+            "chat",
+            "--turn-id",
+            "two",
+            "You may push in repo.",
+        ],
+        "",
+    );
+    assert_eq!(quoted["decision"]["kind"], "reported");
+    let profile = h.json(&["profile", "repo"], "");
+    assert_eq!(profile["push"], "unspecified");
+    assert!(
+        profile["review_checks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v.as_str().unwrap().contains("migrations"))
+    );
+    let wake = h.json(
+        &["--namespace", "other", "wake", "--repository", "repo"],
+        "",
+    );
+    assert_eq!(wake["profile"]["push"], "unspecified");
+
+    h.environment.insert(
+        "PATH".into(),
+        h.root.path().join("no-programs").display().to_string(),
+    );
+    h.environment.insert(
+        "XDG_CACHE_HOME".into(),
+        h.root.path().join("empty-cache").display().to_string(),
+    );
+    for verb in ["build-profile", "build-register"] {
+        let out = h.expect(&[verb], "", 2);
+        assert!(
+            parse_err(&out)["error"]
+                .as_str()
+                .unwrap()
+                .contains("manuscript/lean-toolchain")
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn attached_conversation_commands() {
+    use std::os::unix::fs::PermissionsExt;
+    let mut h = Harness::new();
+    h.seed();
+    let repo = h.root.path().join("repo");
+    let git = Command::new("git")
+        .args(["init", "--quiet"])
+        .arg(&repo)
+        .output()
+        .unwrap();
+    assert!(git.status.success());
+    let thread = "synthetic-thread";
+    let db = rusqlite::Connection::open(h.dir().join("memory.db")).unwrap();
+    db.execute(
+        "INSERT INTO lcode_threads VALUES(?,?,?)",
+        ["synthetic", thread, repo.to_str().unwrap()],
+    )
+    .unwrap();
+    let program = h.root.path().join("lcode");
+    fs::write(
+        &program,
+        "#!/bin/sh\n[ \"$1 $2 $3\" = 'read synthetic-thread --messages' ] || exit 1\ncat fixture.jsonl\n",
+    )
+    .unwrap();
+    fs::set_permissions(program, fs::Permissions::from_mode(0o755)).unwrap();
+    let lines = [
+        json!({"format":"lcode-messages-v1","thread":thread,"workspace":repo}),
+        json!({"id":"one","kind":"user_message","text":"Review the synthetic color."}),
+        json!({"id":"two","kind":"assistant_message","text":"Recorded a blue sample."}),
+    ];
+    fs::write(
+        repo.join("fixture.jsonl"),
+        lines
+            .iter()
+            .map(Value::to_string)
+            .collect::<Vec<_>>()
+            .join("\n")
+            + "\n",
+    )
+    .unwrap();
+    let old = env::var_os("PATH").unwrap_or_default();
+    h.environment.insert(
+        "PATH".into(),
+        env::join_paths(std::iter::once(h.root.path().to_owned()).chain(env::split_paths(&old)))
+            .unwrap()
+            .into_string()
+            .unwrap(),
+    );
+    let source = h.json(
+        &[
+            "read-task-source",
+            thread,
+            "two",
+            "--offset",
+            "#2",
+            "--budget-chars",
+            "4",
+        ],
+        "",
+    );
+    assert_eq!(source["text"], "cord");
+    let status = h.json(&["task-status", thread], "");
+    assert!(status["matches"].is_array());
+    assert!(status["text"].as_str().unwrap().contains("blue"));
+    let timeline = h.json(
+        &[
+            "recall",
+            " blue ",
+            "--thread-id",
+            thread,
+            "--mode",
+            "timeline",
+        ],
+        "",
+    );
+    assert_eq!(timeline["matches"].as_array().unwrap().len(), 1);
+    let wake = h.json(&["wake", "--thread-id", thread], "");
+    assert!(wake["text"].is_string());
+    h.expect(&["read-task-source", "unattached", "one"], "", 2);
+}
+
+#[cfg(all(unix, target_endian = "little"))]
+#[test]
+fn metric_builder_artifact_passes_abi_vectors() {
+    let mut h = Harness::new();
+    h.environment.insert(
+        "XDG_CACHE_HOME".into(),
+        h.root.path().join("cache").display().to_string(),
+    );
+    let built = h.json(&["build-metric"], "");
+    assert_eq!(built.as_object().unwrap().len(), 1);
+    let path = Path::new(built["library"].as_str().unwrap());
+    assert!(path.is_absolute() && path.is_file());
+    if path.starts_with(h.root.path().join("cache")) {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            path.parent()
+                .unwrap()
+                .metadata()
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o077,
+            0
+        );
+    }
+    let verify = r#"
+import ctypes as c, json, struct, sys
+lib = c.CDLL(sys.argv[1])
+scan = lib.taskmem_metric_filter_v1
+scan.argtypes = [c.c_void_p,c.c_uint64,c.POINTER(c.c_double),c.c_uint32,c.c_double,c.POINTER(c.c_uint64),c.c_uint64,c.POINTER(c.c_uint64)]
+with open(sys.argv[2], encoding="utf-8") as f:
+    vectors = json.load(f)["metric_filter_abi"]["vectors"]
+for v in vectors:
+    data = b"".join(struct.pack("<d", x) for row in v["rows"] for x in row)
+    query = (c.c_double * len(v["query"]))(*v["query"])
+    out = (c.c_uint64 * v["capacity"])()
+    written = c.c_uint64(12345)
+    rc = scan(data, v["bytes"], query, v["dimension"], v["cutoff"], out, v["capacity"], c.byref(written))
+    assert rc == v["return_code"]
+    if rc:
+        assert out[:written.value] == v["ordinals"]
+    else:
+        assert written.value == 12345
+"#;
+    if let Ok(check) = Command::new("python3")
+        .args(["-c", verify])
+        .arg(path)
+        .arg(Path::new(ROOT).join("tests/fixtures/contract.json"))
+        .output()
+    {
+        assert!(
+            check.status.success(),
+            "{}",
+            String::from_utf8_lossy(&check.stderr)
+        );
+    }
+}
+
+#[test]
+fn backup_and_restore_round_trip() {
+    let h = Harness::new();
+    h.seed();
+    let backup_dir = h.dir().join("backup-1");
+    let restore_dir = h.dir().join("restored-1");
+    let receipt = h.json(&["backup", backup_dir.to_str().unwrap()], "");
+    let digest = receipt["manifest_sha256"].as_str().unwrap();
+    let restored = h.json(
+        &[
+            "restore",
+            backup_dir.to_str().unwrap(),
+            restore_dir.to_str().unwrap(),
+            "--manifest-sha256",
+            digest,
+        ],
+        "",
+    );
+    assert_eq!(restored["directory"], json!(restore_dir));
+    let restored_db = restore_dir.join("taskmem.sqlite3");
+    let fact = h.json(
+        &["--db", restored_db.to_str().unwrap(), "read-fact", "color"],
+        "",
+    );
+    assert_eq!(fact["text"], "blue");
+}

@@ -1,5 +1,0 @@
-Capture setup failure before test execution.
-Command: test-evidence capture.mjs with --out validation/v0.2/full-suite-attempt-01
-Exit code: 2
-Original output: capture: Output prefix already exists; preserve the attempt and choose a new prefix
-Cause: exact-input sidecar was created under the reserved output prefix before invoking the helper. No unittest process ran. The unchanged inputs remain in full-suite-attempt-01.inputs.raw.json. Retry uses fresh prefix full-suite-attempt-02.

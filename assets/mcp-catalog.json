@@ -1,0 +1,2831 @@
+{
+  "upstream_version": "0.3.0",
+  "oracle_manifest_sha256": "6e09f6ca2ac93c2d583f2d5a554015391eebd9a7f92339beada42b4c84ba2f49",
+  "global_cli": {
+    "args": {
+      "help": {
+        "kind": "Help",
+        "options": [
+          "-h",
+          "--help"
+        ],
+        "nargs": 0
+      },
+      "db": {
+        "kind": "Store",
+        "options": [
+          "--db"
+        ],
+        "default": "~/.taskmem/memory.sqlite3"
+      },
+      "namespace": {
+        "kind": "Store",
+        "options": [
+          "--namespace"
+        ],
+        "default": "default"
+      },
+      "profile_owner": {
+        "kind": "Store",
+        "options": [
+          "--profile-owner"
+        ]
+      },
+      "no_create": {
+        "kind": "StoreTrue",
+        "options": [
+          "--no-create"
+        ],
+        "nargs": 0,
+        "default": false
+      },
+      "version": {
+        "kind": "Version",
+        "options": [
+          "--version"
+        ],
+        "nargs": 0
+      }
+    }
+  },
+  "commands": {
+    "read-fact": {
+      "args": {
+        "help": {
+          "kind": "Help",
+          "options": [
+            "-h",
+            "--help"
+          ],
+          "nargs": 0
+        },
+        "key": {
+          "kind": "Store",
+          "required": true
+        },
+        "budget_chars": {
+          "kind": "Store",
+          "options": [
+            "--budget-chars"
+          ],
+          "default": 8000,
+          "type": "_budget_chars"
+        }
+      }
+    },
+    "theory": {
+      "args": {
+        "help": {
+          "kind": "Help",
+          "options": [
+            "-h",
+            "--help"
+          ],
+          "nargs": 0
+        },
+        "family": {
+          "kind": "Store",
+          "required": true
+        },
+        "operation": {
+          "kind": "Store",
+          "nargs": "?"
+        },
+        "arguments": {
+          "kind": "Store",
+          "nargs": "?"
+        },
+        "file": {
+          "kind": "Store",
+          "options": [
+            "--file"
+          ]
+        },
+        "stdin": {
+          "kind": "StoreTrue",
+          "options": [
+            "--stdin"
+          ],
+          "nargs": 0,
+          "default": false
+        }
+      },
+      "exclusive_groups": [
+        {
+          "required": false,
+          "members": [
+            "file",
+            "stdin"
+          ]
+        }
+      ]
+    },
+    "export-theory": {
+      "args": {
+        "help": {
+          "kind": "Help",
+          "options": [
+            "-h",
+            "--help"
+          ],
+          "nargs": 0
+        },
+        "directory": {
+          "kind": "Store",
+          "required": true
+        }
+      }
+    },
+    "model-list": {
+      "args": {
+        "help": {
+          "kind": "Help",
+          "options": [
+            "-h",
+            "--help"
+          ],
+          "nargs": 0
+        },
+        "after": {
+          "kind": "Store",
+          "options": [
+            "--after"
+          ],
+          "default": ""
+        },
+        "limit": {
+          "kind": "Store",
+          "options": [
+            "--limit"
+          ],
+          "default": 16,
+          "type": "_positive_int"
+        }
+      }
+    },
+    "model-create": {
+      "args": {
+        "help": {
+          "kind": "Help",
+          "options": [
+            "-h",
+            "--help"
+          ],
+          "nargs": 0
+        },
+        "name": {
+          "kind": "Store",
+          "required": true
+        },
+        "family": {
+          "kind": "Store",
+          "required": true,
+          "choices": [
+            "register",
+            "machine",
+            "temporal"
+          ]
+        },
+        "specification": {
+          "kind": "Store",
+          "nargs": "?"
+        },
+        "file": {
+          "kind": "Store",
+          "options": [
+            "--file"
+          ]
+        },
+        "stdin": {
+          "kind": "StoreTrue",
+          "options": [
+            "--stdin"
+          ],
+          "nargs": 0,
+          "default": false
+        }
+      },
+      "exclusive_groups": [
+        {
+          "required": false,
+          "members": [
+            "file",
+            "stdin"
+          ]
+        }
+      ]
+    },
+    "model-advance": {
+      "args": {
+        "help": {
+          "kind": "Help",
+          "options": [
+            "-h",
+            "--help"
+          ],
+          "nargs": 0
+        },
+        "name": {
+          "kind": "Store",
+          "required": true
+        },
+        "expected_version": {
+          "kind": "Store",
+          "required": true,
+          "type": "_sequence_number"
+        },
+        "event": {
+          "kind": "Store",
+          "nargs": "?"
+        },
+        "file": {
+          "kind": "Store",
+          "options": [
+            "--file"
+          ]
+        },
+        "stdin": {
+          "kind": "StoreTrue",
+          "options": [
+            "--stdin"
+          ],
+          "nargs": 0,
+          "default": false
+        }
+      },
+      "exclusive_groups": [
+        {
+          "required": false,
+          "members": [
+            "file",
+            "stdin"
+          ]
+        }
+      ]
+    },
+    "model-advance-batch": {
+      "args": {
+        "help": {
+          "kind": "Help",
+          "options": [
+            "-h",
+            "--help"
+          ],
+          "nargs": 0
+        },
+        "name": {
+          "kind": "Store",
+          "required": true
+        },
+        "expected_version": {
+          "kind": "Store",
+          "required": true,
+          "type": "_sequence_number"
+        },
+        "events": {
+          "kind": "Store",
+          "nargs": "?"
+        },
+        "file": {
+          "kind": "Store",
+          "options": [
+            "--file"
+          ]
+        },
+        "stdin": {
+          "kind": "StoreTrue",
+          "options": [
+            "--stdin"
+          ],
+          "nargs": 0,
+          "default": false
+        }
+      },
+      "exclusive_groups": [
+        {
+          "required": false,
+          "members": [
+            "file",
+            "stdin"
+          ]
+        }
+      ]
+    },
+    "model-read": {
+      "args": {
+        "help": {
+          "kind": "Help",
+          "options": [
+            "-h",
+            "--help"
+          ],
+          "nargs": 0
+        },
+        "name": {
+          "kind": "Store",
+          "required": true
+        },
+        "query": {
+          "kind": "Store",
+          "nargs": "?",
+          "type": "_sequence_number"
+        }
+      }
+    },
+    "build-register": {
+      "args": {
+        "help": {
+          "kind": "Help",
+          "options": [
+            "-h",
+            "--help"
+          ],
+          "nargs": 0
+        }
+      }
+    },
+    "build-metric": {
+      "args": {
+        "help": {
+          "kind": "Help",
+          "options": [
+            "-h",
+            "--help"
+          ],
+          "nargs": 0
+        }
+      }
+    },
+    "build-profile": {
+      "args": {
+        "help": {
+          "kind": "Help",
+          "options": [
+            "-h",
+            "--help"
+          ],
+          "nargs": 0
+        }
+      }
+    },
+    "profile": {
+      "args": {
+        "help": {
+          "kind": "Help",
+          "options": [
+            "-h",
+            "--help"
+          ],
+          "nargs": 0
+        },
+        "repository": {
+          "kind": "Store",
+          "required": true
+        }
+      }
+    },
+    "interpret": {
+      "args": {
+        "help": {
+          "kind": "Help",
+          "options": [
+            "-h",
+            "--help"
+          ],
+          "nargs": 0
+        },
+        "repository": {
+          "kind": "Store",
+          "options": [
+            "--repository"
+          ],
+          "required": true
+        },
+        "text": {
+          "kind": "Store",
+          "nargs": "?"
+        },
+        "file": {
+          "kind": "Store",
+          "options": [
+            "--file"
+          ]
+        },
+        "stdin": {
+          "kind": "StoreTrue",
+          "options": [
+            "--stdin"
+          ],
+          "nargs": 0,
+          "default": false
+        },
+        "conversation": {
+          "kind": "Store",
+          "options": [
+            "--conversation"
+          ],
+          "required": true
+        },
+        "turn_id": {
+          "kind": "Store",
+          "options": [
+            "--turn-id"
+          ],
+          "required": true
+        },
+        "direct": {
+          "kind": "StoreTrue",
+          "options": [
+            "--direct"
+          ],
+          "nargs": 0,
+          "default": false
+        },
+        "known": {
+          "kind": "Append",
+          "options": [
+            "--known"
+          ]
+        },
+        "change": {
+          "kind": "Store",
+          "options": [
+            "--change"
+          ]
+        },
+        "styles": {
+          "kind": "Append",
+          "options": [
+            "--style"
+          ]
+        },
+        "checks": {
+          "kind": "Append",
+          "options": [
+            "--check"
+          ]
+        }
+      },
+      "exclusive_groups": [
+        {
+          "required": false,
+          "members": [
+            "file",
+            "stdin"
+          ]
+        }
+      ]
+    },
+    "note": {
+      "args": {
+        "help": {
+          "kind": "Help",
+          "options": [
+            "-h",
+            "--help"
+          ],
+          "nargs": 0
+        },
+        "text": {
+          "kind": "Store",
+          "nargs": "?"
+        },
+        "file": {
+          "kind": "Store",
+          "options": [
+            "--file"
+          ]
+        },
+        "stdin": {
+          "kind": "StoreTrue",
+          "options": [
+            "--stdin"
+          ],
+          "nargs": 0,
+          "default": false
+        },
+        "source": {
+          "kind": "Store",
+          "options": [
+            "--source"
+          ]
+        },
+        "tags": {
+          "kind": "Append",
+          "options": [
+            "--tag"
+          ]
+        },
+        "pin": {
+          "kind": "StoreTrue",
+          "options": [
+            "--pin"
+          ],
+          "nargs": 0,
+          "default": false
+        },
+        "event_time": {
+          "kind": "Store",
+          "options": [
+            "--event-time"
+          ],
+          "type": "_event_time"
+        },
+        "idempotency_key": {
+          "kind": "Store",
+          "options": [
+            "--idempotency-key"
+          ]
+        },
+        "kind": {
+          "kind": "Store",
+          "options": [
+            "--kind"
+          ],
+          "default": "note"
+        },
+        "key": {
+          "kind": "Store",
+          "options": [
+            "--key"
+          ]
+        }
+      },
+      "exclusive_groups": [
+        {
+          "required": false,
+          "members": [
+            "file",
+            "stdin"
+          ]
+        }
+      ]
+    },
+    "fact": {
+      "args": {
+        "help": {
+          "kind": "Help",
+          "options": [
+            "-h",
+            "--help"
+          ],
+          "nargs": 0
+        },
+        "key": {
+          "kind": "Store",
+          "required": true
+        },
+        "text": {
+          "kind": "Store",
+          "nargs": "?"
+        },
+        "file": {
+          "kind": "Store",
+          "options": [
+            "--file"
+          ]
+        },
+        "stdin": {
+          "kind": "StoreTrue",
+          "options": [
+            "--stdin"
+          ],
+          "nargs": 0,
+          "default": false
+        },
+        "source": {
+          "kind": "Store",
+          "options": [
+            "--source"
+          ]
+        },
+        "tags": {
+          "kind": "Append",
+          "options": [
+            "--tag"
+          ]
+        },
+        "pin": {
+          "kind": "StoreTrue",
+          "options": [
+            "--pin"
+          ],
+          "nargs": 0,
+          "default": false
+        },
+        "event_time": {
+          "kind": "Store",
+          "options": [
+            "--event-time"
+          ],
+          "type": "_event_time"
+        },
+        "idempotency_key": {
+          "kind": "Store",
+          "options": [
+            "--idempotency-key"
+          ]
+        }
+      },
+      "exclusive_groups": [
+        {
+          "required": false,
+          "members": [
+            "file",
+            "stdin"
+          ]
+        }
+      ]
+    },
+    "lookup": {
+      "args": {
+        "help": {
+          "kind": "Help",
+          "options": [
+            "-h",
+            "--help"
+          ],
+          "nargs": 0
+        },
+        "keys": {
+          "kind": "Store",
+          "nargs": "*"
+        },
+        "revision": {
+          "kind": "Store",
+          "options": [
+            "--revision"
+          ],
+          "type": "_revision_number"
+        },
+        "max_reads": {
+          "kind": "Store",
+          "options": [
+            "--max-reads"
+          ],
+          "default": 64,
+          "type": "_sequence_number"
+        }
+      }
+    },
+    "verify": {
+      "args": {
+        "help": {
+          "kind": "Help",
+          "options": [
+            "-h",
+            "--help"
+          ],
+          "nargs": 0
+        },
+        "claims": {
+          "kind": "Store",
+          "nargs": "?"
+        },
+        "file": {
+          "kind": "Store",
+          "options": [
+            "--file"
+          ]
+        },
+        "stdin": {
+          "kind": "StoreTrue",
+          "options": [
+            "--stdin"
+          ],
+          "nargs": 0,
+          "default": false
+        },
+        "revision": {
+          "kind": "Store",
+          "options": [
+            "--revision"
+          ],
+          "type": "_revision_number"
+        },
+        "max_reads": {
+          "kind": "Store",
+          "options": [
+            "--max-reads"
+          ],
+          "default": 64,
+          "type": "_sequence_number"
+        }
+      },
+      "exclusive_groups": [
+        {
+          "required": false,
+          "members": [
+            "file",
+            "stdin"
+          ]
+        }
+      ]
+    },
+    "recall": {
+      "args": {
+        "help": {
+          "kind": "Help",
+          "options": [
+            "-h",
+            "--help"
+          ],
+          "nargs": 0
+        },
+        "query": {
+          "kind": "Store",
+          "nargs": "?"
+        },
+        "file": {
+          "kind": "Store",
+          "options": [
+            "--file"
+          ]
+        },
+        "stdin": {
+          "kind": "StoreTrue",
+          "options": [
+            "--stdin"
+          ],
+          "nargs": 0,
+          "default": false
+        },
+        "limit": {
+          "kind": "Store",
+          "options": [
+            "--limit"
+          ],
+          "default": 8,
+          "type": "_positive_int"
+        },
+        "budget_chars": {
+          "kind": "Store",
+          "options": [
+            "--budget-chars"
+          ],
+          "default": 6000,
+          "type": "_budget_chars"
+        },
+        "include_superseded": {
+          "kind": "StoreTrue",
+          "options": [
+            "--include-superseded"
+          ],
+          "nargs": 0,
+          "default": false
+        },
+        "mode": {
+          "kind": "Store",
+          "options": [
+            "--mode"
+          ],
+          "default": "auto",
+          "choices": [
+            "auto",
+            "hybrid",
+            "lexical",
+            "metric",
+            "bm25",
+            "messages",
+            "passages",
+            "timeline"
+          ]
+        },
+        "text_only": {
+          "kind": "StoreTrue",
+          "options": [
+            "--text-only"
+          ],
+          "nargs": 0,
+          "default": false
+        },
+        "demand_decay": {
+          "kind": "Store",
+          "options": [
+            "--demand-decay"
+          ],
+          "default": "1"
+        },
+        "demand_context": {
+          "kind": "Store",
+          "options": [
+            "--demand-context"
+          ],
+          "default": "unconditional",
+          "choices": [
+            "unconditional",
+            "previous_source"
+          ]
+        },
+        "thread_id": {
+          "kind": "Store",
+          "options": [
+            "--thread-id"
+          ]
+        }
+      },
+      "exclusive_groups": [
+        {
+          "required": false,
+          "members": [
+            "file",
+            "stdin"
+          ]
+        }
+      ]
+    },
+    "read-task-source": {
+      "args": {
+        "help": {
+          "kind": "Help",
+          "options": [
+            "-h",
+            "--help"
+          ],
+          "nargs": 0
+        },
+        "thread_id": {
+          "kind": "Store",
+          "required": true
+        },
+        "item_id": {
+          "kind": "Store",
+          "required": true
+        },
+        "offset": {
+          "kind": "Store",
+          "options": [
+            "--offset"
+          ],
+          "default": 0,
+          "type": "_sequence_number"
+        },
+        "budget_chars": {
+          "kind": "Store",
+          "options": [
+            "--budget-chars"
+          ],
+          "default": 4000,
+          "type": "_positive_int"
+        }
+      }
+    },
+    "task-status": {
+      "args": {
+        "help": {
+          "kind": "Help",
+          "options": [
+            "-h",
+            "--help"
+          ],
+          "nargs": 0
+        },
+        "thread_id": {
+          "kind": "Store",
+          "required": true
+        },
+        "query": {
+          "kind": "Store",
+          "options": [
+            "--query"
+          ],
+          "default": "status"
+        },
+        "limit": {
+          "kind": "Store",
+          "options": [
+            "--limit"
+          ],
+          "default": 4,
+          "type": "_positive_int"
+        },
+        "budget_chars": {
+          "kind": "Store",
+          "options": [
+            "--budget-chars"
+          ],
+          "default": 2000,
+          "type": "_budget_chars"
+        }
+      }
+    },
+    "learn-recall": {
+      "args": {
+        "help": {
+          "kind": "Help",
+          "options": [
+            "-h",
+            "--help"
+          ],
+          "nargs": 0
+        },
+        "query": {
+          "kind": "Store",
+          "nargs": "?"
+        },
+        "file": {
+          "kind": "Store",
+          "options": [
+            "--file"
+          ]
+        },
+        "stdin": {
+          "kind": "StoreTrue",
+          "options": [
+            "--stdin"
+          ],
+          "nargs": 0,
+          "default": false
+        },
+        "relevant_seq": {
+          "kind": "Store",
+          "options": [
+            "--relevant-seq"
+          ],
+          "required": true,
+          "type": "_sequence_number"
+        },
+        "observation_id": {
+          "kind": "Store",
+          "options": [
+            "--observation-id"
+          ],
+          "required": true
+        },
+        "limit": {
+          "kind": "Store",
+          "options": [
+            "--limit"
+          ],
+          "default": 8,
+          "type": "_positive_int"
+        },
+        "budget_chars": {
+          "kind": "Store",
+          "options": [
+            "--budget-chars"
+          ],
+          "default": 6000,
+          "type": "_budget_chars"
+        },
+        "include_superseded": {
+          "kind": "StoreTrue",
+          "options": [
+            "--include-superseded"
+          ],
+          "nargs": 0,
+          "default": false
+        },
+        "demand_decay": {
+          "kind": "Store",
+          "options": [
+            "--demand-decay"
+          ],
+          "default": "1"
+        },
+        "demand_context": {
+          "kind": "Store",
+          "options": [
+            "--demand-context"
+          ],
+          "default": "unconditional",
+          "choices": [
+            "unconditional",
+            "previous_source"
+          ]
+        }
+      },
+      "exclusive_groups": [
+        {
+          "required": false,
+          "members": [
+            "file",
+            "stdin"
+          ]
+        }
+      ]
+    },
+    "wake": {
+      "args": {
+        "help": {
+          "kind": "Help",
+          "options": [
+            "-h",
+            "--help"
+          ],
+          "nargs": 0
+        },
+        "budget_chars": {
+          "kind": "Store",
+          "options": [
+            "--budget-chars"
+          ],
+          "default": 8000,
+          "type": "_budget_chars"
+        },
+        "query": {
+          "kind": "Store",
+          "options": [
+            "--query"
+          ]
+        },
+        "repository": {
+          "kind": "Store",
+          "options": [
+            "--repository"
+          ]
+        },
+        "text_only": {
+          "kind": "StoreTrue",
+          "options": [
+            "--text-only"
+          ],
+          "nargs": 0,
+          "default": false
+        },
+        "demand_decay": {
+          "kind": "Store",
+          "options": [
+            "--demand-decay"
+          ],
+          "default": "1"
+        },
+        "demand_context": {
+          "kind": "Store",
+          "options": [
+            "--demand-context"
+          ],
+          "default": "unconditional",
+          "choices": [
+            "unconditional",
+            "previous_source"
+          ]
+        },
+        "thread_id": {
+          "kind": "Store",
+          "options": [
+            "--thread-id"
+          ]
+        }
+      }
+    },
+    "nap": {
+      "args": {
+        "help": {
+          "kind": "Help",
+          "options": [
+            "-h",
+            "--help"
+          ],
+          "nargs": 0
+        },
+        "limit": {
+          "kind": "Store",
+          "options": [
+            "--limit"
+          ],
+          "default": 1,
+          "type": "_positive_int"
+        }
+      }
+    },
+    "merge": {
+      "args": {
+        "help": {
+          "kind": "Help",
+          "options": [
+            "-h",
+            "--help"
+          ],
+          "nargs": 0
+        },
+        "lo": {
+          "kind": "Store",
+          "required": true,
+          "type": "_sequence_number"
+        },
+        "hi": {
+          "kind": "Store",
+          "required": true,
+          "type": "_sequence_number"
+        },
+        "summary": {
+          "kind": "Store",
+          "nargs": "?"
+        },
+        "file": {
+          "kind": "Store",
+          "options": [
+            "--file"
+          ]
+        },
+        "stdin": {
+          "kind": "StoreTrue",
+          "options": [
+            "--stdin"
+          ],
+          "nargs": 0,
+          "default": false
+        },
+        "summary_option": {
+          "kind": "Store",
+          "options": [
+            "--summary"
+          ]
+        },
+        "expected_digest": {
+          "kind": "Store",
+          "options": [
+            "--expected-digest"
+          ]
+        }
+      },
+      "exclusive_groups": [
+        {
+          "required": false,
+          "members": [
+            "file",
+            "stdin"
+          ]
+        }
+      ]
+    },
+    "zoom": {
+      "args": {
+        "help": {
+          "kind": "Help",
+          "options": [
+            "-h",
+            "--help"
+          ],
+          "nargs": 0
+        },
+        "lo": {
+          "kind": "Store",
+          "required": true,
+          "type": "_sequence_number"
+        },
+        "hi": {
+          "kind": "Store",
+          "nargs": "?",
+          "type": "_sequence_number"
+        }
+      }
+    },
+    "consolidate": {
+      "args": {
+        "help": {
+          "kind": "Help",
+          "options": [
+            "-h",
+            "--help"
+          ],
+          "nargs": 0
+        },
+        "k": {
+          "kind": "Store",
+          "options": [
+            "--k",
+            "--clusters"
+          ],
+          "default": 8,
+          "type": "_positive_int"
+        },
+        "seed": {
+          "kind": "Store",
+          "options": [
+            "--seed"
+          ],
+          "default": 0,
+          "type": "int"
+        },
+        "epochs": {
+          "kind": "Store",
+          "options": [
+            "--epochs"
+          ],
+          "default": 3,
+          "type": "_positive_int"
+        }
+      }
+    },
+    "stats": {
+      "args": {
+        "help": {
+          "kind": "Help",
+          "options": [
+            "-h",
+            "--help"
+          ],
+          "nargs": 0
+        }
+      }
+    },
+    "usage": {
+      "args": {
+        "help": {
+          "kind": "Help",
+          "options": [
+            "-h",
+            "--help"
+          ],
+          "nargs": 0
+        }
+      }
+    },
+    "export": {
+      "args": {
+        "help": {
+          "kind": "Help",
+          "options": [
+            "-h",
+            "--help"
+          ],
+          "nargs": 0
+        }
+      }
+    },
+    "init": {
+      "args": {
+        "help": {
+          "kind": "Help",
+          "options": [
+            "-h",
+            "--help"
+          ],
+          "nargs": 0
+        }
+      }
+    },
+    "codex-block": {
+      "args": {
+        "help": {
+          "kind": "Help",
+          "options": [
+            "-h",
+            "--help"
+          ],
+          "nargs": 0
+        }
+      }
+    },
+    "mcp": {
+      "args": {
+        "help": {
+          "kind": "Help",
+          "options": [
+            "-h",
+            "--help"
+          ],
+          "nargs": 0
+        }
+      }
+    },
+    "revise": {
+      "args": {
+        "help": {
+          "kind": "Help",
+          "options": [
+            "-h",
+            "--help"
+          ],
+          "nargs": 0
+        },
+        "seq": {
+          "kind": "Store",
+          "required": true,
+          "type": "_sequence_number"
+        },
+        "text": {
+          "kind": "Store",
+          "nargs": "?"
+        },
+        "file": {
+          "kind": "Store",
+          "options": [
+            "--file"
+          ]
+        },
+        "stdin": {
+          "kind": "StoreTrue",
+          "options": [
+            "--stdin"
+          ],
+          "nargs": 0,
+          "default": false
+        }
+      },
+      "exclusive_groups": [
+        {
+          "required": false,
+          "members": [
+            "file",
+            "stdin"
+          ]
+        }
+      ]
+    },
+    "redact": {
+      "args": {
+        "help": {
+          "kind": "Help",
+          "options": [
+            "-h",
+            "--help"
+          ],
+          "nargs": 0
+        },
+        "seq": {
+          "kind": "Store",
+          "required": true,
+          "type": "_sequence_number"
+        }
+      }
+    },
+    "scrub": {
+      "args": {
+        "help": {
+          "kind": "Help",
+          "options": [
+            "-h",
+            "--help"
+          ],
+          "nargs": 0
+        }
+      }
+    },
+    "forget-summary": {
+      "args": {
+        "help": {
+          "kind": "Help",
+          "options": [
+            "-h",
+            "--help"
+          ],
+          "nargs": 0
+        },
+        "lo": {
+          "kind": "Store",
+          "required": true,
+          "type": "_sequence_number"
+        },
+        "hi": {
+          "kind": "Store",
+          "required": true,
+          "type": "_sequence_number"
+        }
+      }
+    }
+  },
+  "mcp": {
+    "full": {
+      "profile": {
+        "inputSchema": {
+          "properties": {
+            "repository": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Repository"
+            }
+          },
+          "title": "profileArguments",
+          "type": "object"
+        },
+        "outputSchema": {
+          "additionalProperties": true,
+          "title": "profileDictOutput",
+          "type": "object"
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      "read_fact": {
+        "inputSchema": {
+          "properties": {
+            "key": {
+              "title": "Key",
+              "type": "string"
+            },
+            "budget_chars": {
+              "default": 8000,
+              "title": "Budget Chars",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "key"
+          ],
+          "title": "read_factArguments",
+          "type": "object"
+        },
+        "outputSchema": {
+          "additionalProperties": true,
+          "title": "read_factDictOutput",
+          "type": "object"
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      "theory_catalog": {
+        "inputSchema": {
+          "properties": {},
+          "title": "theory_catalogArguments",
+          "type": "object"
+        },
+        "outputSchema": {
+          "additionalProperties": true,
+          "title": "theory_catalogDictOutput",
+          "type": "object"
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      "theory_run": {
+        "inputSchema": {
+          "properties": {
+            "family": {
+              "title": "Family",
+              "type": "string"
+            },
+            "operation": {
+              "title": "Operation",
+              "type": "string"
+            },
+            "arguments": {
+              "additionalProperties": true,
+              "title": "Arguments",
+              "type": "object"
+            }
+          },
+          "required": [
+            "family",
+            "operation",
+            "arguments"
+          ],
+          "title": "theory_runArguments",
+          "type": "object"
+        },
+        "outputSchema": {
+          "additionalProperties": true,
+          "title": "theory_runDictOutput",
+          "type": "object"
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      "model_list": {
+        "inputSchema": {
+          "properties": {
+            "limit": {
+              "default": 16,
+              "title": "Limit",
+              "type": "integer"
+            },
+            "after": {
+              "default": "",
+              "title": "After",
+              "type": "string"
+            }
+          },
+          "title": "model_listArguments",
+          "type": "object"
+        },
+        "outputSchema": {
+          "additionalProperties": true,
+          "title": "model_listDictOutput",
+          "type": "object"
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      "model_create": {
+        "inputSchema": {
+          "properties": {
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "family": {
+              "enum": [
+                "register",
+                "machine",
+                "temporal"
+              ],
+              "title": "Family",
+              "type": "string"
+            },
+            "specification": {
+              "additionalProperties": true,
+              "title": "Specification",
+              "type": "object"
+            }
+          },
+          "required": [
+            "name",
+            "family",
+            "specification"
+          ],
+          "title": "model_createArguments",
+          "type": "object"
+        },
+        "outputSchema": {
+          "additionalProperties": true,
+          "title": "model_createDictOutput",
+          "type": "object"
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      "model_advance": {
+        "inputSchema": {
+          "properties": {
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "expected_version": {
+              "title": "Expected Version",
+              "type": "integer"
+            },
+            "event": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Event"
+            }
+          },
+          "required": [
+            "name",
+            "expected_version",
+            "event"
+          ],
+          "title": "model_advanceArguments",
+          "type": "object"
+        },
+        "outputSchema": {
+          "additionalProperties": true,
+          "title": "model_advanceDictOutput",
+          "type": "object"
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      "model_advance_batch": {
+        "inputSchema": {
+          "properties": {
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "expected_version": {
+              "title": "Expected Version",
+              "type": "integer"
+            },
+            "events": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "string"
+                  }
+                ]
+              },
+              "maxItems": 100000,
+              "minItems": 1,
+              "title": "Events",
+              "type": "array"
+            }
+          },
+          "required": [
+            "name",
+            "expected_version",
+            "events"
+          ],
+          "title": "model_advance_batchArguments",
+          "type": "object"
+        },
+        "outputSchema": {
+          "additionalProperties": true,
+          "title": "model_advance_batchDictOutput",
+          "type": "object"
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      "model_read": {
+        "inputSchema": {
+          "properties": {
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "query": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Query"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "title": "model_readArguments",
+          "type": "object"
+        },
+        "outputSchema": {
+          "additionalProperties": true,
+          "title": "model_readDictOutput",
+          "type": "object"
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      "note": {
+        "inputSchema": {
+          "properties": {
+            "text": {
+              "title": "Text",
+              "type": "string"
+            },
+            "kind": {
+              "default": "note",
+              "enum": [
+                "note",
+                "decision",
+                "observation",
+                "error",
+                "procedure",
+                "fact"
+              ],
+              "title": "Kind",
+              "type": "string"
+            },
+            "key": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Only for kind='fact'. Omit for notes, decisions, observations, errors and procedures.",
+              "title": "Key"
+            },
+            "source": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Source"
+            },
+            "tags": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Tags"
+            },
+            "pin": {
+              "default": false,
+              "title": "Pin",
+              "type": "boolean"
+            },
+            "event_time": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Event Time"
+            },
+            "idempotency_key": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Idempotency Key"
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "title": "noteArguments",
+          "type": "object"
+        },
+        "outputSchema": {
+          "additionalProperties": true,
+          "title": "noteDictOutput",
+          "type": "object"
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      "fact": {
+        "inputSchema": {
+          "properties": {
+            "key": {
+              "title": "Key",
+              "type": "string"
+            },
+            "text": {
+              "title": "Text",
+              "type": "string"
+            },
+            "source": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Source"
+            },
+            "tags": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Tags"
+            },
+            "pin": {
+              "default": false,
+              "title": "Pin",
+              "type": "boolean"
+            },
+            "event_time": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Event Time"
+            },
+            "idempotency_key": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Idempotency Key"
+            }
+          },
+          "required": [
+            "key",
+            "text"
+          ],
+          "title": "factArguments",
+          "type": "object"
+        },
+        "outputSchema": {
+          "additionalProperties": true,
+          "title": "factDictOutput",
+          "type": "object"
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      "recall": {
+        "inputSchema": {
+          "properties": {
+            "query": {
+              "title": "Query",
+              "type": "string"
+            },
+            "limit": {
+              "default": 8,
+              "title": "Limit",
+              "type": "integer"
+            },
+            "budget_chars": {
+              "default": 6000,
+              "title": "Budget Chars",
+              "type": "integer"
+            },
+            "mode": {
+              "default": "auto",
+              "enum": [
+                "auto",
+                "hybrid",
+                "lexical",
+                "metric",
+                "bm25",
+                "messages",
+                "passages",
+                "timeline"
+              ],
+              "title": "Mode",
+              "type": "string"
+            },
+            "include_superseded": {
+              "default": false,
+              "title": "Include Superseded",
+              "type": "boolean"
+            },
+            "demand_decay": {
+              "default": "1",
+              "title": "Demand Decay",
+              "type": "string"
+            },
+            "demand_context": {
+              "default": "unconditional",
+              "enum": [
+                "unconditional",
+                "previous_source"
+              ],
+              "title": "Demand Context",
+              "type": "string"
+            },
+            "thread_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Thread Id"
+            }
+          },
+          "required": [
+            "query"
+          ],
+          "title": "recallArguments",
+          "type": "object"
+        },
+        "outputSchema": {
+          "additionalProperties": true,
+          "title": "recallDictOutput",
+          "type": "object"
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      "lookup": {
+        "inputSchema": {
+          "properties": {
+            "keys": {
+              "items": {
+                "type": "string"
+              },
+              "title": "Keys",
+              "type": "array"
+            },
+            "max_reads": {
+              "default": 64,
+              "title": "Max Reads",
+              "type": "integer"
+            },
+            "revision": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Revision"
+            }
+          },
+          "required": [
+            "keys"
+          ],
+          "title": "lookupArguments",
+          "type": "object"
+        },
+        "outputSchema": {
+          "additionalProperties": true,
+          "title": "lookupDictOutput",
+          "type": "object"
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      "verify": {
+        "inputSchema": {
+          "properties": {
+            "claims": {
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "title": "Claims",
+              "type": "array"
+            },
+            "max_reads": {
+              "default": 64,
+              "title": "Max Reads",
+              "type": "integer"
+            },
+            "revision": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Revision"
+            }
+          },
+          "required": [
+            "claims"
+          ],
+          "title": "verifyArguments",
+          "type": "object"
+        },
+        "outputSchema": {
+          "additionalProperties": true,
+          "title": "verifyDictOutput",
+          "type": "object"
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      "task_status": {
+        "inputSchema": {
+          "properties": {
+            "thread_id": {
+              "title": "Thread Id",
+              "type": "string"
+            },
+            "query": {
+              "default": "status",
+              "title": "Query",
+              "type": "string"
+            },
+            "limit": {
+              "default": 4,
+              "title": "Limit",
+              "type": "integer"
+            },
+            "budget_chars": {
+              "default": 2000,
+              "title": "Budget Chars",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "thread_id"
+          ],
+          "title": "task_statusArguments",
+          "type": "object"
+        },
+        "outputSchema": {
+          "additionalProperties": true,
+          "title": "task_statusDictOutput",
+          "type": "object"
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      "read_task_source": {
+        "inputSchema": {
+          "properties": {
+            "thread_id": {
+              "title": "Thread Id",
+              "type": "string"
+            },
+            "item_id": {
+              "title": "Item Id",
+              "type": "string"
+            },
+            "offset": {
+              "default": 0,
+              "title": "Offset",
+              "type": "integer"
+            },
+            "budget_chars": {
+              "default": 4000,
+              "title": "Budget Chars",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "thread_id",
+            "item_id"
+          ],
+          "title": "read_task_sourceArguments",
+          "type": "object"
+        },
+        "outputSchema": {
+          "additionalProperties": true,
+          "title": "read_task_sourceDictOutput",
+          "type": "object"
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      "record_task_check": {
+        "inputSchema": {
+          "properties": {
+            "thread_id": {
+              "title": "Thread Id",
+              "type": "string"
+            },
+            "item_id": {
+              "title": "Item Id",
+              "type": "string"
+            },
+            "progress": {
+              "title": "Progress",
+              "type": "string"
+            },
+            "blocker": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Blocker"
+            },
+            "next_check": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Next Check"
+            }
+          },
+          "required": [
+            "thread_id",
+            "item_id",
+            "progress"
+          ],
+          "title": "record_task_checkArguments",
+          "type": "object"
+        },
+        "outputSchema": {
+          "additionalProperties": true,
+          "title": "record_task_checkDictOutput",
+          "type": "object"
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      "learn_recall": {
+        "inputSchema": {
+          "properties": {
+            "query": {
+              "title": "Query",
+              "type": "string"
+            },
+            "relevant_seq": {
+              "title": "Relevant Seq",
+              "type": "integer"
+            },
+            "observation_id": {
+              "title": "Observation Id",
+              "type": "string"
+            },
+            "limit": {
+              "default": 8,
+              "title": "Limit",
+              "type": "integer"
+            },
+            "budget_chars": {
+              "default": 6000,
+              "title": "Budget Chars",
+              "type": "integer"
+            },
+            "include_superseded": {
+              "default": false,
+              "title": "Include Superseded",
+              "type": "boolean"
+            },
+            "demand_decay": {
+              "default": "1",
+              "title": "Demand Decay",
+              "type": "string"
+            },
+            "demand_context": {
+              "default": "unconditional",
+              "enum": [
+                "unconditional",
+                "previous_source"
+              ],
+              "title": "Demand Context",
+              "type": "string"
+            }
+          },
+          "required": [
+            "query",
+            "relevant_seq",
+            "observation_id"
+          ],
+          "title": "learn_recallArguments",
+          "type": "object"
+        },
+        "outputSchema": {
+          "additionalProperties": true,
+          "title": "learn_recallDictOutput",
+          "type": "object"
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      "wake": {
+        "inputSchema": {
+          "properties": {
+            "budget_chars": {
+              "default": 8000,
+              "title": "Budget Chars",
+              "type": "integer"
+            },
+            "query": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Query"
+            },
+            "repository": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Repository"
+            },
+            "demand_decay": {
+              "default": "1",
+              "title": "Demand Decay",
+              "type": "string"
+            },
+            "demand_context": {
+              "default": "unconditional",
+              "enum": [
+                "unconditional",
+                "previous_source"
+              ],
+              "title": "Demand Context",
+              "type": "string"
+            },
+            "thread_id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Thread Id"
+            }
+          },
+          "title": "wakeArguments",
+          "type": "object"
+        },
+        "outputSchema": {
+          "additionalProperties": true,
+          "title": "wakeDictOutput",
+          "type": "object"
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      "nap": {
+        "inputSchema": {
+          "properties": {
+            "limit": {
+              "default": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          "title": "napArguments",
+          "type": "object"
+        },
+        "outputSchema": {
+          "additionalProperties": true,
+          "title": "napDictOutput",
+          "type": "object"
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      "merge": {
+        "inputSchema": {
+          "properties": {
+            "lo": {
+              "title": "Lo",
+              "type": "integer"
+            },
+            "hi": {
+              "title": "Hi",
+              "type": "integer"
+            },
+            "summary": {
+              "title": "Summary",
+              "type": "string"
+            },
+            "expected_digest": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Expected Digest"
+            }
+          },
+          "required": [
+            "lo",
+            "hi",
+            "summary"
+          ],
+          "title": "mergeArguments",
+          "type": "object"
+        },
+        "outputSchema": {
+          "additionalProperties": true,
+          "title": "mergeDictOutput",
+          "type": "object"
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      "zoom": {
+        "inputSchema": {
+          "properties": {
+            "lo": {
+              "title": "Lo",
+              "type": "integer"
+            },
+            "hi": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Hi"
+            }
+          },
+          "required": [
+            "lo"
+          ],
+          "title": "zoomArguments",
+          "type": "object"
+        },
+        "outputSchema": {
+          "additionalProperties": true,
+          "title": "zoomDictOutput",
+          "type": "object"
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      "consolidate": {
+        "inputSchema": {
+          "properties": {
+            "k": {
+              "default": 8,
+              "title": "K",
+              "type": "integer"
+            },
+            "seed": {
+              "default": 0,
+              "title": "Seed",
+              "type": "integer"
+            },
+            "epochs": {
+              "default": 3,
+              "title": "Epochs",
+              "type": "integer"
+            }
+          },
+          "title": "consolidateArguments",
+          "type": "object"
+        },
+        "outputSchema": {
+          "additionalProperties": true,
+          "title": "consolidateDictOutput",
+          "type": "object"
+        },
+        "annotations": {
+          "readOnlyHint": false,
+          "destructiveHint": false,
+          "idempotentHint": false,
+          "openWorldHint": false
+        }
+      },
+      "stats": {
+        "inputSchema": {
+          "properties": {},
+          "title": "statsArguments",
+          "type": "object"
+        },
+        "outputSchema": {
+          "additionalProperties": true,
+          "title": "statsDictOutput",
+          "type": "object"
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      }
+    },
+    "profile_only": [
+      "profile"
+    ]
+  },
+  "harness": {
+    "commands": [
+      "attach-lcode",
+      "detach-lcode",
+      "lcode-replies",
+      "profile",
+      "remember",
+      "recall",
+      "wake",
+      "read-task-source",
+      "task-status",
+      "usage",
+      "mcp"
+    ],
+    "prompt_hosts": [
+      "lcode",
+      "codex",
+      "claude",
+      "cursor",
+      "omp"
+    ],
+    "reply_events": [
+      "Stop",
+      "afterAgentResponse"
+    ]
+  },
+  "python_store": {
+    "__enter__": "(self)",
+    "__exit__": "(self, *_)",
+    "__init__": "(self, db_path: 'str | Path', namespace: 'str' = 'default', create: 'bool' = True, *, profile_owner: 'str | None' = None, use_register_arena: 'bool' = True)",
+    "close": "(self)",
+    "compact_vectors": "(self, vacuum: 'bool' = False) -> 'dict'",
+    "consolidate": "(self, k: 'int' = 8, seed: 'int' = 0, epochs: 'int' = 3) -> 'dict'",
+    "export": "(self) -> 'list[dict]'",
+    "forget_summary": "(self, lo: 'int', hi: 'int') -> 'dict'",
+    "interpret": "(self, text: 'str', repository: 'str', conversation: 'str', turn_id: 'str', *, source: 'str' = 'reported', known: 'list[str] | None' = None, change: 'str | None' = None, styles: 'list[str] | None' = None, checks: 'list[str] | None' = None, ignore_unrecognized: 'bool' = False) -> 'dict'",
+    "learn_recall": "(self, query: 'str', relevant_seq: 'int', observation_id: 'str', limit: 'int' = 8, budget_chars: 'int' = 6000, include_superseded: 'bool' = False, demand_decay: 'str' = '1', demand_context: 'str' = 'unconditional') -> 'dict'",
+    "lookup": "(self, keys: 'list[str]', max_reads: 'int' = 64, revision: 'int | None' = None) -> 'dict'",
+    "merge": "(self, lo: 'int', hi: 'int', summary: 'str', expected_digest: 'str | None' = None) -> 'dict'",
+    "model_advance": "(self, name: 'str', expected_version: 'int', event: 'int | str') -> 'dict'",
+    "model_advance_batch": "(self, name: 'str', expected_version: 'int', events: 'list[int | str]') -> 'dict'",
+    "model_create": "(self, name: 'str', family: 'str', specification: 'dict') -> 'dict'",
+    "model_list": "(self, limit: 'int' = 16, after: 'str' = '') -> 'dict'",
+    "model_read": "(self, name: 'str', query: 'int | None' = None) -> 'dict'",
+    "nap": "(self, limit: 'int' = 1) -> 'dict'",
+    "note": "(self, text: 'str', kind: 'str' = 'note', key: 'str | None' = None, source: 'str | None' = None, tags: 'list[str] | None' = None, pin: 'bool' = False, event_time: 'float | None' = None, idempotency_key: 'str | None' = None) -> 'dict'",
+    "profile": "(self, repository: 'str') -> 'dict'",
+    "read_fact": "(self, key: 'str', budget_chars: 'int' = 8000) -> 'dict'",
+    "recall": "(self, query: 'str', limit: 'int' = 8, budget_chars: 'int' = 6000, mode: 'str' = 'auto', include_superseded: 'bool' = False, demand_decay: 'str' = '1', demand_context: 'str' = 'unconditional', thread_id: 'str | None' = None) -> 'dict'",
+    "record_read": "(self, tool: 'str', returned: 'int', repository: 'str | None' = None) -> 'None'",
+    "redact": "(self, seq: 'int') -> 'dict'",
+    "revise": "(self, seq: 'int', text: 'str') -> 'dict'",
+    "scrub": "(self) -> 'dict'",
+    "stats": "(self) -> 'dict'",
+    "usage": "(self) -> 'dict'",
+    "verify": "(self, claims: 'list[dict[str, Any]]', max_reads: 'int' = 64, revision: 'int | None' = None) -> 'dict'",
+    "wake": "(self, budget_chars: 'int' = 8000, query: 'str | None' = None, repository: 'str | None' = None, demand_decay: 'str' = '1', demand_context: 'str' = 'unconditional', thread_id: 'str | None' = None) -> 'dict'",
+    "zoom": "(self, lo: 'int', hi: 'int | None' = None) -> 'dict'"
+  },
+  "theory_operations": {
+    "register": [
+      "plan",
+      "start",
+      "step",
+      "query",
+      "indexed",
+      "resolution",
+      "overlap_start",
+      "overlap_step",
+      "overlap_query"
+    ],
+    "machine": [
+      "present",
+      "quotient",
+      "monoid",
+      "effect",
+      "compose",
+      "cover_verify",
+      "cover_synthesize",
+      "window",
+      "static_migration",
+      "plan",
+      "start",
+      "step",
+      "decode"
+    ],
+    "temporal": [
+      "realize",
+      "step",
+      "hankel",
+      "inverse_approx",
+      "affine",
+      "chunk_error",
+      "markov"
+    ],
+    "risk": [
+      "quantize",
+      "select",
+      "allocation",
+      "moments",
+      "drifting_aggregate",
+      "anytime_select"
+    ],
+    "evidence": [
+      "decision",
+      "acquire",
+      "refine",
+      "robust_reader",
+      "log_loss",
+      "frontier",
+      "source_cover",
+      "tolerance",
+      "decision_bound"
+    ],
+    "planning": [
+      "joint_plans",
+      "rate_allocation"
+    ],
+    "six_state": [
+      "start",
+      "step",
+      "encode",
+      "read"
+    ],
+    "stochastic": [
+      "sampler_risk",
+      "uniform_age_lower_bound"
+    ],
+    "simplex": [
+      "masses",
+      "unrank",
+      "coordinates",
+      "encode"
+    ],
+    "lazy_migration": [
+      "start",
+      "step",
+      "widen",
+      "query",
+      "bound"
+    ],
+    "probe_ordering": [
+      "plan"
+    ],
+    "signed_views": [
+      "add",
+      "select",
+      "project",
+      "join",
+      "join_delta"
+    ]
+  },
+  "sqlite": {
+    "application_id": 1414350157,
+    "user_version": 4,
+    "ddl": {
+      "event_fts": "CREATE VIRTUAL TABLE event_fts USING fts5(text,namespace UNINDEXED)",
+      "event_fts_config": "CREATE TABLE 'event_fts_config'(k PRIMARY KEY, v) WITHOUT ROWID",
+      "event_fts_content": "CREATE TABLE 'event_fts_content'(id INTEGER PRIMARY KEY, c0, c1)",
+      "event_fts_data": "CREATE TABLE 'event_fts_data'(id INTEGER PRIMARY KEY, block BLOB)",
+      "event_fts_docsize": "CREATE TABLE 'event_fts_docsize'(id INTEGER PRIMARY KEY, sz BLOB)",
+      "event_fts_idx": "CREATE TABLE 'event_fts_idx'(segid, term, pgno, PRIMARY KEY(segid, term)) WITHOUT ROWID",
+      "events": "CREATE TABLE events (\n                id INTEGER PRIMARY KEY AUTOINCREMENT,\n                namespace TEXT NOT NULL, seq INTEGER NOT NULL,\n                text TEXT NOT NULL, kind TEXT NOT NULL, fact_key TEXT,\n                source TEXT, tags TEXT NOT NULL, pinned INTEGER NOT NULL,\n                event_time REAL NOT NULL, created_at REAL NOT NULL,\n                supersedes INTEGER REFERENCES events(id),\n                idempotency_key TEXT, request_hash TEXT NOT NULL,\n                vector BLOB NOT NULL, feature_version TEXT NOT NULL,\n                UNIQUE(namespace,seq), UNIQUE(namespace,idempotency_key))",
+      "events_scope_key": "CREATE INDEX events_scope_key ON events(namespace,fact_key)",
+      "events_scope_key_revision": "CREATE INDEX events_scope_key_revision ON events(namespace,fact_key,seq DESC)",
+      "events_scope_time": "CREATE INDEX events_scope_time ON events(namespace,event_time)",
+      "events_successor": "CREATE INDEX events_successor ON events(namespace,supersedes,seq)",
+      "fact_edits": "CREATE TABLE fact_edits (\n                namespace TEXT NOT NULL, revision INTEGER NOT NULL, edit_count INTEGER NOT NULL,\n                source_seq INTEGER NOT NULL, PRIMARY KEY(namespace,revision))",
+      "facts": "CREATE TABLE facts (\n                namespace TEXT NOT NULL, fact_key TEXT NOT NULL,\n                event_id INTEGER NOT NULL REFERENCES events(id),\n                PRIMARY KEY(namespace,fact_key))",
+      "finite_models": "CREATE TABLE finite_models (\n                namespace TEXT NOT NULL, name TEXT NOT NULL, family TEXT NOT NULL, spec_hash TEXT NOT NULL,\n                config TEXT NOT NULL, bits INTEGER NOT NULL, payload BLOB NOT NULL,\n                version INTEGER NOT NULL, last_request TEXT, slot_index INTEGER,\n                PRIMARY KEY(namespace,name))",
+      "finite_models_arena_authority": "CREATE TRIGGER finite_models_arena_authority\n                BEFORE UPDATE OF payload,bits,version,last_request ON finite_models\n                WHEN OLD.slot_index IS NOT NULL\n                BEGIN SELECT RAISE(ABORT, 'finite model state is stored in the register arena'); END",
+      "finite_models_slot": "CREATE UNIQUE INDEX finite_models_slot\n                ON finite_models(namespace,slot_index) WHERE slot_index IS NOT NULL",
+      "lcode_checks": "CREATE TABLE lcode_checks (\n                namespace TEXT NOT NULL, thread TEXT NOT NULL, item TEXT NOT NULL, digest TEXT NOT NULL,\n                progress TEXT NOT NULL, blocker TEXT, next_check TEXT, PRIMARY KEY(namespace,thread,item),\n                FOREIGN KEY(namespace,thread) REFERENCES lcode_threads(namespace,thread) ON DELETE CASCADE)",
+      "lcode_replies": "CREATE TABLE lcode_replies (\n                namespace TEXT NOT NULL, thread TEXT NOT NULL, output_at INTEGER NOT NULL,\n                PRIMARY KEY(namespace,thread))",
+      "lcode_retrieval": "CREATE TABLE lcode_retrieval (\n                namespace TEXT NOT NULL, thread TEXT NOT NULL, granularity TEXT NOT NULL\n                CHECK(granularity IN ('messages','passages')), PRIMARY KEY(namespace,thread),\n                FOREIGN KEY(namespace,thread) REFERENCES lcode_threads(namespace,thread) ON DELETE CASCADE)",
+      "lcode_threads": "CREATE TABLE lcode_threads (\n                namespace TEXT NOT NULL, thread TEXT NOT NULL, workspace TEXT NOT NULL,\n                PRIMARY KEY(namespace,thread))",
+      "namespace_state": "CREATE TABLE namespace_state (\n                namespace TEXT PRIMARY KEY, revision INTEGER NOT NULL,\n                state_version INTEGER NOT NULL, state_digest TEXT NOT NULL,\n                active_count INTEGER NOT NULL)",
+      "profile_conversation": "CREATE INDEX profile_conversation\n                ON profile_turns(owner,conversation,id)",
+      "profile_events_by_owner": "CREATE INDEX profile_events_by_owner\n                ON profile_turns(owner,id) WHERE events IS NOT NULL",
+      "profile_turns": "CREATE TABLE profile_turns (\n                id INTEGER PRIMARY KEY, owner TEXT NOT NULL, conversation TEXT NOT NULL,\n                turn_id TEXT NOT NULL, request_hash TEXT NOT NULL, events TEXT, pending TEXT,\n                UNIQUE(owner,conversation,turn_id))",
+      "read_counts": "CREATE TABLE read_counts (\n                namespace TEXT NOT NULL, day TEXT NOT NULL, tool TEXT NOT NULL, repository TEXT,\n                reads INTEGER NOT NULL, hits INTEGER NOT NULL, last_at REAL NOT NULL,\n                PRIMARY KEY(namespace,day,tool))",
+      "recall_feedback_recent": "CREATE INDEX recall_feedback_recent\n                ON recall_feedback_v1(namespace,id)",
+      "recall_feedback_v1": "CREATE TABLE recall_feedback_v1 (\n                id INTEGER PRIMARY KEY, namespace TEXT NOT NULL, observation_key TEXT NOT NULL,\n                request_hash TEXT NOT NULL, target_seq INTEGER, hybrid INTEGER NOT NULL, lexical INTEGER NOT NULL,\n                metric INTEGER NOT NULL, UNIQUE(namespace,observation_key))",
+      "snapshots": "CREATE TABLE snapshots (\n                namespace TEXT PRIMARY KEY, revision INTEGER NOT NULL,\n                state_version INTEGER NOT NULL DEFAULT 0, state_digest TEXT NOT NULL DEFAULT '',\n                feature_version TEXT NOT NULL, format_version INTEGER NOT NULL DEFAULT 0,\n                sidecar_relpath TEXT, file_bytes INTEGER NOT NULL DEFAULT 0,\n                file_sha256 TEXT NOT NULL DEFAULT '', summary_json TEXT NOT NULL DEFAULT '{}',\n                data BLOB, created_at REAL NOT NULL)",
+      "summaries": "CREATE TABLE summaries (\n                namespace TEXT NOT NULL, lo INTEGER NOT NULL, hi INTEGER NOT NULL,\n                text TEXT NOT NULL, source_digest TEXT NOT NULL, updated_at REAL NOT NULL,\n                PRIMARY KEY(namespace,lo,hi))"
+    }
+  },
+  "oracle_source_sha256": {
+    "taskmem/__init__.py": "7066b574d0a82eff7fde076633e0e8d3ea37632af4c01798d88e49664b825471",
+    "taskmem/__main__.py": "0c2ed28496515beb27bf32f28278999eab346289dd8db18e4ec8e1126985bc0e",
+    "taskmem/anytime_demand.py": "6bea04f437fd0913c957a8a226f97f5e0e8931d0d7f06a4addde02e90c57660b",
+    "taskmem/bounded/Bounded.lean": "cb65f59c6c7a688b0ab0d57b5593209ecfb3e2f6556e0a18cd3697e047c73a8f",
+    "taskmem/bounded/PaperRefinement.lean": "0ebf810b70e1fceef04f2bf69ba142df8fbe320ab1dd4be7609986791a005d2f",
+    "taskmem/bounded/WordPacking.lean": "3a54c89785582a58a5ab3a87f97090414b985680d979fe9f8fd765d0c9f549c9",
+    "taskmem/bounded/lakefile.toml": "4b5c5b7548b3b7a7abb32270e740994f08ce486a68a78abab0cbae1877a5e5cd",
+    "taskmem/bounded_engine.py": "7f6cf4fdfe5c3787887ea4da66ad572082cd2ff6b557654bbe5daa2a0f3ae868",
+    "taskmem/cli.py": "5afe7ec890e8e03f0d7478f24e87f8055935779cc889db0ccf9a39a48037d0f7",
+    "taskmem/codex_instructions.md": "61557b74bfda376e6010798df7240f031273ae4f9880ea1ee9b61caf25f4f1a7",
+    "taskmem/conversation.py": "8d44e3d3366130d01ec79a7b6739a75ea60ed3f1c41db71d1e66600666e2bcaa",
+    "taskmem/core.py": "0f105bd1ea779328ad07e533336bb948de472d71f01bf9b2539d2a926b80bf54",
+    "taskmem/demand.py": "2c289c6f41c3a6280793266dec82768c0ada0e1098d81ec67b6f3e641b7a5a64",
+    "taskmem/evidence.py": "fa10d06ac1536f2fee57e2562c231cc9cc604638e8f912f18745084ece52216f",
+    "taskmem/evidence_planning.py": "7fe7e00026538e4b4e4c596b7f6b883921dbefd751018a95d34690ee84f5d81f",
+    "taskmem/features.py": "920cb07858ab287fb91c3ee76c73ee5fe9cd4c9991784e6a00f89275ac1cc595",
+    "taskmem/formal/CausalMemory/Binary.lean": "b93af3ea94a7ac920910b9d228e330e427487e256be96acf88d21d97fa8e498d",
+    "taskmem/formal/CausalMemory/BinaryPacking.lean": "01aecedd9b439dabc752ef2145e1f9f0f59b210d1d40ea20ed30f7df8ec9645d",
+    "taskmem/formal/CausalMemory/Capacity.lean": "3d0e46ec9c96f92771c004fefcdf62f785ee3f763fc7fd25edc7e17d527ec1f9",
+    "taskmem/formal/CausalMemory/ClocklessCapacity.lean": "168ec47cafb159c4a1fa87f675666ae30bbdafa3074bbd5c5ecc71377d21260b",
+    "taskmem/formal/CausalMemory/Concentration.lean": "214134d395b3da24a5f7dd224a046969e52db4496bdce7daf9df78eece253575",
+    "taskmem/formal/CausalMemory/Demand.lean": "b256e0aac7570b57e3810d11275b63450d8b12a13156b82760022e9ef5fa0e14",
+    "taskmem/formal/CausalMemory/Evidence.lean": "6110fdde07dd03fa3f611d39d5866de5e6c31d3ec5da3497bf67453e2337cd3e",
+    "taskmem/formal/CausalMemory/Hankel.lean": "c297bab1230469c41cb7dc2af475ed70f934333e6c058048235efff8bb9b0548",
+    "taskmem/formal/CausalMemory/IndexedRecall.lean": "7854995fac68cf7dc747e2411c4cf1e5d4094f12ee84b3068798fc93651cbd69",
+    "taskmem/formal/CausalMemory/LogLoss.lean": "38faa568dd58062d63659e8df99c6ab67a118e452983276e9fa1ed3fc64b82b9",
+    "taskmem/formal/CausalMemory/Migration.lean": "3f89c1b3e43c1c82bf854952e1232ac286b1f4c6d05553e3b4f4fdca90d47039",
+    "taskmem/formal/CausalMemory/ObservableWindow.lean": "a7e3b1b562acc4d9989afcb6175b76ace44ecfdb08a6ffa95a755d64d677eacb",
+    "taskmem/formal/CausalMemory/OnlineMigration.lean": "e6f5f6b0dcf06917d2b06e47266b7fc94c0c1f2f000fda8b58b6db5a6bb89893",
+    "taskmem/formal/CausalMemory/Prototypes.lean": "8ca1e408e280f96ed3ce85636b478e517ed44a89110d36f8404404325a851559",
+    "taskmem/formal/CausalMemory/RecallSelection.lean": "9b63a897717a00fb0caef1f0e2408ec30f57709d4c1f4586033a80eb13826046",
+    "taskmem/formal/CausalMemory/Register.lean": "1ff8e612b9452343e646e1a2296ea33bb10473467133b893d12eb3486118e8c2",
+    "taskmem/formal/CausalMemory/ScopedInterpretation.lean": "4a04811510f2ed00c64310f35a40ac8d3ef7894638314d6003c0ac355b48feb6",
+    "taskmem/formal/CausalMemory/ScopedProfile.lean": "6dd0f231e7eabae85656bd03193c5560addd71d5f67d6c7d2465bd2db22f5a2d",
+    "taskmem/formal/CausalMemory/Similarities.lean": "a182566116af2b811b5448244e691f36e86100ea1fe9dd3076195aa632ea323c",
+    "taskmem/formal/CausalMemory/SparseRegister.lean": "e96c2f32f53b752a7e9edb7c4b12553951a97d44db0d2f4a481096c9f8982ff9",
+    "taskmem/formal/CausalMemory/StableCover.lean": "0a14a4b07dd397067d8743ff5ce76bf13f59695b4168b6e2233e5ac05a35834b",
+    "taskmem/formal/CausalMemory/StrideCapacity.lean": "5d5429dd1038c2662334558007ad9d36e13e69ba5d9968886f5b8e53f71c83ad",
+    "taskmem/formal/CausalMemory/Sufficiency.lean": "969c544bcbd69f06fb33cac41754e2fd43aac80a1b8765b9877e47a0157861be",
+    "taskmem/formal/CausalMemory/TaskStatus.lean": "507f539bfca71004529d86bd40768c0b251e9ba50651a947dfe4f0e8fc5da27e",
+    "taskmem/formal/CausalMemory.lean": "86a99abf69ad8bc0c12d86c779bff5f49217f6b9ffdf44c274ce369d4b28c3f7",
+    "taskmem/formal/ScopedMemoryCLI.lean": "91b7cbf9a453d8fe89ea9e7aac6fa25ee4ed450b16ce5521d958b00eb397619e",
+    "taskmem/formal/examples/InterpretationCases.lean": "dbed8e1c6e4a1625f03ca195d00fc0a790ff5181a5d89938351e0b8700e56d15",
+    "taskmem/formal/examples/ScopedAgentMemory.lean": "009eca4031d39f4ed485f58a07843a9e94164ca5f17a991ff35caadeba526510",
+    "taskmem/formal/lakefile.toml": "68d56874359f460e5a57426eff1d3ea388dd0f324c2daced915d2dbbc0243d90",
+    "taskmem/formal/scripts/Audit.lean": "b69356b71e9c0622b4e0f6e11e051176d83bcf53002c70a0e767c724972e2644",
+    "taskmem/harness.py": "23a7e286942976d51b604fb2a82dc45697581c379fd49a1566f77d3a0358b5e6",
+    "taskmem/lazy_migration.py": "a547e48cffe6ff23e1c4ca4224ad271d78a751bfb6b360f61b275bb350dcb187",
+    "taskmem/lean/CausalMemory/RecallSelection.lean": "9b63a897717a00fb0caef1f0e2408ec30f57709d4c1f4586033a80eb13826046",
+    "taskmem/lean/CausalMemory/ScopedInterpretation.lean": "4a04811510f2ed00c64310f35a40ac8d3ef7894638314d6003c0ac355b48feb6",
+    "taskmem/lean/CausalMemory/ScopedProfile.lean": "6dd0f231e7eabae85656bd03193c5560addd71d5f67d6c7d2465bd2db22f5a2d",
+    "taskmem/lean/CausalMemory/TaskStatus.lean": "507f539bfca71004529d86bd40768c0b251e9ba50651a947dfe4f0e8fc5da27e",
+    "taskmem/lean/ProfileBridge.lean": "b6694c3445ad14c0ca271f17ba3307e8b9218f5357b3943332c3e60e1038b583",
+    "taskmem/lean/lakefile.toml": "e97ce9c92c630e522d3f62ae1ad2c78cb481b9ddcee808254b6875f51cb5be5b",
+    "taskmem/machines.py": "6e96f0c22e14841a4e8a5f332ae8965c24069b9f5dea7dc54d8635c391758afd",
+    "taskmem/manuscript/AuditManuscript.lean": "c083eeaedd96d18c7d0f9e39f107ead1b558d308f13ef1f39cf7dd0e759fb695",
+    "taskmem/manuscript/TaskMemManuscript/AdaptiveAddress.lean": "e4336b763324b5fe6be6f374b790807d5878925439b74f56e8dd25ecd79da419",
+    "taskmem/manuscript/TaskMemManuscript/AddressCube.lean": "a82799237a02d0eb33c0ccbc4cc942067897468a4ae78fd78ecf15a462baab83",
+    "taskmem/manuscript/TaskMemManuscript/AggregateCertificates.lean": "98a84d71419800de9ff4c87f66e4329c5b82adf7c8fcb849dfcd270eb7af07da",
+    "taskmem/manuscript/TaskMemManuscript/AnytimeDemand.lean": "5aa37d5b59759ff92d07c58ba45299006367332e9202006c219c380f82ae4e61",
+    "taskmem/manuscript/TaskMemManuscript/AnytimeSelection.lean": "e918651cd24cee95b891c620371f1e5f0b81f05519c873460cb65cc378a03384",
+    "taskmem/manuscript/TaskMemManuscript/BinaryStrideCount.lean": "df8321b59224a87cfe15a90c5726546afb3bba5095aa2062e0f6b22a82815819",
+    "taskmem/manuscript/TaskMemManuscript/CenteredMoments.lean": "503290fac580117deb693dfdb67b2244558079297d7e5ec0003fb786440adf7c",
+    "taskmem/manuscript/TaskMemManuscript/ClocklessFibers.lean": "4dd99ff3243eef87bf49ba46fef0f7ad21135205bd87b6adee7dc02d4d798c19",
+    "taskmem/manuscript/TaskMemManuscript/ConditionalEntropy.lean": "c0bbb34992f8e5939018472768f0d33dc30eab37f53b48a0bb1ca25ce3dadc5e",
+    "taskmem/manuscript/TaskMemManuscript/ConditionalHoeffding.lean": "a70e7d41682e3c417627d37b5d9f17766e723cf7250103f370a4ef11905f3aca",
+    "taskmem/manuscript/TaskMemManuscript/DyadicEntropy.lean": "aabbfa298fa7fa520884af11540c4c2e0086c266844a16728ac6bbbfe4ac7c6d",
+    "taskmem/manuscript/TaskMemManuscript/EditedRevision.lean": "1d146c9ad1025d1232ad2596374a437a409114b7761a5d7cb2ebd3337f5332f9",
+    "taskmem/manuscript/TaskMemManuscript/EntropyWindowConverse.lean": "98d9d3f07b0d2daa473240c012e70237518a5f5223a02ecd085d7d4b13c55024",
+    "taskmem/manuscript/TaskMemManuscript/FullPairFibers.lean": "c6aac1b754d1c2f7887bf7e258027cea7016ac008c1c9cbac918c09792c748ca",
+    "taskmem/manuscript/TaskMemManuscript/GridAccuracy.lean": "8ed216856d1b7fdf5d5d9a1500cfa4a0c5344f4079c99186899643c7ba4170f9",
+    "taskmem/manuscript/TaskMemManuscript/HistoryEntropyChain.lean": "d5f815522c0283cbbe232f4103ad5fc6d09ea837bc5eca0609c73cb0d1cff353",
+    "taskmem/manuscript/TaskMemManuscript/LazyMigration.lean": "b1da3ab3560548c6eb20b250068e765707e17067a35f5706dc3ad1f73b704ea5",
+    "taskmem/manuscript/TaskMemManuscript/OverlapCapacityUpper.lean": "d1e0e610306f8096c72de845928a0cb0b40690570c0c08614d8e1568f2e0ac6f",
+    "taskmem/manuscript/TaskMemManuscript/OverlapPacking.lean": "09ba5aef3d0741179e04fa75b1468a9aa8fc48428ea7f7053f37288b1f531374",
+    "taskmem/manuscript/TaskMemManuscript/OverlappingCapacity.lean": "0ec124142666699c93ce5a351c8188cda3d6d3e24b712632569ffad2d5bbe2dd",
+    "taskmem/manuscript/TaskMemManuscript/PrefixEntropy.lean": "3225e284e98db24110f8891547f972aa3b7a29c99d478d0244f67071813d711b",
+    "taskmem/manuscript/TaskMemManuscript/PrefixEntropyEndpoints.lean": "93d84afca10047c522cf96184ee976375a95696bc60c9cddb5fde608be404c7e",
+    "taskmem/manuscript/TaskMemManuscript/PrefixEntropyIncrement.lean": "e1930e393c28b8a2259424adc0a6d4728066084cd5815d8a3c89e9920e6a96f0",
+    "taskmem/manuscript/TaskMemManuscript/ProbeOrdering.lean": "36ed23db0e398f97437e0b663471ebbef9dc68dac2ced7778f6ae5ae7dc54445",
+    "taskmem/manuscript/TaskMemManuscript/RiskNumerics.lean": "6a443fb247e7a2e158f6d9d3230d197a9bfa1a6afb24afcf4656f9b1878297e3",
+    "taskmem/manuscript/TaskMemManuscript/SamplerConditionalVariance.lean": "b48c6196e68c3d22d453efd8f8bc886401dc91fff9244ea6293a44a4b567e5cc",
+    "taskmem/manuscript/TaskMemManuscript/SignedViews.lean": "ffb27e12a3a9871aebe2a8b037c62f50f60bd97e38a44669e0210632e35bc258",
+    "taskmem/manuscript/TaskMemManuscript/SimplexMassBound.lean": "b3d4401209745bf8f3c4db444ed8e75b91ae15b91513fbf956b9f727d6956ed0",
+    "taskmem/manuscript/TaskMemManuscript/SimplexQuantization.lean": "4d2f381bda3662f1f55b705aca883c662de6934a36e41c4fd4f3ed7d847dce44",
+    "taskmem/manuscript/TaskMemManuscript/SimplexRank.lean": "46a51a4df89da3d9edd907a0082f05e2d01dc94f3aafbe12639d779a048067c3",
+    "taskmem/manuscript/TaskMemManuscript/SimplexTotalVariation.lean": "6fc213a06e76ea23716dfc35ee2b735a14c703e1344ced7e8d49ed97b865aa12",
+    "taskmem/manuscript/TaskMemManuscript/SingleGeneratorAllWidths.lean": "329a3a78abc379cdd517acbf0fd3b72c2124345e782e5299d7d7c8406c09403f",
+    "taskmem/manuscript/TaskMemManuscript/SixState.lean": "8bbea402c5bbca62aa3823f763437c2f7308d7dd3e41b5261c74e364342058c2",
+    "taskmem/manuscript/TaskMemManuscript/SixStateExact.lean": "e92dc70f09d9bee04ab1d03173a1e7bd885bde3b31c689e0fa5dfb29ccf7c79d",
+    "taskmem/manuscript/TaskMemManuscript/SixStateMinimum.lean": "905b878d81b8f3b175657003e1aeb0ed0814d26db559002b6d5dd6542e9f0d29",
+    "taskmem/manuscript/TaskMemManuscript/StationaryInfiniteMMSE.lean": "7dac059e3451a2bce9cdc6cf4d183a572968d39e145fd3df00db8399289f2f35",
+    "taskmem/manuscript/TaskMemManuscript/StationaryLaw.lean": "a126febe2c4968df7d3e18aca6508ad09b1ab664d7bc2265f5d3c24ae1b4bfb6",
+    "taskmem/manuscript/TaskMemManuscript/StationaryProductLaw.lean": "8c76d3ff5a8e9df42fd9b0c7b1def1d7b3a6ec85871f068f6e3e74010b9a246c",
+    "taskmem/manuscript/TaskMemManuscript/StationarySampling.lean": "644bcd58e417a159cadc4da9771e8929a0e88b5bbcfd7b0dfa864b8fe4943142",
+    "taskmem/manuscript/TaskMemManuscript/StochasticConverseRisk.lean": "cbb0798390b41c4dc763f394dd248ebbdaa2636a53d7b4517963fde5e6c76ad8",
+    "taskmem/manuscript/TaskMemManuscript/StochasticRecall.lean": "dd4a6cc5df8199bcd370154e8b455fec2022cb4f9457b6a2d711c7c419eb8def",
+    "taskmem/manuscript/TaskMemManuscript/StrideFibers.lean": "63c0d8d818a93c6e2fcded5325bb9be103d0377136e854efcc381b9557290652",
+    "taskmem/manuscript/TaskMemManuscript/TaylorCertificate.lean": "318f99a1eba4d5aa6236b521cf9bb1b474c36c00b2e0f6e7cc157263829a1231",
+    "taskmem/manuscript/TaskMemManuscript/TwoGeneratorCapacity.lean": "e417e5ef9ed2acbfbc63ed42d0d77c1fc673dd7890148c9bf9719680ce2a2d62",
+    "taskmem/manuscript/TaskMemManuscript.lean": "5e1aa951a39bb98915e07aeaec4407533e66008ee20dc13d81c8b5db443fe64b",
+    "taskmem/manuscript/examples/ArithmeticChecks.lean": "c85c2cc7e8cc619d94e361fdc7375585fa346df9be6efaf45f8d2679857f2e6f",
+    "taskmem/manuscript/examples/SixStateTables.lean": "2044484e5829192956c4a08de8d843e931de6aa1707428d619d1956258f4d81d",
+    "taskmem/mcp_server.py": "dfd98b50b615e84def4c58b34d6be75d7403c9494f4d17de4e6c2c38299c30dc",
+    "taskmem/metric_native.py": "144b73f92766f8c645ea9927c9a35d59c0de4f5a567f332e07646b1b57008317",
+    "taskmem/model_store.py": "9f97049e6bc663f14bfa942c470a30f179b15745ab430825bec5abee5c31a648",
+    "taskmem/native/metric_scan.c": "e7006fafd517a2817fb2da09ac7776a8a81ae462b81318134725aabb3d0a613d",
+    "taskmem/native_build.py": "015ef1e778041e5e87eb1ecd7d21a61f9cc342328126fe2a9cf67639dad0f6d9",
+    "taskmem/overlap.py": "f5d7839fe8b2b484bbecc69e18bc90493b895e31649ef1966b594861ca3ba0a1",
+    "taskmem/planning.py": "0c2efc20a2739e5b9555a1dbc6832cd6b370ebd9d7ab8c52193e0b0baa5b4409",
+    "taskmem/probe_ordering.py": "3db6c9e7207017b426ee2beff9edca0c74ac73a439ae696aead8b08940a428c8",
+    "taskmem/prototypes.py": "7cea516f6322aa3daa01b0762a11fff57c3015ff724e9ad1df1e6124e75f701f",
+    "taskmem/register_arena.py": "0ee0bb4ac9a21e0c4997b3b346a9932b57288e285b58f6795f6cc533ec601698",
+    "taskmem/registers.py": "3a13870b7c49c8dcc2627a0b88233d8f2a63501ca50db7f704a695710186b266",
+    "taskmem/risk.py": "03e59dc8fc4d9ee618926ed9148bfd43303472a88f198ecb17c8e9f241e9e4e4",
+    "taskmem/scoped.py": "de4654af38edfc9f477dc65aa7cb758c43bec326b72475b27f2614106eb322ba",
+    "taskmem/sidecar_index.py": "8274c97621be22cbd05441b817376e5f30f6aa29762cae5e3a6be5b5fd996b06",
+    "taskmem/signed_views.py": "30bb18a066c444329c75bc7b960738a645ea88e6e3c14f0cfef9371dcc3b136c",
+    "taskmem/simplex_quantization.py": "030ead54d9d491dc25f2542cfa08c4e59c65716480d726d86aad229620159541",
+    "taskmem/six_state.py": "84254a05fdbe0c09c618a3a826b897803aa460a75dd26bd83d8eeb53c98c6b4e",
+    "taskmem/stochastic_recall.py": "5890559ac9b806dfbca18315004f6641d91df7201ba514005c26e816c1de88b6",
+    "taskmem/temporal.py": "6665fc81a9745dd267bd18eccbdda1d7c95313954b33683961ddc061ebe93355",
+    "taskmem/theory.py": "6c770ccfb69bf788e0aa7fded4fa6255b5d5e808dea12b60b33a8fff353d9b97",
+    "taskmem/theory_api.md": "dcf080e03ca9708ca6d8a1fab8ae361856497bade78561cd09304f4500c80804",
+    "taskmem/theory_numbers.py": "99847ea17858cfef29a5371d6216b020a8272a1b1cfd1286aeffc60d778624eb"
+  }
+}

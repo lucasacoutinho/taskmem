@@ -1,0 +1,533 @@
+@@ taskmem
+usage: taskmem [-h] [--db PATH] [--namespace NAMESPACE]
+               [--profile-owner PROFILE_OWNER] [--no-create] [--version]
+               {read-fact,theory,export-theory,model-list,model-create,model-advance,model-advance-batch,model-read,build-register,build-metric,build-profile,profile,interpret,note,fact,lookup,verify,recall,read-task-source,task-status,learn-recall,wake,nap,merge,zoom,consolidate,stats,usage,export,init,codex-block,mcp,revise,redact,scrub,forget-summary,skills,backup,restore}
+               ...
+
+Local source-preserving memory. Options --db/--namespace precede the command.
+
+positional arguments:
+  {read-fact,theory,export-theory,model-list,model-create,model-advance,model-advance-batch,model-read,build-register,build-metric,build-profile,profile,interpret,note,fact,lookup,verify,recall,read-task-source,task-status,learn-recall,wake,nap,merge,zoom,consolidate,stats,usage,export,init,codex-block,mcp,revise,redact,scrub,forget-summary,skills,backup,restore}
+    read-fact           Check one exact current fact key in the selected
+                        namespace
+    theory              Evaluate finite instances of the v0.8 memory theory
+    export-theory       Export the complete pinned Lean proof project
+    model-list          List the named streams in this namespace
+    model-create        Initialize a register, machine portfolio or finite
+                        temporal realization
+    model-advance       Apply one event to a named model
+    model-advance-batch
+                        Apply a batch of events to a named model
+    model-read          Read a temporal statistic, inspect a model, or decode
+                        an age or candidate
+    build-register      Build the optional pinned Lean packed-register engine
+    build-metric        Build the optional Rust metric candidate filter in the
+                        user cache
+    build-profile       Build the optional pinned Lean engine in the user
+                        cache
+    profile             Read effective instructions for one repository
+    interpret           Interpret one attributed turn with the scoped Lean
+                        engine
+    note                Append a source event
+    fact                Write/revise a keyed fact while retaining prior
+                        versions
+    lookup              Read exact keyed values together at one source
+                        revision
+    verify              Verify a conjunction of exact keyed claims at one
+                        revision
+    recall              Retrieve evidence for a query
+    read-task-source    Expand a completed message from an attached task
+    task-status         Read the latest checked report or recent progress
+    learn-recall        Record the source that answered a recall query
+    wake                Get budgeted startup context
+    nap                 Offer pending summary tasks; does not generate or
+                        write summaries
+    merge               Store an externally written summary for a ready dyadic
+                        interval
+    zoom                Read a source event or expand a summarized interval
+    consolidate         Build the local prototype index from a source snapshot
+    stats               Inspect counts, index status, and limitations
+    usage               Count sources and MCP reads for every namespace in
+                        this database
+    export              Export this namespace's original events, including
+                        fact history, as JSON
+    init                Initialize the selected local database and namespace
+    codex-block         Print the optional AGENTS.md integration text; changes
+                        no files
+    mcp                 Run the MCP stdio server
+    revise              Replace one source event's text in place; the previous
+                        text is not kept
+    redact              Overwrite one source event with a tombstone and drop
+                        derived views
+    scrub               Retry the storage rewrite after a revise or redact
+                        reported it incomplete
+    forget-summary      Invalidate a cached summary and its ancestors; keep
+                        source events
+    skills              Install or remove the bundled TaskMem skill
+    backup              Capture an existing store and its arenas
+    restore             Verify and restore a capture into a new directory
+
+options:
+  -h, --help            show this help message and exit
+  --db PATH             SQLite path (TASKMEM_DB; default:
+                        ~/.taskmem/memory.sqlite3)
+  --namespace NAMESPACE
+                        Memory scope (TASKMEM_NAMESPACE; default: default)
+  --profile-owner PROFILE_OWNER
+                        Shared user profile in this database (default: the
+                        evidence namespace)
+  --no-create           Fail when the database file is missing instead of
+                        creating it
+  --version             show program's version number and exit
+
+@@ read-fact
+usage: taskmem read-fact [-h] [--budget-chars BUDGET_CHARS] key
+
+positional arguments:
+  key
+
+options:
+  -h, --help            show this help message and exit
+  --budget-chars BUDGET_CHARS
+
+@@ theory
+usage: taskmem theory [-h] [--file PATH | --stdin]
+                      family [operation] [arguments]
+
+positional arguments:
+  family       Use catalog for operations and examples
+  operation
+  arguments    Text; alternatively read a UTF-8 file or stdin
+
+options:
+  -h, --help   show this help message and exit
+  --file PATH  Read text from a UTF-8 file; '-' means stdin
+  --stdin      Read text from standard input
+
+@@ export-theory
+usage: taskmem export-theory [-h] directory
+
+positional arguments:
+  directory
+
+options:
+  -h, --help  show this help message and exit
+
+@@ model-list
+usage: taskmem model-list [-h] [--after AFTER] [--limit LIMIT]
+
+options:
+  -h, --help     show this help message and exit
+  --after AFTER
+  --limit LIMIT
+
+@@ model-create
+usage: taskmem model-create [-h] [--file PATH | --stdin]
+                            name {register,machine,temporal} [specification]
+
+positional arguments:
+  name
+  {register,machine,temporal}
+  specification         Text; alternatively read a UTF-8 file or stdin
+
+options:
+  -h, --help            show this help message and exit
+  --file PATH           Read text from a UTF-8 file; '-' means stdin
+  --stdin               Read text from standard input
+
+@@ model-advance
+usage: taskmem model-advance [-h] [--file PATH | --stdin]
+                             name expected_version [event]
+
+positional arguments:
+  name
+  expected_version
+  event             Text; alternatively read a UTF-8 file or stdin
+
+options:
+  -h, --help        show this help message and exit
+  --file PATH       Read text from a UTF-8 file; '-' means stdin
+  --stdin           Read text from standard input
+
+@@ model-advance-batch
+usage: taskmem model-advance-batch [-h] [--file PATH | --stdin]
+                                   name expected_version [events]
+
+positional arguments:
+  name
+  expected_version
+  events            Text; alternatively read a UTF-8 file or stdin
+
+options:
+  -h, --help        show this help message and exit
+  --file PATH       Read text from a UTF-8 file; '-' means stdin
+  --stdin           Read text from standard input
+
+@@ model-read
+usage: taskmem model-read [-h] name [query]
+
+positional arguments:
+  name
+  query
+
+options:
+  -h, --help  show this help message and exit
+
+@@ build-register
+usage: taskmem build-register [-h]
+
+options:
+  -h, --help  show this help message and exit
+
+@@ build-metric
+usage: taskmem build-metric [-h]
+
+options:
+  -h, --help  show this help message and exit
+
+@@ build-profile
+usage: taskmem build-profile [-h]
+
+options:
+  -h, --help  show this help message and exit
+
+@@ profile
+usage: taskmem profile [-h] repository
+
+positional arguments:
+  repository
+
+options:
+  -h, --help  show this help message and exit
+
+@@ interpret
+usage: taskmem interpret [-h] --repository REPOSITORY [--file PATH | --stdin]
+                         --conversation CONVERSATION --turn-id TURN_ID
+                         [--direct] [--known KNOWN] [--change CHANGE]
+                         [--style STYLES] [--check CHECKS]
+                         [text]
+
+positional arguments:
+  text                  Text; alternatively read a UTF-8 file or stdin
+
+options:
+  -h, --help            show this help message and exit
+  --repository REPOSITORY
+                        Canonical active repository ID
+  --file PATH           Read text from a UTF-8 file; '-' means stdin
+  --stdin               Read text from standard input
+  --conversation CONVERSATION
+                        Stable conversation ID for clarification replies
+  --turn-id TURN_ID     Stable ID for this turn and its retries
+  --direct              Input is an original direct user instruction
+  --known KNOWN         Known repository ID; repeat for additional
+                        repositories
+  --change CHANGE       Active change ID in this repository
+  --style STYLES        Additional style phrase
+  --check CHECKS        Additional review-check phrase
+
+@@ note
+usage: taskmem note [-h] [--file PATH | --stdin] [--source SOURCE]
+                    [--tag TAGS] [--pin] [--event-time EVENT_TIME]
+                    [--idempotency-key IDEMPOTENCY_KEY] [--kind KIND]
+                    [--key KEY]
+                    [text]
+
+positional arguments:
+  text                  Text; alternatively read a UTF-8 file or stdin
+
+options:
+  -h, --help            show this help message and exit
+  --file PATH           Read text from a UTF-8 file; '-' means stdin
+  --stdin               Read text from standard input
+  --source SOURCE       Provenance such as a file, URL, or task identifier
+  --tag TAGS            Tag; may be repeated
+  --pin                 Prioritize this event in startup context
+  --event-time EVENT_TIME
+                        Unix seconds or timezone-aware ISO-8601
+  --idempotency-key IDEMPOTENCY_KEY
+                        Stable event key to deduplicate retried/shared writes
+  --kind KIND           Event kind accepted by the store (default: note)
+  --key KEY             Stable key; required when kind is fact
+
+@@ fact
+usage: taskmem fact [-h] [--file PATH | --stdin] [--source SOURCE]
+                    [--tag TAGS] [--pin] [--event-time EVENT_TIME]
+                    [--idempotency-key IDEMPOTENCY_KEY]
+                    key [text]
+
+positional arguments:
+  key                   Stable fact key, e.g. project.database
+  text                  Text; alternatively read a UTF-8 file or stdin
+
+options:
+  -h, --help            show this help message and exit
+  --file PATH           Read text from a UTF-8 file; '-' means stdin
+  --stdin               Read text from standard input
+  --source SOURCE       Provenance such as a file, URL, or task identifier
+  --tag TAGS            Tag; may be repeated
+  --pin                 Prioritize this event in startup context
+  --event-time EVENT_TIME
+                        Unix seconds or timezone-aware ISO-8601
+  --idempotency-key IDEMPOTENCY_KEY
+                        Stable event key to deduplicate retried/shared writes
+
+@@ lookup
+usage: taskmem lookup [-h] [--revision REVISION] [--max-reads MAX_READS]
+                      [keys ...]
+
+positional arguments:
+  keys                  Fact keys; an absent recorded key returns null
+
+options:
+  -h, --help            show this help message and exit
+  --revision REVISION   Source sequence to inspect; default pins current
+                        state; -1 means empty history
+  --max-reads MAX_READS
+                        Maximum distinct authoritative key probes, 0-128
+                        (default: 64); not an I/O or token cap
+
+@@ verify
+usage: taskmem verify [-h] [--file PATH | --stdin] [--revision REVISION]
+                      [--max-reads MAX_READS]
+                      [claims]
+
+positional arguments:
+  claims                Text; alternatively read a UTF-8 file or stdin
+
+options:
+  -h, --help            show this help message and exit
+  --file PATH           Read text from a UTF-8 file; '-' means stdin
+  --stdin               Read text from standard input
+  --revision REVISION   Source sequence to inspect; default pins current
+                        state; -1 means empty history
+  --max-reads MAX_READS
+                        Maximum distinct authoritative key probes, 0-128
+                        (default: 64); not an I/O or token cap
+
+Claims JSON: [{"key":"project.database","equals":"SQLite"},
+{"key":"deploy.ready","exists":true}]. Values compare exact text; unresolved
+is not false.
+
+@@ recall
+usage: taskmem recall [-h] [--file PATH | --stdin] [--limit LIMIT]
+                      [--budget-chars BUDGET_CHARS] [--include-superseded]
+                      [--mode {auto,hybrid,lexical,metric,bm25,messages,passages,timeline}]
+                      [--text-only] [--demand-decay DEMAND_DECAY]
+                      [--demand-context {unconditional,previous_source}]
+                      [--thread-id THREAD_ID]
+                      [query]
+
+positional arguments:
+  query                 Text; alternatively read a UTF-8 file or stdin
+
+options:
+  -h, --help            show this help message and exit
+  --file PATH           Read text from a UTF-8 file; '-' means stdin
+  --stdin               Read text from standard input
+  --limit LIMIT
+  --budget-chars BUDGET_CHARS
+  --include-superseded  Include explicitly labeled fact history
+  --mode {auto,hybrid,lexical,metric,bm25,messages,passages,timeline}
+  --text-only           Print only the budgeted context, without JSON metadata
+  --demand-decay DEMAND_DECAY
+                        Discount per observed recall label, e.g. 3/4 (default:
+                        uniform)
+  --demand-context {unconditional,previous_source}
+                        Optionally condition on the most recent verified
+                        source
+  --thread-id THREAD_ID
+                        Read original evidence from this attached lcode task
+
+@@ read-task-source
+usage: taskmem read-task-source [-h] [--offset OFFSET]
+                                [--budget-chars BUDGET_CHARS]
+                                thread_id item_id
+
+positional arguments:
+  thread_id
+  item_id
+
+options:
+  -h, --help            show this help message and exit
+  --offset OFFSET
+  --budget-chars BUDGET_CHARS
+
+@@ task-status
+usage: taskmem task-status [-h] [--query QUERY] [--limit LIMIT]
+                           [--budget-chars BUDGET_CHARS]
+                           thread_id
+
+positional arguments:
+  thread_id
+
+options:
+  -h, --help            show this help message and exit
+  --query QUERY
+  --limit LIMIT
+  --budget-chars BUDGET_CHARS
+
+@@ learn-recall
+usage: taskmem learn-recall [-h] [--file PATH | --stdin] --relevant-seq
+                            RELEVANT_SEQ --observation-id OBSERVATION_ID
+                            [--limit LIMIT] [--budget-chars BUDGET_CHARS]
+                            [--include-superseded]
+                            [--demand-decay DEMAND_DECAY]
+                            [--demand-context {unconditional,previous_source}]
+                            [query]
+
+positional arguments:
+  query                 Text; alternatively read a UTF-8 file or stdin
+
+options:
+  -h, --help            show this help message and exit
+  --file PATH           Read text from a UTF-8 file; '-' means stdin
+  --stdin               Read text from standard input
+  --relevant-seq RELEVANT_SEQ
+  --observation-id OBSERVATION_ID
+                        Unique key for this labelled demand and its retries
+  --limit LIMIT
+  --budget-chars BUDGET_CHARS
+  --include-superseded  Include explicitly labeled fact history
+  --demand-decay DEMAND_DECAY
+                        Discount per observed recall label, e.g. 3/4 (default:
+                        uniform)
+  --demand-context {unconditional,previous_source}
+                        Optionally condition on the most recent verified
+                        source
+
+@@ wake
+usage: taskmem wake [-h] [--budget-chars BUDGET_CHARS] [--query QUERY]
+                    [--repository REPOSITORY] [--text-only]
+                    [--demand-decay DEMAND_DECAY]
+                    [--demand-context {unconditional,previous_source}]
+                    [--thread-id THREAD_ID]
+
+options:
+  -h, --help            show this help message and exit
+  --budget-chars BUDGET_CHARS
+  --query QUERY         Optional query to focus startup context
+  --repository REPOSITORY
+                        Include the effective scoped profile in the JSON
+                        result
+  --text-only           Print only the budgeted context
+  --demand-decay DEMAND_DECAY
+                        Discount per observed recall label, e.g. 3/4 (default:
+                        uniform)
+  --demand-context {unconditional,previous_source}
+                        Optionally condition on the most recent verified
+                        source
+  --thread-id THREAD_ID
+                        Read original evidence from this attached lcode task
+
+@@ nap
+usage: taskmem nap [-h] [--limit LIMIT]
+
+options:
+  -h, --help     show this help message and exit
+  --limit LIMIT
+
+@@ merge
+usage: taskmem merge [-h] [--file PATH | --stdin] [--summary SUMMARY_OPTION]
+                     [--expected-digest EXPECTED_DIGEST]
+                     lo hi [summary]
+
+positional arguments:
+  lo
+  hi
+  summary               Text; alternatively read a UTF-8 file or stdin
+
+options:
+  -h, --help            show this help message and exit
+  --file PATH           Read text from a UTF-8 file; '-' means stdin
+  --stdin               Read text from standard input
+  --summary SUMMARY_OPTION
+                        Summary text; alternative to the positional summary
+  --expected-digest EXPECTED_DIGEST
+                        Source digest from nap; prevents stale summary writes
+
+@@ zoom
+usage: taskmem zoom [-h] lo [hi]
+
+positional arguments:
+  lo
+  hi
+
+options:
+  -h, --help  show this help message and exit
+
+@@ consolidate
+usage: taskmem consolidate [-h] [--k K] [--seed SEED] [--epochs EPOCHS]
+
+options:
+  -h, --help           show this help message and exit
+  --k K, --clusters K
+  --seed SEED
+  --epochs EPOCHS
+
+@@ stats
+usage: taskmem stats [-h]
+
+options:
+  -h, --help  show this help message and exit
+
+@@ usage
+usage: taskmem usage [-h]
+
+options:
+  -h, --help  show this help message and exit
+
+@@ export
+usage: taskmem export [-h]
+
+options:
+  -h, --help  show this help message and exit
+
+@@ init
+usage: taskmem init [-h]
+
+options:
+  -h, --help  show this help message and exit
+
+@@ codex-block
+usage: taskmem codex-block [-h]
+
+options:
+  -h, --help  show this help message and exit
+
+@@ revise
+usage: taskmem revise [-h] [--file PATH | --stdin] seq [text]
+
+positional arguments:
+  seq          Source sequence number, e.g. 17 or '#17'
+  text         Text; alternatively read a UTF-8 file or stdin
+
+options:
+  -h, --help   show this help message and exit
+  --file PATH  Read text from a UTF-8 file; '-' means stdin
+  --stdin      Read text from standard input
+
+@@ redact
+usage: taskmem redact [-h] seq
+
+positional arguments:
+  seq         Source sequence number, e.g. 17 or '#17'
+
+options:
+  -h, --help  show this help message and exit
+
+@@ scrub
+usage: taskmem scrub [-h]
+
+options:
+  -h, --help  show this help message and exit
+
+@@ forget-summary
+usage: taskmem forget-summary [-h] lo hi
+
+positional arguments:
+  lo
+  hi
+
+options:
+  -h, --help  show this help message and exit

@@ -1,6 +1,0 @@
-test_version_identifies_loaded_code_despite_stale_distribution_metadata (tests.test_cli.CommandLineTests.test_version_identifies_loaded_code_despite_stale_distribution_metadata) ... ok
-
-----------------------------------------------------------------------
-Ran 1 test in 0.049s
-
-OK

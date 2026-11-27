@@ -1,7 +1,6 @@
 # Example only: no installer modifies Codex configuration unless explicitly asked.
-# Replace all /absolute/path values. Use an interpreter with TaskMem's [mcp] extra.
-# Add to the Codex configuration scope you intentionally choose.
+# Replace all /absolute/path values and add to the Codex configuration scope you choose.
 
 [mcp_servers.taskmem]
-command = "/absolute/path/to/taskmem/venv/bin/python"
-args = ["-m", "taskmem.mcp_server", "--db", "/absolute/path/to/project-memory.sqlite3", "--namespace", "my-project"]
+command = "/absolute/path/to/taskmem/bin/taskmem"
+args = ["--db", "/absolute/path/to/project-memory.sqlite3", "--namespace", "my-project", "mcp"]

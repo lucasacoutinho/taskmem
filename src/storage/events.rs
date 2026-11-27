@@ -1,0 +1,709 @@
+use crate::{
+    domain::{
+        EventKind, EventRecord, Namespace, StoreError, StoreResult,
+        evidence::{
+            DIMENSION, MAX_TEXT_CHARS, REDACTED_KIND, REDACTED_TEXT, validate_key, validate_text,
+        },
+    },
+    features::{
+        digest::json_digest,
+        vector::{embed_for_version, encode_vector_le, version_for_fingerprint},
+    },
+};
+use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct NamespaceState {
+    pub revision: i64,
+    pub state_version: i64,
+    pub state_digest: String,
+    pub active_count: i64,
+}
+pub fn namespace_state(c: &Connection, ns: &str) -> StoreResult<NamespaceState> {
+    Ok(c.query_row("SELECT revision,state_version,state_digest,active_count FROM namespace_state WHERE namespace=?",[ns],|r|Ok(NamespaceState{revision:r.get(0)?,state_version:r.get(1)?,state_digest:r.get(2)?,active_count:r.get(3)?})).optional()?.unwrap_or(NamespaceState{revision:-1,state_version:0,state_digest:String::new(),active_count:0}))
+}
+fn bump(tx: &Transaction, ns: &str, op: &str, seq: i64, hash: &str, delta: i64) -> StoreResult<()> {
+    let prev = namespace_state(tx, ns)?;
+    let revision = if op == "note" { seq } else { prev.revision };
+    let version = prev
+        .state_version
+        .checked_add(1)
+        .ok_or_else(|| StoreError::record("state version exhausted"))?;
+    let digest = json_digest(&json!([prev.state_digest, op, seq, hash]))?;
+    tx.execute("INSERT INTO namespace_state(namespace, revision, state_version, state_digest, active_count)
+        VALUES(?, ?, ?, ?, ?)
+        ON CONFLICT(namespace)
+        DO UPDATE SET revision=excluded.revision, state_version=excluded.state_version,
+        state_digest=excluded.state_digest, active_count=excluded.active_count",params![ns,revision,version,digest,prev.active_count.checked_add(delta).ok_or_else(||StoreError::record("active count overflow"))?])?;
+    Ok(())
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Note {
+    pub text: String,
+    pub kind: EventKind,
+    pub key: Option<String>,
+    pub source: Option<String>,
+    pub tags: Vec<String>,
+    pub pin: bool,
+    pub event_time: Option<serde_json::Number>,
+    pub idempotency_key: Option<String>,
+}
+#[derive(Debug, Clone)]
+pub struct Admission {
+    pub event: EventRecord,
+    pub duplicate: bool,
+    pub merge_due: bool,
+}
+fn stored(r: &Row) -> rusqlite::Result<EventRecord> {
+    let tags_column = r.as_ref().column_index("tags")?;
+    let raw: String = r.get(tags_column)?;
+    let tags = serde_json::from_str(&raw).map_err(|e| {
+        rusqlite::Error::FromSqlConversionFailure(
+            tags_column,
+            rusqlite::types::Type::Text,
+            Box::new(e),
+        )
+    })?;
+    Ok(EventRecord {
+        id: r.get("id")?,
+        namespace: r.get("namespace")?,
+        seq: r.get("seq")?,
+        text: r.get("text")?,
+        kind: r.get("kind")?,
+        fact_key: r.get("fact_key")?,
+        source: r.get("source")?,
+        tags,
+        pinned: r.get("pinned")?,
+        event_time: r.get("event_time")?,
+        created_at: r.get("created_at")?,
+        supersedes: r.get("supersedes")?,
+        idempotency_key: r.get("idempotency_key")?,
+    })
+}
+pub fn event_by_id(c: &Connection, ns: &str, id: i64) -> StoreResult<EventRecord> {
+    Ok(c.query_row(
+        "SELECT * FROM events WHERE namespace=? AND id=?",
+        params![ns, id],
+        stored,
+    )?)
+}
+pub fn event_at(c: &Connection, ns: &str, seq: i64) -> StoreResult<EventRecord> {
+    Ok(c.query_row(
+        "SELECT * FROM events WHERE namespace=? AND seq=?",
+        params![ns, seq],
+        stored,
+    )?)
+}
+pub fn events(c: &Connection, ns: &str) -> StoreResult<Vec<EventRecord>> {
+    let mut s = c.prepare("SELECT * FROM events WHERE namespace=? ORDER BY seq")?;
+    Ok(s.query_map([ns], stored)?
+        .collect::<rusqlite::Result<_>>()?)
+}
+pub fn admit(conn: &mut Connection, ns: &str, note: &Note, now: f64) -> StoreResult<Admission> {
+    Namespace::parse(ns)?;
+    validate_text(&note.text, "text", MAX_TEXT_CHARS)?;
+    let kind = note.kind.as_str();
+    EventKind::parse_admissible(kind)?;
+    match (note.kind, note.key.as_deref()) {
+        (EventKind::Fact, Some(key)) => validate_key(key)?,
+        (EventKind::Fact, None) | (_, Some(_)) => {
+            return Err(StoreError::invalid("only facts require a key"));
+        }
+        _ => (),
+    }
+    if let Some(s) = &note.source {
+        validate_text(s, "source", 2048)?;
+    }
+    if let Some(s) = &note.idempotency_key {
+        validate_text(s, "idempotency_key", 500)?;
+    }
+    if note.tags.len() > 32 {
+        return Err(StoreError::invalid("at most 32 tags"));
+    }
+    let mut tags = Vec::new();
+    for tag in &note.tags {
+        validate_text(tag, "tag", 100)?;
+        if !tags.contains(&tag) {
+            tags.push(tag);
+        }
+    }
+    let event_time = match &note.event_time {
+        Some(t) => t
+            .as_f64()
+            .ok_or_else(|| StoreError::invalid("invalid event_time"))?,
+        None => now,
+    };
+    if !now.is_finite() || !event_time.is_finite() {
+        return Err(StoreError::invalid("non-finite timestamp"));
+    }
+    let hash = json_digest(
+        &json!({"text":note.text,"kind":kind,"key":note.key,"source":note.source,"tags":tags,"pin":note.pin,"event_time":note.event_time}),
+    )?;
+    let tx = crate::storage::io::sqlite::writer(conn)?;
+    if let Some(key) = &note.idempotency_key {
+        let prior = tx
+            .query_row(
+                "SELECT id,request_hash FROM events WHERE namespace=? AND idempotency_key=?",
+                params![ns, key],
+                |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)),
+            )
+            .optional()?;
+        if let Some((id, old)) = prior {
+            if old != hash {
+                return Err(StoreError::conflict(
+                    "idempotency_key already used for different input",
+                ));
+            }
+            return Ok(Admission {
+                event: event_by_id(&tx, ns, id)?,
+                duplicate: true,
+                merge_due: false,
+            });
+        }
+    }
+    let mut supersedes = None;
+    if let Some(k) = &note.key {
+        let prior = tx
+            .query_row(
+                "SELECT e.id, e.seq, e.request_hash
+            FROM facts f JOIN events e ON e.id=f.event_id AND e.namespace=f.namespace
+            WHERE f.namespace=? AND f.fact_key=?",
+                params![ns, k],
+                |r| Ok((r.get(0)?, r.get::<_, i64>(1)?, r.get::<_, String>(2)?)),
+            )
+            .optional()?;
+        if let Some((id, seq, old)) = prior {
+            if note.idempotency_key.is_none() && old == hash {
+                return Ok(Admission {
+                    event: event_by_id(&tx, ns, id)?,
+                    duplicate: true,
+                    merge_due: false,
+                });
+            }
+            supersedes = Some(id);
+            tx.execute(
+                "DELETE FROM summaries WHERE namespace=? AND lo<=?2 AND hi>=?2",
+                params![ns, seq],
+            )?;
+        }
+    }
+    let encoder = super::schema::namespace_encoder(&tx, ns)?;
+    let vector = encode_vector_le(&embed_for_version(
+        &note.text,
+        DIMENSION,
+        version_for_fingerprint(DIMENSION, &encoder)?,
+    )?);
+    let seq = namespace_state(&tx, ns)?
+        .revision
+        .checked_add(1)
+        .ok_or_else(|| StoreError::record("namespace sequence exhausted"))?;
+    tx.execute(
+        "INSERT INTO events(namespace, seq, text, kind, fact_key, source, tags, pinned, event_time,
+        created_at, supersedes, idempotency_key, request_hash, vector, feature_version)
+        VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        params![
+            ns,
+            seq,
+            note.text,
+            kind,
+            note.key,
+            note.source,
+            serde_json::to_string(&tags)?,
+            note.pin,
+            event_time,
+            now,
+            supersedes,
+            note.idempotency_key,
+            hash,
+            vector,
+            encoder
+        ],
+    )?;
+    let id = tx.last_insert_rowid();
+    tx.execute(
+        "INSERT INTO event_fts(rowid,text,namespace) VALUES(?,?,?)",
+        params![id, note.text, ns],
+    )?;
+    if let Some(key) = &note.key {
+        tx.execute(
+            "INSERT INTO facts(namespace, fact_key, event_id)
+            VALUES(?, ?, ?)
+            ON CONFLICT(namespace, fact_key)
+            DO UPDATE SET event_id=excluded.event_id",
+            params![ns, key, id],
+        )?;
+    }
+    bump(&tx, ns, "note", seq, &hash, i64::from(supersedes.is_none()))?;
+    let event = event_by_id(&tx, ns, id)?;
+    tx.commit()?;
+    Ok(Admission {
+        event,
+        duplicate: false,
+        merge_due: seq % 2 == 1,
+    })
+}
+
+#[derive(Debug)]
+pub struct Edit {
+    pub event: EventRecord,
+    pub changed: bool,
+    pub summaries_invalidated: usize,
+    pub index_invalidated: bool,
+    pub dropped_sidecar: Option<String>,
+}
+pub fn edit(
+    conn: &mut Connection,
+    ns: &str,
+    seq: i64,
+    replacement: Option<&str>,
+) -> StoreResult<Edit> {
+    if let Some(text) = replacement {
+        validate_text(text, "text", MAX_TEXT_CHARS)?;
+    }
+    let text = replacement.unwrap_or(REDACTED_TEXT);
+    let tx = crate::storage::io::sqlite::writer(conn)?;
+    let encoder = super::schema::namespace_encoder(&tx, ns)?;
+    let vector = encode_vector_le(&embed_for_version(
+        text,
+        DIMENSION,
+        version_for_fingerprint(DIMENSION, &encoder)?,
+    )?);
+    let event = event_at(&tx, ns, seq)?;
+    if event.kind == REDACTED_KIND && replacement.is_some() {
+        return Err(StoreError::invalid("cannot revise redacted source"));
+    }
+    if replacement == Some(&event.text) || event.kind == REDACTED_KIND {
+        return Ok(Edit {
+            event,
+            changed: false,
+            summaries_invalidated: 0,
+            index_invalidated: false,
+            dropped_sidecar: None,
+        });
+    }
+    if event.kind == "fact" {
+        let count: i64 = tx.query_row(
+            "SELECT COALESCE(MAX(edit_count),0) FROM fact_edits WHERE namespace=?",
+            [ns],
+            |r| r.get(0),
+        )?;
+        let count = count
+            .checked_add(1)
+            .ok_or_else(|| StoreError::record("edit counter exhausted"))?;
+        let revision = namespace_state(&tx, ns)?
+            .revision
+            .checked_add(count)
+            .ok_or_else(|| StoreError::record("revision exhausted"))?;
+        tx.execute(
+            "INSERT INTO fact_edits(namespace,revision,edit_count,source_seq) VALUES(?,?,?,?)",
+            params![ns, revision, count, seq],
+        )?;
+    }
+    tx.execute("DELETE FROM event_fts WHERE rowid=?", [event.id])?;
+    if replacement.is_some() {
+        let hash =
+            json_digest(&json!({"revised":text,"kind":event.kind,"key":event.fact_key,"seq":seq}))?;
+        tx.execute(
+            "UPDATE events SET text=?,vector=?,request_hash=?,feature_version=? WHERE id=?",
+            params![text, vector, hash, encoder, event.id],
+        )?;
+        tx.execute(
+            "INSERT INTO event_fts(rowid,text,namespace) VALUES(?,?,?)",
+            params![event.id, text, ns],
+        )?;
+        bump(&tx, ns, "revise", seq, &hash, 0)?;
+    } else {
+        let current = tx.execute(
+            "DELETE FROM facts WHERE namespace=? AND event_id=?",
+            params![ns, event.id],
+        )? > 0;
+        let hash = json_digest(&json!({"redacted":event.id}))?;
+        tx.execute("UPDATE events SET text=?, kind='redacted', fact_key=NULL, source=NULL, tags='[]', pinned=0,
+            vector=?, request_hash=?, feature_version=?
+            WHERE id=?",params![text,vector,hash,encoder,event.id])?;
+        bump(
+            &tx,
+            ns,
+            "redact",
+            seq,
+            &hash,
+            -i64::from(current || event.kind != "fact"),
+        )?;
+    }
+    tx.execute("INSERT INTO event_fts(event_fts) VALUES('rebuild')", [])?;
+    tx.execute(
+        "UPDATE recall_feedback_v1 SET target_seq=NULL WHERE namespace=? AND target_seq=?",
+        params![ns, seq],
+    )?;
+    let summaries_invalidated = tx.execute(
+        "DELETE FROM summaries WHERE namespace=? AND lo<=?2 AND hi>=?2",
+        params![ns, seq],
+    )?;
+    let dropped_sidecar = tx
+        .query_row(
+            "SELECT sidecar_relpath FROM snapshots WHERE namespace=?",
+            [ns],
+            |r| r.get(0),
+        )
+        .optional()?
+        .flatten();
+    let index_invalidated = tx.execute("DELETE FROM snapshots WHERE namespace=?", [ns])? > 0;
+    let event = event_by_id(&tx, ns, event.id)?;
+    tx.commit()?;
+    Ok(Edit {
+        event,
+        changed: true,
+        summaries_invalidated,
+        index_invalidated,
+        dropped_sidecar,
+    })
+}
+
+macro_rules! stored_row {
+    ($name:ident {$($field:ident : $ty:ty),+ $(,)?}) => {
+        #[derive(Debug,Clone,PartialEq,Serialize,Deserialize)]
+        pub struct $name {$(pub $field:$ty),+}
+        impl $name {
+            fn row(r:&Row<'_>)->rusqlite::Result<Self>{
+                Ok(Self{$($field:r.get(stringify!($field))?),+})
+            }
+        }
+    };
+}
+fn list<T>(
+    c: &Connection,
+    sql: &str,
+    p: impl rusqlite::Params,
+    read: fn(&Row<'_>) -> rusqlite::Result<T>,
+) -> StoreResult<Vec<T>> {
+    let mut s = c.prepare(sql)?;
+    Ok(s.query_map(p, read)?.collect::<rusqlite::Result<_>>()?)
+}
+stored_row!(Summary {
+    namespace: String,
+    lo: i64,
+    hi: i64,
+    text: String,
+    source_digest: String,
+    updated_at: f64
+});
+pub fn summaries(c: &Connection, ns: &str) -> StoreResult<Vec<Summary>> {
+    list(
+        c,
+        "SELECT * FROM summaries WHERE namespace=? ORDER BY lo,hi",
+        [ns],
+        Summary::row,
+    )
+}
+pub fn put_summary(c: &Transaction, s: &Summary) -> StoreResult<()> {
+    c.execute(
+        "INSERT INTO summaries(namespace, lo, hi, text, source_digest, updated_at)
+        VALUES(?, ?, ?, ?, ?, ?)
+        ON CONFLICT(namespace, lo, hi)
+        DO UPDATE SET text=excluded.text, source_digest=excluded.source_digest,
+        updated_at=excluded.updated_at",
+        params![
+            s.namespace,
+            s.lo,
+            s.hi,
+            s.text,
+            s.source_digest,
+            s.updated_at
+        ],
+    )?;
+    Ok(())
+}
+pub fn forget_summary(c: &Connection, ns: &str, lo: i64, hi: i64) -> StoreResult<bool> {
+    Ok(c.execute(
+        "DELETE FROM summaries WHERE namespace=? AND lo=? AND hi=?",
+        params![ns, lo, hi],
+    )? > 0)
+}
+stored_row!(Snapshot {
+    namespace:String,
+    revision:i64,
+    state_version:i64,
+    state_digest:String,
+    feature_version:String,
+    format_version:i64,
+    sidecar_relpath:Option<String>,
+    file_bytes:i64,
+    file_sha256:String,
+    summary_json:String,
+    data:Option<Vec<u8>>,
+    created_at:f64,
+});
+pub fn snapshot(c: &Connection, ns: &str) -> StoreResult<Option<Snapshot>> {
+    Ok(c.query_row("SELECT namespace, revision, state_version, state_digest, feature_version, format_version,
+        sidecar_relpath, file_bytes, file_sha256, summary_json, CAST(data AS BLOB) AS data, created_at
+        FROM snapshots
+        WHERE namespace=?",[ns],Snapshot::row).optional()?)
+}
+pub fn put_snapshot(c: &Transaction, s: &Snapshot) -> StoreResult<()> {
+    let state = namespace_state(c, &s.namespace)?;
+    if (s.revision, s.state_version, &s.state_digest)
+        != (state.revision, state.state_version, &state.state_digest)
+    {
+        return Err(StoreError::stale_revision(
+            "sources changed during consolidation",
+        ));
+    }
+    c.execute(
+        "INSERT INTO snapshots(namespace, revision, state_version, state_digest, feature_version,
+        format_version, sidecar_relpath, file_bytes, file_sha256, summary_json, data, created_at)
+        VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(namespace)
+        DO UPDATE SET revision=excluded.revision, state_version=excluded.state_version,
+        state_digest=excluded.state_digest, feature_version=excluded.feature_version,
+        format_version=excluded.format_version, sidecar_relpath=excluded.sidecar_relpath,
+        file_bytes=excluded.file_bytes, file_sha256=excluded.file_sha256,
+        summary_json=excluded.summary_json, data=excluded.data, created_at=excluded.created_at",
+        params![
+            s.namespace,
+            s.revision,
+            s.state_version,
+            s.state_digest,
+            s.feature_version,
+            s.format_version,
+            s.sidecar_relpath,
+            s.file_bytes,
+            s.file_sha256,
+            s.summary_json,
+            s.data,
+            s.created_at
+        ],
+    )?;
+    Ok(())
+}
+stored_row!(Feedback {
+    namespace:String,
+    observation_key:String,
+    request_hash:String,
+    target_seq:Option<i64>,
+    hybrid:bool,
+    lexical:bool,
+    metric:bool,
+});
+pub fn feedback(c: &Connection, ns: &str, limit: u32) -> StoreResult<Vec<Feedback>> {
+    list(
+        c,
+        "SELECT * FROM recall_feedback_v1 WHERE namespace=? ORDER BY id DESC LIMIT ?",
+        params![ns, limit],
+        Feedback::row,
+    )
+}
+pub fn record_feedback(c: &Transaction, f: &Feedback) -> StoreResult<bool> {
+    let prior: Option<String> = c
+        .query_row(
+            "SELECT request_hash FROM recall_feedback_v1 WHERE namespace=? AND observation_key=?",
+            params![f.namespace, f.observation_key],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if let Some(hash) = prior {
+        if hash != f.request_hash {
+            return Err(StoreError::conflict("observation identity conflict"));
+        }
+        return Ok(false);
+    }
+    c.execute("INSERT INTO recall_feedback_v1(namespace, observation_key, request_hash, target_seq, hybrid,
+        lexical, metric)
+        VALUES(?, ?, ?, ?, ?, ?, ?)",params![f.namespace,f.observation_key,f.request_hash,f.target_seq,f.hybrid,f.lexical,f.metric])?;
+    Ok(true)
+}
+stored_row!(ProfileTurn {
+    owner:String,
+    conversation:String,
+    turn_id:String,
+    request_hash:String,
+    events:Option<String>,
+    pending:Option<String>,
+});
+pub fn profile_turns(c: &Connection, owner: &str) -> StoreResult<Vec<ProfileTurn>> {
+    list(
+        c,
+        "SELECT * FROM profile_turns WHERE owner=? ORDER BY id",
+        [owner],
+        ProfileTurn::row,
+    )
+}
+pub fn record_turn(c: &Transaction, t: &ProfileTurn) -> StoreResult<bool> {
+    let prior: Option<String> = c
+        .query_row(
+            "SELECT request_hash FROM profile_turns WHERE owner=? AND conversation=? AND turn_id=?",
+            params![t.owner, t.conversation, t.turn_id],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if let Some(hash) = prior {
+        if hash != t.request_hash {
+            return Err(StoreError::conflict("turn identity conflict"));
+        }
+        return Ok(false);
+    }
+    c.execute(
+        "INSERT INTO profile_turns(owner, conversation, turn_id, request_hash, events, pending)
+        VALUES(?, ?, ?, ?, ?, ?)",
+        params![
+            t.owner,
+            t.conversation,
+            t.turn_id,
+            t.request_hash,
+            t.events,
+            t.pending
+        ],
+    )?;
+    Ok(true)
+}
+stored_row!(AttachedThread {
+    thread:String,
+    workspace:String,
+    granularity:Option<String>,
+});
+pub fn attached(c: &Connection, ns: &str) -> StoreResult<Vec<AttachedThread>> {
+    list(
+        c,
+        "SELECT thread, workspace, granularity
+            FROM lcode_threads
+            LEFT JOIN lcode_retrieval USING(namespace, thread)
+            WHERE namespace=?
+            ORDER BY thread",
+        [ns],
+        AttachedThread::row,
+    )
+}
+pub fn attach(c: &Transaction, ns: &str, t: &AttachedThread) -> StoreResult<()> {
+    c.execute(
+        "INSERT INTO lcode_threads(namespace, thread, workspace)
+        VALUES(?, ?, ?)
+        ON CONFLICT(namespace, thread) DO NOTHING",
+        params![ns, t.thread, t.workspace],
+    )?;
+    let root: String = c.query_row(
+        "SELECT workspace FROM lcode_threads WHERE namespace=? AND thread=?",
+        params![ns, t.thread],
+        |r| r.get(0),
+    )?;
+    if root != t.workspace {
+        return Err(StoreError::conflict(
+            "thread already attached to another workspace",
+        ));
+    }
+    if let Some(mode) = &t.granularity {
+        c.execute(
+            "INSERT INTO lcode_retrieval(namespace, thread, granularity)
+            VALUES(?, ?, ?)
+            ON CONFLICT(namespace, thread)
+            DO UPDATE SET granularity=excluded.granularity",
+            params![ns, t.thread, mode],
+        )?;
+    }
+    Ok(())
+}
+pub fn detach(c: &Connection, ns: &str, thread: &str) -> StoreResult<bool> {
+    Ok(c.execute(
+        "DELETE FROM lcode_threads WHERE namespace=? AND thread=?",
+        params![ns, thread],
+    )? > 0)
+}
+stored_row!(TaskCheck {
+    thread:String,
+    item:String,
+    digest:String,
+    progress:String,
+    blocker:Option<String>,
+    next_check:Option<String>,
+});
+pub fn checks(c: &Connection, ns: &str, thread: &str) -> StoreResult<Vec<TaskCheck>> {
+    list(
+        c,
+        "SELECT * FROM lcode_checks WHERE namespace=? AND thread=? ORDER BY item",
+        params![ns, thread],
+        TaskCheck::row,
+    )
+}
+pub fn put_check(c: &Transaction, ns: &str, t: &TaskCheck) -> StoreResult<bool> {
+    let count = c.execute(
+        "INSERT INTO lcode_checks(namespace, thread, item, digest, progress, blocker, next_check)
+        VALUES(?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(namespace, thread, item) DO NOTHING",
+        params![
+            ns,
+            t.thread,
+            t.item,
+            t.digest,
+            t.progress,
+            t.blocker,
+            t.next_check
+        ],
+    )?;
+    if count == 0
+        && c.query_row(
+            "SELECT * FROM lcode_checks WHERE namespace=? AND thread=? AND item=?",
+            params![ns, t.thread, t.item],
+            TaskCheck::row,
+        )? != *t
+    {
+        return Err(StoreError::conflict("task check identity conflict"));
+    }
+    Ok(count != 0)
+}
+stored_row!(ReplyTime {
+    thread: String,
+    output_at: i64
+});
+pub fn replies(c: &Connection, ns: &str) -> StoreResult<Vec<ReplyTime>> {
+    list(
+        c,
+        "SELECT * FROM lcode_replies WHERE namespace=? ORDER BY thread",
+        [ns],
+        ReplyTime::row,
+    )
+}
+pub fn put_reply(c: &Connection, ns: &str, t: &ReplyTime) -> StoreResult<()> {
+    c.execute(
+        "INSERT INTO lcode_replies(namespace, thread, output_at)
+        VALUES(?, ?, ?)
+        ON CONFLICT(namespace, thread)
+        DO UPDATE SET output_at=excluded.output_at",
+        params![ns, t.thread, t.output_at],
+    )?;
+    Ok(())
+}
+stored_row!(ReadCount {
+    day:String,
+    tool:String,
+    repository:Option<String>,
+    reads:i64,
+    hits:i64,
+    last_at:f64,
+});
+pub fn read_counts(c: &Connection, ns: &str) -> StoreResult<Vec<ReadCount>> {
+    list(
+        c,
+        "SELECT * FROM read_counts WHERE namespace=? ORDER BY day,tool",
+        [ns],
+        ReadCount::row,
+    )
+}
+pub fn record_read(
+    c: &Connection,
+    ns: &str,
+    tool: &str,
+    repository: Option<&str>,
+    returned: u32,
+    now: f64,
+) -> StoreResult<()> {
+    c.execute(
+        "INSERT INTO read_counts(namespace, day, tool, repository, reads, hits, last_at)
+        VALUES(?1, date(?5, 'unixepoch'), ?2, ?3, 1, ?4, ?5)
+        ON CONFLICT(namespace, day, tool)
+        DO UPDATE SET reads=reads+1, hits=hits+excluded.hits, last_at=excluded.last_at,
+        repository=COALESCE(excluded.repository, repository)",
+        params![ns, tool, repository, returned > 0, now],
+    )?;
+    Ok(())
+}

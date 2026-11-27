@@ -1,9 +1,0 @@
-{
-  "reason": "Clarify component build costs and zero-cap behavior; improve table typography",
-  "supersedes": "paper-build-attempt-02",
-  "tex_environment": {
-    "TEXMF": "{/usr/share/texmf,/usr/share/texlive/texmf-dist}",
-    "TEXFORMATS": "/workspace/scratch/0707ca713c54/tmp/pdfs/tex-bootstrap:",
-    "TEXFONTMAPS": "/workspace/scratch/0707ca713c54/tmp/pdfs/tex-bootstrap:"
-  }
-}
