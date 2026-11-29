@@ -809,23 +809,23 @@ pub fn restore(backup_dir: &Path, dest_dir: &Path, manifest_sha256: &str) -> Sto
 
 // The format fixes the table and column order at schema 5. Blob and binary64
 // cells carry their exact bytes, including the signed-zero bit.
-const ARCHIVE_TABLES: &[&str] = &[
-    "namespaces",
-    "events",
-    "event_vector_overrides",
-    "facts",
-    "fact_edits",
-    "summaries",
-    "read_counts",
-    "recall_feedback_v1",
-    "namespace_state",
-    "finite_models",
-    "lcode_threads",
-    "lcode_retrieval",
-    "lcode_checks",
-    "lcode_replies",
-    "profile_turns",
-    "sqlite_sequence",
+const ARCHIVE_TABLES: &[(&str, &str)] = &[
+    ("namespaces", "id"),
+    ("events", "id"),
+    ("event_vector_overrides", "event_id"),
+    ("facts", "namespace_id,fact_key"),
+    ("fact_edits", "namespace_id,revision"),
+    ("summaries", "namespace_id,lo,hi"),
+    ("read_counts", "namespace_id,day,tool"),
+    ("recall_feedback_v1", "id"),
+    ("namespace_state", "namespace_id"),
+    ("finite_models", "namespace_id,name"),
+    ("lcode_threads", "namespace_id,thread"),
+    ("lcode_retrieval", "namespace_id,thread"),
+    ("lcode_checks", "namespace_id,thread,item"),
+    ("lcode_replies", "namespace_id,thread"),
+    ("profile_turns", "id"),
+    ("sqlite_sequence", "name"),
 ];
 
 #[derive(Serialize, Deserialize)]
@@ -901,8 +901,8 @@ impl Store {
         let locks = acquire(&tx, self.path())?;
         active_models(&tx, &locks)?;
         let mut tables = BTreeMap::new();
-        for &table in ARCHIVE_TABLES {
-            let mut stmt = tx.prepare(&format!("SELECT * FROM {table} ORDER BY rowid"))?;
+        for &(table, primary_key) in ARCHIVE_TABLES {
+            let mut stmt = tx.prepare(&format!("SELECT * FROM {table} ORDER BY {primary_key}"))?;
             let width = stmt.column_count();
             let mut cursor = stmt.query([])?;
             let mut data = Vec::new();
@@ -972,7 +972,7 @@ impl Store {
             rusqlite::TransactionBehavior::Immediate,
         )?;
         tx.execute_batch("PRAGMA defer_foreign_keys=ON")?;
-        for &table in ARCHIVE_TABLES {
+        for &(table, _) in ARCHIVE_TABLES {
             let data = archive
                 .tables
                 .remove(table)

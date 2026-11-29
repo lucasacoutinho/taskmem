@@ -932,6 +932,7 @@ fn logical_archive_preserves_history_feedback_and_authoritative_models() {
     s.learn_recall("new", 1, "observation", 1, 1000, false)
         .unwrap();
     s.record_read("wake", 1, None).unwrap();
+    s.record_read("recall", 1, None).unwrap();
     s.consolidate(1, 1, 1).unwrap();
     let expected = s.export().unwrap();
     let mut models = Store::open_existing(&src, "models-only").unwrap();
@@ -945,6 +946,20 @@ fn logical_archive_preserves_history_feedback_and_authoritative_models() {
             .any(|v| v["namespace"] == "models-only" && v["sources"] == 0)
     );
     let digest = s.export_archive(&archive).unwrap()["sha256"].clone();
+    s.raw_conn()
+        .execute_batch(
+            "CREATE TEMP TABLE saved_counts AS SELECT * FROM read_counts;
+        DELETE FROM read_counts;
+        INSERT INTO read_counts SELECT * FROM saved_counts ORDER BY tool;
+        DROP TABLE saved_counts;",
+        )
+        .unwrap();
+    let reordered = dir.path().join("reordered.gz");
+    assert_eq!(s.export_archive(&reordered).unwrap()["sha256"], digest);
+    assert_eq!(
+        std::fs::read(&reordered).unwrap(),
+        std::fs::read(&archive).unwrap()
+    );
     let dest = dir.path().join("restored");
     let mut r = Store::open(StoreConfig::new(&dest, "first")).unwrap();
     assert_eq!(r.import_archive(&archive).unwrap()["sha256"], digest);
