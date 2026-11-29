@@ -339,7 +339,11 @@ mod tests {
                 OpenMode::ReadWriteExisting,
                 OpenMode::ReadOnlyExisting,
             ] {
-                assert!(open(&db, mode, "test").is_err());
+                assert_eq!(
+                    open(&db, mode, "test").unwrap_err().class,
+                    crate::domain::ErrorClass::Invalid,
+                    "{mode:?} with symlink {link:?}"
+                );
             }
             fs::remove_file(link).unwrap();
             assert!(!db.exists() && !target.exists());

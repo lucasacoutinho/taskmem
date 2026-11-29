@@ -63,3 +63,8 @@ jobs:
               frames = "".join(json.dumps(frame) + "\n" for frame in (initialize, initialized))
               response = run("--db", db, "mcp", input=frames)
               assert response["id"] == 1 and response["result"]["serverInfo"]["name"] == "TaskMem"
+              if os.name == "posix":
+                  for path in (db, root / "backup" / "taskmem.sqlite3",
+                               root / "backup" / "manifest.json", restored):
+                      mode = path.stat().st_mode & 0o777
+                      assert mode == 0o600, f"{path.name} has mode {mode:o}"
