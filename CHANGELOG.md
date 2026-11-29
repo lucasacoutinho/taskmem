@@ -1,22 +1,29 @@
 # Changes
 
-## Unreleased
+## 1.0.0
 
+- Schema v5 assigns an integer ID to each namespace. The external-content FTS5 index reads source text from the event table. The store computes feature vectors on demand and writes consolidated vectors to metric sidecars. Consolidation collects unreferenced `.tmidx` generations for the namespace.
+- Startup reads stream evidence into the character budget. Repeated metric queries reuse validation of the current `.tmidx` generation. A change of generation requires fresh validation.
+- MCP keeps database connections open across requests. It records daily read counts outside the request path. The default catalog exposes eight tools for ordinary project memory. Start `taskmem mcp --tools full` for summary, theory, model and attached-conversation operations.
+- Added `namespace purge` for removing namespace data and `archive` for checksummed logical exports that omit derived indexes. `backup` can capture a v0 through v4 database before writable migration. Verified backups include authoritative register arenas.
+- Updated bundled SQLite for RUSTSEC-2026-0459. Connections enable and verify secure deletion at runtime. SQLite statement scan status is optional, so packaged binaries can initialize a store without checkout-specific compiler flags. Unix database and backup files use private permissions and database opens reject unsafe symlink paths.
+- The harness honors `TASKMEM_DB` and guards the default home database from temporary checkouts and lcode evaluations. Automatic reply capture filters routine status chatter and keeps substantive handoffs.
+- Raw packed word reads stop at the end of startup history. Kernel refinement now requires equality for every checked Lean input, including an empty rank. The 2,704 Python operation vectors and 16 model scenarios load from a runtime JSON fixture.
+- The Lean largest-remainder TV theorem uses the attainable deficit range. Four coordinates at scale one have worst-case error 3/4, attained by the uniform input.
 - The MCP server now carries the write workflow. Its instructions, the `wake` and `note` tool descriptions, and the result of a read on an empty store tell the agent to save durable results. A local audit of agent sessions found that agents in other repositories called `wake` and never wrote, because only this repository's `AGENTS.md` told them to.
 - MCP `wake` and `recall` calls are counted per namespace, tool and day, with a separate count of calls that returned something. `stats` reports the totals and the last write. The new `usage` command lists every namespace. No query or result text is stored.
 - `taskmem-harness HOST` accepts a `Stop` event from any host and saves the final reply of an interactive turn as a tagged note. Codex and Claude Code send it from their `Stop` hook, Cursor from `afterAgentResponse`, and Oh My Pi from the bundled extension. Other hosts send the documented payload with `source: "interactive"`.
 - `taskmem-harness lcode-replies` saves the reply that ended each lcode thread's newest finished run, for every lcode driver. It reads unattached threads, so it stays off until the command first runs in a repository.
 - `usage` and `stats` report `auto_sources`, the automatically saved replies, apart from what agents wrote.
-- The database schema stays at version 2. The new `read_counts` table is additive, so an older server can keep using the same file.
 
-## 0.3.0 — 20 November 2026
+## 0.3.0 (20 November 2026)
 
 - Integrated all six executable v0.8 model families, repository-scoped profiles, source feedback, and evidence retrieval from attached lcode threads.
 - Added in-place source correction and redaction. Keyed queries reject pins whose source prefix has been invalidated by a destructive fact edit.
 - Published the allowed note kinds and key restrictions in the MCP tool schema. Four fresh confirmation writers saved their handoffs on the first call.
 - Retained revision-consistent lookup and verification for append-only fact histories.
 
-## 0.2.0 — 16 November 2026
+## 0.2.0 (16 November 2026)
 
 - Added exact `lookup` and `verify` APIs, CLI commands, and MCP tools for recorded
   keyed facts at one namespace revision. Historical values remain reproducible.

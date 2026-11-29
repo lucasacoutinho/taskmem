@@ -941,6 +941,9 @@ fn word_push_rank(
 fn word_read_symbols(m: &BigInt, payload: &BigInt, age: u32, count: u32) -> Vec<BigInt> {
     let mut rest = payload.clone();
     for _ in 0..age {
+        if rest.is_zero() {
+            return Vec::new();
+        }
         rest = floordiv(&(rest - 1), m);
     }
     let mut word = Vec::new();
