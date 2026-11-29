@@ -63,6 +63,7 @@ pub struct ReaderConfig {
     max_bytes: Result<u64, String>,
     pub export_timeout: Duration,
     pub list_timeout: Duration,
+    pub(crate) allow_tmp: bool,
 }
 
 impl Default for ReaderConfig {
@@ -72,6 +73,7 @@ impl Default for ReaderConfig {
             max_bytes: Ok(DEFAULT_MAX_BYTES),
             export_timeout: EXPORT_TIMEOUT,
             list_timeout: LIST_TIMEOUT,
+            allow_tmp: true,
         }
     }
 }
@@ -132,7 +134,7 @@ fn parse_limit(raw: &str) -> Result<u64, String> {
 }
 
 #[derive(Debug)]
-enum RunFault {
+pub(super) enum RunFault {
     Spawn,
     Overflow,
     Timeout,
@@ -154,7 +156,7 @@ fn kill(child: &mut Child) {
 
 /// Run `command` with a deadline, copying at most `cap` stdout bytes into `sink`. The child gets
 /// no stdin and no stderr. On unix it leads a new process group, killed whole on any failure.
-fn run_bounded(
+pub(super) fn run_bounded(
     command: &mut Command,
     timeout: Duration,
     cap: u64,
@@ -238,6 +240,32 @@ fn run_bounded(
     }
 }
 
+/// Test path components and their physical locations (e.g. macOS /tmp -> /private/tmp).
+pub(crate) fn temporary_workspace(path: &Path) -> bool {
+    let resolved = path.canonicalize().ok();
+    let paths = [Some(path), resolved.as_deref()];
+    if paths
+        .iter()
+        .flatten()
+        .any(|p| p.components().any(|c| c.as_os_str() == "lcode-evals"))
+    {
+        return true;
+    }
+    [
+        std::env::temp_dir(),
+        PathBuf::from("/tmp"),
+        PathBuf::from("/var/tmp"),
+    ]
+    .iter()
+    .any(|dir| {
+        let physical = dir.canonicalize().ok();
+        paths
+            .iter()
+            .flatten()
+            .any(|p| p.starts_with(dir) || physical.as_ref().is_some_and(|d| p.starts_with(d)))
+    })
+}
+
 /// The repository identity of a checkout: the common Git directory's parent, so a linked
 /// worktree and its primary checkout share one root. Returns `None` outside a checkout.
 pub fn git_root(cwd: &Path) -> Option<PathBuf> {
@@ -257,7 +285,7 @@ pub fn git_root(cwd: &Path) -> Option<PathBuf> {
     let mut out = Vec::new();
     run_bounded(&mut command, GIT_TIMEOUT, 64 * 1024, &mut out).ok()?;
     let text = String::from_utf8(out).ok()?;
-    let common = PathBuf::from(text.trim_end_matches('\n'));
+    let common = PathBuf::from(text.trim_end_matches(['\r', '\n']));
     let common = common.canonicalize().unwrap_or(common);
     if common.file_name().is_some_and(|n| n == ".git") {
         common.parent().map(Path::to_path_buf)
@@ -373,6 +401,7 @@ fn exported(
         .map(Path::new);
     if header.get("format").and_then(Value::as_str) != Some(EXPORT_FORMAT)
         || header.get("thread").and_then(Value::as_str) != Some(thread)
+        || workspace.is_some_and(|p| !config.allow_tmp && temporary_workspace(p))
         || workspace.and_then(git_root).as_deref() != Some(root)
     {
         return Err(StoreError::invalid(
@@ -1310,6 +1339,135 @@ pub fn record_task_check(
 // ---------------------------------------------------------------------------------------------
 // Reply pass
 
+/// Drop a handoff only when *every* clause describes an ongoing wait or its follow-up.
+/// Unknown prose and mixed progress/result reports remain eligible for capture.
+fn progress_only(reply: &str) -> bool {
+    let lower = reply.to_ascii_lowercase().replace('’', "'");
+    let mut clauses = lower
+        .split(['.', '!', '?', ';', ':', '\n', '—'])
+        .flat_map(|line| line.split(", ").flat_map(|part| part.split(" but ")))
+        .map(|part| part.trim_matches(|c: char| c.is_whitespace() || "-*#".contains(c)))
+        .filter(|part| !part.is_empty());
+    clauses.all(|part| {
+        let evidence = part
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .any(|word| {
+                (7..=40).contains(&word.len()) && word.bytes().all(|b| b.is_ascii_hexdigit())
+                    || matches!(
+                        word,
+                        "decided"
+                            | "chose"
+                            | "diagnosed"
+                            | "prevents"
+                            | "causes"
+                            | "identified"
+                            | "fixed"
+                            | "implemented"
+                            | "merged"
+                            | "committed"
+                            | "passed"
+                            | "failed"
+                            | "delivered"
+                            | "published"
+                            | "verified"
+                    )
+            })
+            || [
+                "pr #",
+                "pull request #",
+                "/pull/",
+                "root cause was",
+                "root cause is",
+                "found that",
+            ]
+            .iter()
+            .any(|marker| part.contains(marker));
+        if evidence {
+            return false;
+        }
+        let part = part.strip_prefix("and ").unwrap_or(part);
+        [
+            "waiting for ",
+            "waiting on ",
+            "still waiting",
+            "i'm waiting",
+            "i am waiting",
+            "i'll wait",
+            "i will wait",
+            "i'll poll",
+            "i will poll",
+            "polling ",
+            "status while ",
+            "i'll report back",
+            "i will report back",
+            "i'll update you",
+            "i'll update once",
+            "i'll update when",
+            "i'll follow up",
+            "i'll resume when",
+            "i'll resume once",
+            "i'll continue when",
+            "i'll continue once",
+        ]
+        .iter()
+        .any(|prefix| part.starts_with(prefix))
+            || ([
+                "i have launched ",
+                "i've launched ",
+                "i launched ",
+                "i started ",
+                "i've started ",
+                "i dispatched ",
+                "i spawned ",
+            ]
+            .iter()
+            .any(|p| part.starts_with(p))
+                && ["delegate", "agent", "worker", "seat", "job", "gate"]
+                    .iter()
+                    .any(|w| part.contains(w)))
+            || ongoing_job(part)
+    })
+}
+
+fn ongoing_job(clause: &str) -> bool {
+    let mut words = clause.split_whitespace().skip_while(|word| {
+        matches!(*word, "the" | "all" | "both" | "remaining" | "parallel")
+            || word.bytes().all(|b| b.is_ascii_digit())
+    });
+    let Some(subject) = words.next() else {
+        return false;
+    };
+    if !matches!(
+        subject.trim_end_matches('s'),
+        "gate"
+            | "seat"
+            | "job"
+            | "agent"
+            | "delegate"
+            | "worker"
+            | "check"
+            | "build"
+            | "test"
+            | "run"
+    ) {
+        return false;
+    }
+    let state: Vec<_> = words.take(5).collect();
+    matches!(
+        state.as_slice(),
+        ["is" | "are", "still", "running" | "polling" | "pending", ..]
+            | ["is" | "are", "in", "flight" | "progress", ..]
+            | ["is" | "are", "in-flight", ..]
+            | ["is" | "are", "running", "in", "the", "background"]
+            | ["was" | "were", "launched", ..]
+            | ["has" | "have", "been", "launched", ..]
+    )
+}
+
+pub(crate) fn capture_reply(reply: &str) -> bool {
+    reply.chars().take(HANDOFF_MIN).count() == HANDOFF_MIN && !progress_only(reply)
+}
+
 /// The ID and stripped text of the reply that ended the newest finished run.
 pub fn final_reply(rows: &[Value], busy: bool) -> Option<(Value, String)> {
     let mut runs: Vec<(Value, Vec<&Value>)> = Vec::new();
@@ -1411,7 +1569,12 @@ pub fn lcode_replies(
         let resolved = match roots.iter().find(|(w, _)| w == workspace) {
             Some((_, r)) => r.clone(),
             None => {
-                let r = git_root(Path::new(workspace));
+                let path = Path::new(workspace);
+                let r = if config.allow_tmp || !temporary_workspace(path) {
+                    git_root(path)
+                } else {
+                    None
+                };
                 roots.push((workspace.to_owned(), r.clone()));
                 r
             }
@@ -1447,7 +1610,7 @@ pub fn lcode_replies(
                 },
             };
             if let Some((Value::String(item), text)) = reply
-                && char_len(&text) >= HANDOFF_MIN
+                && capture_reply(&text)
                 && save(name, &item, &text)?
             {
                 saved += 1;
@@ -1469,4 +1632,49 @@ pub fn lcode_replies(
         out["unreadable"] = json!(unreadable);
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod capture_tests {
+    use super::*;
+
+    #[test]
+    fn waiting_and_launch_announcements_are_transient() {
+        for text in [
+            "Waiting for the remaining 5 seats.",
+            "Status while the gate runs in the background: the workers are still running.",
+            "I have launched four parallel delegates, and I'm waiting for them to finish. I'll report back once the last result arrives.",
+            "The gate is in flight. I'll poll again.",
+            "Delegates have been launched. Workers are in progress. Polling for results.",
+        ] {
+            assert!(progress_only(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn mixed_reports_and_unknown_prose_are_retained() {
+        for text in [
+            "Waiting for the remaining seats. We chose a single writer.",
+            "I am waiting on CI for PR #37.",
+            "Waiting for the gate at 12ab9cd.",
+            "The workers are still running but 23 tests passed.",
+            "Status while the gate runs: the root cause was a stale lock.",
+            "Waiting for review. The schema and migration are in the attached patch.",
+            "The query scans the archive twice because the index omits the revision column.",
+            "The result column truncates rows while a sync is in progress.",
+            "I'll update the schema to store UTC timestamps.",
+        ] {
+            assert!(!progress_only(text), "{text}");
+        }
+    }
+
+    #[test]
+    fn temporary_directory_checks_use_whole_path_components() {
+        assert!(temporary_workspace(Path::new("/var/tmp/project")));
+        assert!(temporary_workspace(Path::new("/example/lcode-evals/turn")));
+        assert!(!temporary_workspace(Path::new(
+            "/example/lcode-evals-archive/turn"
+        )));
+        assert!(!temporary_workspace(Path::new("/tmp-project")));
+    }
 }

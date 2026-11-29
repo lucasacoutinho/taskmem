@@ -18,8 +18,8 @@ const MANIFEST: &str = ".taskmem-manifest.json";
 pub fn list() -> Value {
     json!({"skills":[{"name":"taskmem","targets":["codex","agents","claude"],"scopes":["project","user"]}]})
 }
-fn manifest() -> Value {
-    json!({"version":1,"skill":"taskmem","files":{(ASSET):sha256_hex(SKILL.as_bytes())}})
+fn manifest(digest: &str) -> Value {
+    json!({"version":1,"skill":"taskmem","files":{(ASSET):digest}})
 }
 fn destination(target: &str, scope: &str, project_root: &Path) -> StoreResult<PathBuf> {
     let dot = match target {
@@ -80,27 +80,62 @@ fn owned_file(p: &Path) -> StoreResult<Option<Vec<u8>>> {
         Ok(_) => Ok(Some(fs::read(p)?)),
     }
 }
-fn state(dest: &Path) -> StoreResult<&'static str> {
+#[derive(Debug, Eq, PartialEq)]
+enum State {
+    Absent,
+    Installed,
+    Outdated(String),
+    Conflict,
+}
+
+impl State {
+    fn name(&self) -> &'static str {
+        match self {
+            Self::Absent => "absent",
+            Self::Installed => "installed",
+            Self::Outdated(_) => "outdated",
+            Self::Conflict => "conflict",
+        }
+    }
+}
+
+fn state(dest: &Path) -> StoreResult<State> {
     if !dest.try_exists()? {
-        return Ok("absent");
+        return Ok(State::Absent);
     }
     let Some(raw) = owned_file(&dest.join(MANIFEST))? else {
-        return Ok("conflict");
+        return Ok(State::Conflict);
     };
-    if serde_json::from_slice::<Value>(&raw).ok().as_ref() != Some(&manifest()) {
-        return Ok("conflict");
-    }
-    Ok(
-        if owned_file(&dest.join(ASSET))?.as_deref() == Some(SKILL.as_bytes()) {
-            "installed"
+    let Some(bytes) = owned_file(&dest.join(ASSET))? else {
+        return Ok(State::Conflict);
+    };
+    let Ok(mut recorded) = serde_json::from_slice::<Value>(&raw) else {
+        return Ok(State::Conflict);
+    };
+    let digest = sha256_hex(&bytes);
+    let previous = recorded
+        .as_object_mut()
+        .and_then(|o| o.remove("upgrading_from"));
+    if let Some(previous) = previous {
+        // An interrupted two-file upgrade can have either the old or the new asset.
+        let Some(next) = recorded["files"][ASSET].as_str() else {
+            return Ok(State::Conflict);
+        };
+        if recorded == manifest(next) && (next == digest || previous.as_str() == Some(&digest)) {
+            return Ok(State::Outdated(digest));
+        }
+    } else if recorded == manifest(&digest) {
+        return Ok(if bytes == SKILL.as_bytes() {
+            State::Installed
         } else {
-            "conflict"
-        },
-    )
+            State::Outdated(digest)
+        });
+    }
+    Ok(State::Conflict)
 }
 pub fn status(target: &str, scope: &str, project_root: &Path) -> StoreResult<Value> {
     let dest = destination(target, scope, project_root)?;
-    Ok(json!({"target":target,"scope":scope,"destination":dest,"status":state(&dest)?}))
+    Ok(json!({"target":target,"scope":scope,"destination":dest,"status":state(&dest)?.name()}))
 }
 fn synced_file(p: &Path, bytes: &[u8]) -> StoreResult<()> {
     let mut f = File::create_new(p)?;
@@ -108,6 +143,51 @@ fn synced_file(p: &Path, bytes: &[u8]) -> StoreResult<()> {
     f.sync_all()?;
     Ok(())
 }
+// All mutators share a stable lock even when the destination directory is removed.
+fn mutation_lock(dest: &Path, dry_run: bool, create_parent: bool) -> StoreResult<Option<File>> {
+    if dry_run {
+        return Ok(None);
+    }
+    let parent = dest.parent().unwrap();
+    if create_parent {
+        fs::create_dir_all(parent)?;
+    } else if !parent.try_exists()? {
+        return Ok(None);
+    }
+    let mut options = File::options();
+    options.create(true).truncate(false).read(true).write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600).custom_flags(
+            (rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32,
+        );
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.custom_flags(windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT);
+    }
+    let lock = options.open(parent.join(".taskmem-skill.lock"))?;
+    let metadata = lock.metadata()?;
+    if !metadata.is_file() || is_link(&metadata) {
+        return Err(StoreError::conflict(
+            "skill lock path is not a regular file",
+        ));
+    }
+    lock.lock()?;
+    Ok(Some(lock))
+}
+
+fn replace_owned_file(dest: &Path, name: &str, bytes: &[u8]) -> StoreResult<()> {
+    let mut stage = tempfile::NamedTempFile::new_in(dest)?;
+    stage.write_all(bytes)?;
+    stage.as_file().sync_all()?;
+    stage.persist(dest.join(name)).map_err(|e| e.error)?;
+    sync_dir(dest)?;
+    Ok(())
+}
+
 pub fn install(
     target: &str,
     scope: &str,
@@ -115,29 +195,41 @@ pub fn install(
     dry_run: bool,
 ) -> StoreResult<Value> {
     let dest = destination(target, scope, project_root)?;
+    let _lock = mutation_lock(&dest, dry_run, true)?;
     let current = state(&dest)?;
-    if current == "conflict" {
+    if current == State::Conflict {
         return Err(StoreError::conflict(
             "skill destination contains unowned or edited files",
         ));
     }
-    let changed = current == "absent";
+    let changed = current != State::Installed;
     let parent = dest.parent().unwrap();
-    if changed && !dry_run {
-        fs::create_dir_all(parent)?;
+    let latest = manifest(&sha256_hex(SKILL.as_bytes()));
+    if let State::Outdated(digest) = &current
+        && !dry_run
+    {
+        let mut transition = latest.clone();
+        transition["upgrading_from"] = json!(digest);
+        replace_owned_file(&dest, MANIFEST, &serde_json::to_vec_pretty(&transition)?)?;
+        replace_owned_file(&dest, ASSET, SKILL.as_bytes())?;
+        replace_owned_file(&dest, MANIFEST, &serde_json::to_vec_pretty(&latest)?)?;
+    } else if current == State::Absent && !dry_run {
         let stage = tempfile::Builder::new()
             .prefix(".taskmem-install-")
             .tempdir_in(parent)?;
         synced_file(&stage.path().join(ASSET), SKILL.as_bytes())?;
         synced_file(
             &stage.path().join(MANIFEST),
-            &serde_json::to_vec_pretty(&manifest())?,
+            &serde_json::to_vec_pretty(&latest)?,
         )?;
         sync_dir(stage.path())?;
         #[cfg(feature = "failpoints")]
         crate::platform::failpoints::stop("skill_before_publish")?;
         match publish_dir(stage.path(), &dest) {
-            Err(e) if e.kind() == io::ErrorKind::AlreadyExists && state(&dest)? == "installed" => {
+            Err(e)
+                if e.kind() == io::ErrorKind::AlreadyExists
+                    && state(&dest)? == State::Installed =>
+            {
                 return Ok(json!({
                     "target":target,
                     "scope": scope,
@@ -159,7 +251,7 @@ pub fn install(
         "target":target,
         "scope": scope,
         "destination": dest,
-        "status": if dry_run{current}else{"installed"},
+        "status": if dry_run{current.name()}else{"installed"},
         "changed": changed,
         "dry_run": dry_run
     }))
@@ -171,13 +263,14 @@ pub fn uninstall(
     dry_run: bool,
 ) -> StoreResult<Value> {
     let dest = destination(target, scope, project_root)?;
+    let _lock = mutation_lock(&dest, dry_run, false)?;
     let current = state(&dest)?;
-    if current == "conflict" {
+    if current == State::Conflict {
         return Err(StoreError::conflict(
             "installed skill was edited or ownership cannot be verified",
         ));
     }
-    if current == "installed" && !dry_run {
+    if current != State::Absent && !dry_run {
         fs::remove_file(dest.join(ASSET))?;
         fs::remove_file(dest.join(MANIFEST))?;
         sync_dir(&dest)?;
@@ -190,8 +283,75 @@ pub fn uninstall(
         "target":target,
         "scope": scope,
         "destination": dest,
-        "status": if dry_run{current}else{"absent"},
-        "changed": current=="installed",
+        "status": if dry_run{current.name()}else{"absent"},
+        "changed": current!=State::Absent,
         "dry_run": dry_run
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prior_bundle_upgrades_or_uninstalls_without_claiming_user_edits() {
+        let project = tempfile::tempdir().unwrap();
+        let root = project.path();
+        let dest = destination("agents", "project", root).unwrap();
+        fs::create_dir_all(&dest).unwrap();
+        fs::write(dest.join("user-file"), "keep me").unwrap();
+        let old = b"previous bundled SKILL.md";
+        let prior = || {
+            fs::write(dest.join(ASSET), old).unwrap();
+            fs::write(dest.join(MANIFEST), manifest(&sha256_hex(old)).to_string()).unwrap();
+        };
+        prior();
+        assert_eq!(
+            install("codex", "project", root, true).unwrap()["status"],
+            "outdated"
+        );
+        assert_eq!(fs::read(dest.join(ASSET)).unwrap(), old);
+        assert_eq!(
+            install("agents", "project", root, false).unwrap()["changed"],
+            true
+        );
+        assert_eq!(
+            install("codex", "project", root, false).unwrap()["changed"],
+            false
+        );
+        assert_eq!(fs::read_to_string(dest.join(ASSET)).unwrap(), SKILL);
+        prior();
+        fs::write(dest.join(ASSET), "user edit").unwrap();
+        assert!(install("agents", "project", root, false).is_err());
+        assert!(uninstall("agents", "project", root, false).is_err());
+        assert_eq!(fs::read_to_string(dest.join(ASSET)).unwrap(), "user edit");
+        prior();
+        assert_eq!(
+            uninstall("agents", "project", root, false).unwrap()["changed"],
+            true
+        );
+        assert!(!dest.join(ASSET).exists());
+        assert_eq!(
+            fs::read_to_string(dest.join("user-file")).unwrap(),
+            "keep me"
+        );
+    }
+
+    #[test]
+    fn interrupted_upgrade_recovers_from_either_asset_revision() {
+        let project = tempfile::tempdir().unwrap();
+        let root = project.path();
+        let dest = destination("agents", "project", root).unwrap();
+        fs::create_dir_all(&dest).unwrap();
+        let old = b"old version";
+        let latest = manifest(&sha256_hex(SKILL.as_bytes()));
+        let mut transition = latest.clone();
+        transition["upgrading_from"] = json!(sha256_hex(old));
+        for bytes in [old.as_slice(), SKILL.as_bytes()] {
+            fs::write(dest.join(ASSET), bytes).unwrap();
+            fs::write(dest.join(MANIFEST), transition.to_string()).unwrap();
+            install("agents", "project", root, false).unwrap();
+            assert_eq!(state(&dest).unwrap(), State::Installed);
+        }
+    }
 }

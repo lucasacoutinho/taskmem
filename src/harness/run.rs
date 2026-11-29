@@ -50,8 +50,28 @@ pub fn main_entry() -> ExitCode {
     }
 }
 
-fn cwd_root() -> Result<Option<PathBuf>, Exit> {
-    Ok(attached::git_root(&std::env::current_dir()?))
+fn checked_root(paths: &Paths, workspace: &Path) -> Result<Option<PathBuf>, Exit> {
+    let root = attached::git_root(workspace);
+    if !paths.allow_tmp
+        && (attached::temporary_workspace(workspace)
+            || root.as_deref().is_some_and(attached::temporary_workspace))
+    {
+        return Err(Exit(
+            "Temporary workspace: set TASKMEM_DB or TASKMEM_ALLOW_TMP=1 to use the harness here."
+                .into(),
+        ));
+    }
+    Ok(root)
+}
+
+fn cwd_root(paths: &Paths) -> Result<Option<PathBuf>, Exit> {
+    checked_root(paths, &std::env::current_dir()?)
+}
+
+fn reader_config(paths: &Paths) -> ReaderConfig {
+    let mut config = ReaderConfig::from_env();
+    config.allow_tmp = paths.allow_tmp;
+    config
 }
 
 fn route(raw: &[OsString]) -> Outcome {
@@ -85,7 +105,7 @@ fn route(raw: &[OsString]) -> Outcome {
 
 /// Run a read verb of the `taskmem` CLI next to this executable in this repository's namespace.
 fn forward(paths: &Paths, args: &[OsString]) -> Outcome {
-    let Some(root) = cwd_root()? else {
+    let Some(root) = cwd_root(paths)? else {
         return exit("Open a Git checkout to select its evidence namespace.");
     };
     let exe = std::env::current_exe()?;
@@ -114,7 +134,7 @@ fn forward(paths: &Paths, args: &[OsString]) -> Outcome {
 }
 
 fn attach(paths: &Paths, thread: &str, granularity: Option<&str>) -> Outcome {
-    let Some(root) = cwd_root()? else {
+    let Some(root) = cwd_root(paths)? else {
         return exit("Open the thread's Git checkout first.");
     };
     let mut store = paths.open(&namespace(&root), None)?;
@@ -125,7 +145,7 @@ fn attach(paths: &Paths, thread: &str, granularity: Option<&str>) -> Outcome {
         &root,
         thread,
         granularity,
-        &ReaderConfig::from_env(),
+        &reader_config(paths),
     )?;
     let order = ["thread_id", "repository", "granularity"];
     println!("{}", Node::ordered(&result, &order).dumps(true));
@@ -133,7 +153,7 @@ fn attach(paths: &Paths, thread: &str, granularity: Option<&str>) -> Outcome {
 }
 
 fn detach(paths: &Paths, thread: &str) -> Outcome {
-    let Some(root) = cwd_root()? else {
+    let Some(root) = cwd_root(paths)? else {
         return exit("Open the thread's Git checkout first.");
     };
     let store = paths.open(&namespace(&root), None)?;
@@ -166,7 +186,7 @@ fn uuid4() -> String {
 }
 
 fn terminal_profile(paths: &Paths, remember: bool) -> Outcome {
-    let Some(root) = cwd_root()? else {
+    let Some(root) = cwd_root(paths)? else {
         return exit("Open a Git checkout to select a repository.");
     };
     let (repo, known) = repository_settings(&paths.home, Some(&root))?;
@@ -227,7 +247,11 @@ fn usage(paths: &Paths) -> Outcome {
         ));
     }
     let mut config = StoreConfig::new(&db, "unbound");
-    config.mode = OpenMode::ReadWriteExisting;
+    config.mode = if cwd_root(paths).is_ok() {
+        OpenMode::ReadWriteExisting
+    } else {
+        OpenMode::ReadOnlyExisting
+    };
     let report = Store::open(config)?.usage()?;
     let aliases = hooks::repository_aliases(&paths.home)?;
     let names: Vec<(String, &str)> = aliases
@@ -268,8 +292,8 @@ fn usage(paths: &Paths) -> Outcome {
 
 fn lcode_replies(paths: &Paths, path: Option<&Path>) -> Outcome {
     let root = match path {
-        Some(p) => attached::git_root(p),
-        None => cwd_root()?,
+        Some(p) => checked_root(paths, p)?,
+        None => cwd_root(paths)?,
     };
     let Some(root) = root else {
         return exit(
@@ -299,7 +323,7 @@ fn lcode_replies(paths: &Paths, path: Option<&Path>) -> Outcome {
         &ns,
         &root,
         now_ms,
-        &ReaderConfig::from_env(),
+        &reader_config(paths),
         &mut save,
     )?;
     let order = [
@@ -314,7 +338,7 @@ fn lcode_replies(paths: &Paths, path: Option<&Path>) -> Outcome {
 }
 
 fn lcode_replies_off(paths: &Paths) -> Outcome {
-    let Some(root) = cwd_root()? else {
+    let Some(root) = cwd_root(paths)? else {
         return exit(
             "Open a Git checkout, or name one by its absolute path, to select its lcode threads.",
         );
@@ -330,7 +354,7 @@ fn lcode_replies_off(paths: &Paths) -> Outcome {
 
 /// Outside a Git checkout the server offers only `profile`, in the "unbound" namespace.
 fn mcp(paths: &Paths) -> Outcome {
-    let root = cwd_root()?;
+    let root = cwd_root(paths)?;
     let (repository, _) = repository_settings(&paths.home, root.as_deref())?;
     if let Some(root) = &root {
         hooks::refresh_lcode_replies(root, paths);

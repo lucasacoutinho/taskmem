@@ -121,14 +121,25 @@ fn shell_words(line: &str) -> Option<Vec<String>> {
 
 /// Whether a hook command runs this harness for `host`.
 pub fn owned_command(command: &str, host: &str) -> bool {
-    let Some(words) = shell_words(command) else {
+    // An unquoted drive or UNC path in a native Windows command has literal backslashes.
+    // Quoted legacy commands (including POSIX single quotes) still use the shell parser.
+    let command = command.trim();
+    let native = command.starts_with(r"\\") || command.as_bytes().get(1..3) == Some(br":\");
+    let words = if native {
+        if command.contains(['&', '|', ';', '<', '>', '`', '$', '^']) {
+            return false;
+        }
+        command.split_whitespace().map(str::to_owned).collect()
+    } else if let Some(words) = shell_words(command) {
+        words
+    } else {
         return false;
     };
     let [program, name] = words.as_slice() else {
         return false;
     };
-    let base = program.rsplit('/').next().unwrap_or_default();
-    (base == "taskmem-harness" || base == "taskmem-harness.exe") && name == host
+    let base = program.rsplit(['/', '\\']).next().unwrap_or_default();
+    (base == "taskmem-harness" || base.eq_ignore_ascii_case("taskmem-harness.exe")) && name == host
 }
 
 fn owned_hook(hook: &Node, host: &str) -> bool {
@@ -640,6 +651,32 @@ mod tests {
 
     fn settings(text: &str) -> Node {
         Node::parse(text.as_bytes()).unwrap()
+    }
+
+    #[test]
+    fn windows_commands_round_trip_through_settings() {
+        for command in [
+            r"'C:\Program Files\TaskMem\taskmem-harness.exe' claude",
+            r#""C:\Program Files\TaskMem\taskmem-harness.exe" claude"#,
+            r"C:\tools\TASKMEM-HARNESS.EXE claude",
+            r"'\\?\C:\tools\taskmem-harness.exe' claude",
+            r"\\server\share\taskmem-harness.exe claude",
+            r"C:/Tools/taskmem-harness.exe claude",
+        ] {
+            let mut root = settings("{}");
+            edit_settings(&mut root, "claude", Some(command));
+            let mut persisted = settings(&root.dumps(false));
+            assert_eq!(
+                status(&persisted, "claude", Some(command)),
+                "installed",
+                "{command}"
+            );
+            edit_settings(&mut persisted, "claude", Some(command));
+            assert_eq!(root, persisted);
+            assert_eq!(status(&persisted, "claude", None), "installed");
+            edit_settings(&mut persisted, "claude", None);
+            assert_eq!(persisted, settings("{}"));
+        }
     }
 
     #[test]
