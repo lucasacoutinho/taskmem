@@ -40,6 +40,25 @@ impl StoreConfig {
             register_promotion: RegisterPromotionMode::Auto,
         }
     }
+    pub(crate) fn filesystem_path(&self) -> StoreResult<Option<PathBuf>> {
+        if self.mode == OpenMode::InMemory
+            || (self.path == Path::new(":memory:") && self.mode == OpenMode::ReadWriteCreate)
+        {
+            return Ok(None);
+        }
+        if self.path == Path::new(":memory:") {
+            return Err(StoreError::invalid(
+                "file open mode requires a database path",
+            ));
+        }
+        let path = match self.path.strip_prefix("~") {
+            Ok(relative) => std::env::home_dir()
+                .ok_or_else(|| StoreError::invalid("could not resolve home directory"))?
+                .join(relative),
+            Err(_) => self.path.clone(),
+        };
+        Ok(Some(std::path::absolute(path)?))
+    }
 }
 pub struct Store {
     pub(crate) conn: Connection,
@@ -86,31 +105,16 @@ impl Store {
         Self::open_with_clock(config, now)
     }
     pub fn open_with_clock(config: StoreConfig, clock: fn() -> f64) -> StoreResult<Self> {
-        let mode =
-            if config.path == Path::new(":memory:") && config.mode == OpenMode::ReadWriteCreate {
-                OpenMode::InMemory
-            } else {
-                config.mode
-            };
+        let path = config.filesystem_path()?;
+        let mode = if path.is_none() {
+            OpenMode::InMemory
+        } else {
+            config.mode
+        };
         let owner = config
             .profile_owner
             .unwrap_or_else(|| config.namespace.clone());
         Namespace::parse(&owner)?;
-        let path = if mode == OpenMode::InMemory {
-            None
-        } else if config.path == Path::new(":memory:") {
-            return Err(StoreError::invalid(
-                "file open mode requires a database path",
-            ));
-        } else {
-            let path = match config.path.strip_prefix("~") {
-                Ok(relative) => std::env::home_dir()
-                    .ok_or_else(|| StoreError::invalid("could not resolve home directory"))?
-                    .join(relative),
-                Err(_) => config.path,
-            };
-            Some(std::path::absolute(path)?)
-        };
         let conn = sqlite::open(
             path.as_deref().unwrap_or(Path::new(":memory:")),
             mode,
@@ -374,6 +378,7 @@ impl Store {
         )
     }
     pub fn usage(&self) -> StoreResult<Value> {
+        super::read_counts::synchronize(self.path(), None, || false)?;
         let tx = self.conn.unchecked_transaction()?;
         let mut stmt=tx.prepare("SELECT name FROM namespaces WHERE id IN (SELECT namespace_id FROM events WHERE kind!='redacted' UNION SELECT namespace_id FROM read_counts UNION SELECT namespace_id FROM finite_models)")?;
         let mut scopes = vec![];
@@ -418,6 +423,10 @@ impl Store {
         }))
     }
     pub fn stats(&self) -> StoreResult<Value> {
+        super::read_counts::synchronize(self.path(), None, || false)?;
+        self.committed_stats()
+    }
+    pub(crate) fn committed_stats(&self) -> StoreResult<Value> {
         let c = self.conn.unchecked_transaction()?;
         let ns = &self.namespace;
         let state = events::namespace_state(&c, ns)?;

@@ -455,6 +455,6 @@ pub(super) fn run(call: Call, store: &mut Store, active: Option<&str>) -> StoreR
         } => store.merge(lo, hi, &summary, expected_digest.as_deref()),
         Call::Zoom { lo, hi } => store.zoom(lo, hi),
         Call::Consolidate { k, seed, epochs } => store.consolidate(k, seed, epochs),
-        Call::Stats {} => store.stats(),
+        Call::Stats {} => store.committed_stats(),
     }
 }

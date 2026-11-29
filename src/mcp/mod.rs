@@ -68,7 +68,7 @@ struct Server {
 impl Server {
     fn new(config: StoreConfig, options: &ServeOptions) -> Self {
         Self {
-            database: Arc::new(Database::new(config)),
+            database: Arc::new(Database::new(config, !options.profile_only)),
             tools: catalog::tools(options.tools, options.profile_only),
             repository: options.repository.as_deref().map(Arc::from),
             instructions: catalog::instructions(
@@ -93,6 +93,19 @@ impl Server {
             .clone()
             .try_acquire_owned()
             .map_err(|_| StoreError::busy("store queue is full"))?;
+        let cancel = ctx.ct.child_token();
+        let guard = cancel.clone().drop_guard();
+        if tool.name == "stats" {
+            // Peer servers must be free to take their own writer permits while
+            // two simultaneous stats calls wait for each other's read counts.
+            let database = self.database.clone();
+            let waiting = cancel.clone();
+            tokio::task::spawn_blocking(move || {
+                database.synchronize_peers(|| waiting.is_cancelled())
+            })
+            .await
+            .map_err(|e| StoreError::internal(e.to_string()))??;
+        }
         let read = tool.annotations.as_ref().and_then(|a| a.read_only_hint) == Some(true)
             && tool.name != "stats"
             && !self.database.in_memory();
@@ -100,8 +113,6 @@ impl Server {
         let connection = lane.clone().acquire_owned().await.expect("open semaphore");
         let database = self.database.clone();
         let repository = self.repository.clone();
-        let cancel = ctx.ct.child_token();
-        let guard = cancel.clone().drop_guard();
         let value = tokio::task::spawn_blocking(move || {
             // Keep the permits through rollback and hook removal if the caller cancels.
             let _permits = (admitted, connection);
@@ -235,7 +246,7 @@ pub async fn serve(
             .acquire_owned()
             .await
             .expect("open semaphore");
-        if database.pending() {
+        if database.flush_due()? {
             let database = database.clone();
             tokio::task::spawn_blocking(move || {
                 let _permit = permit;
@@ -249,9 +260,7 @@ pub async fn serve(
     let maintenance = async {
         loop {
             tokio::time::sleep(Duration::from_secs(2)).await;
-            if database.pending()
-                && let Err(e) = flush().await
-            {
+            if let Err(e) = flush().await {
                 eprintln!("TaskMem read count flush failed: {e}");
             }
         }

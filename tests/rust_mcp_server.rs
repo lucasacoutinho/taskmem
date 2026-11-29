@@ -918,3 +918,46 @@ fn partial_stdout_frame_releases_the_read_snapshot() {
     drop(stdin);
     assert!(child.wait().unwrap().success());
 }
+
+#[test]
+fn live_usage_and_simultaneous_stats_flush_all_resident_servers() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("store.db");
+    let mut first = Client::start(BINARY, &db, &[]);
+    let mut second = Client::start(BINARY, &db, &[]);
+    success(first.call("wake", json!({})));
+    success(second.call("recall", json!({"query":"evidence"})));
+    let usage = Command::new(BINARY)
+        .arg("--db")
+        .arg(&db)
+        .arg("usage")
+        .output()
+        .unwrap();
+    assert!(
+        usage.status.success(),
+        "{}",
+        String::from_utf8_lossy(&usage.stderr)
+    );
+    let report: Value = serde_json::from_slice(&usage.stdout).unwrap();
+    assert_eq!(report["namespaces"][0]["reads"]["total"], 2);
+    for server in [&mut first, &mut second] {
+        success(server.call("wake", json!({})));
+    }
+    let stats = json!({"jsonrpc":"2.0","id":55,"method":"tools/call","params":{"name":"stats","arguments":{}}});
+    first.send(stats.clone());
+    second.send(stats);
+    for server in [&first, &second] {
+        let reply = server.recv();
+        assert_eq!(reply["id"], 55);
+        assert_eq!(success(reply["result"].clone())["reads"]["total"], 4);
+    }
+    first.close();
+    second.close();
+    assert!(std::fs::read_dir(dir.path()).unwrap().all(|entry| {
+        !entry
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with(".taskmem-reads-")
+    }));
+}

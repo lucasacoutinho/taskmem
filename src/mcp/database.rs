@@ -1,10 +1,19 @@
 //! Connection ownership and read accounting for one resident server.
 use crate::{
     domain::{ErrorClass, StoreError, StoreResult},
-    service::{OpenMode, Store, StoreConfig, store::now},
+    service::{
+        OpenMode, Store, StoreConfig,
+        read_counts::{self, Registration},
+        store::now,
+    },
     storage::events::{ReadDelta, add_read_counts},
 };
-use std::{collections::BTreeMap, mem, path::Path, sync::Mutex};
+use std::{
+    collections::BTreeMap,
+    mem,
+    path::Path,
+    sync::{Mutex, OnceLock},
+};
 
 #[derive(Default)]
 struct Connections {
@@ -30,16 +39,30 @@ fn accumulate(counts: &mut Counts, key: CountKey, delta: ReadDelta) {
 
 pub(super) struct Database {
     config: StoreConfig,
+    account_reads: bool,
     connections: Mutex<Connections>,
     counts: Mutex<Counts>,
+    registration: OnceLock<Registration>,
 }
 
 impl Database {
-    pub fn new(config: StoreConfig) -> Self {
+    pub fn new(config: StoreConfig, account_reads: bool) -> Self {
+        let registration = OnceLock::new();
+        // Advertise an existing database before serving requests. Discovery
+        // never opens SQLite. Missing stores register during lazy initialization.
+        if account_reads
+            && let Ok(Some(path)) = config.filesystem_path()
+            && std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_file())
+            && let Ok(peer) = Registration::new(&path)
+        {
+            registration.set(peer).expect("new registration");
+        }
         Self {
             config,
+            account_reads,
             connections: Mutex::default(),
             counts: Mutex::default(),
+            registration,
         }
     }
 
@@ -55,7 +78,7 @@ impl Database {
     ) -> StoreResult<T> {
         let mut idle = self.connections.lock().expect("connection pool");
         if !idle.initialized {
-            idle.writer = Some(Store::open(self.config.clone()).map_err(|e| {
+            let store = Store::open(self.config.clone()).map_err(|e| {
                 if self.config.mode == OpenMode::ReadWriteExisting
                     && e.class == ErrorClass::NotFound
                 {
@@ -66,7 +89,16 @@ impl Database {
                 } else {
                     e
                 }
-            })?);
+            })?;
+            if self.account_reads
+                && self.registration.get().is_none()
+                && let Some(path) = store.path()
+            {
+                self.registration
+                    .set(Registration::new(path)?)
+                    .expect("initialized under pool mutex");
+            }
+            idle.writer = Some(store);
             idle.initialized = true;
         }
         let cached = if read {
@@ -121,12 +153,42 @@ impl Database {
         );
     }
 
+    pub fn synchronize_peers(&self, cancelled: impl Fn() -> bool) -> StoreResult<()> {
+        read_counts::synchronize(
+            self.config.filesystem_path()?.as_deref(),
+            self.registration.get().map(Registration::path),
+            cancelled,
+        )
+    }
+
+    pub fn flush_due(&self) -> StoreResult<bool> {
+        if self.pending() {
+            return Ok(true);
+        }
+        Ok(self
+            .registration
+            .get()
+            .map(Registration::requested)
+            .transpose()?
+            .unwrap_or(false))
+    }
+
     pub fn pending(&self) -> bool {
         !self.counts.lock().expect("read counts").is_empty()
     }
 
     // Swap before acquiring SQLite's writer lock. Readers only contend on the map.
     pub fn flush(&self, store: &mut Store) -> StoreResult<()> {
+        let registration = self.registration.get();
+        let round = registration.map(Registration::begin).transpose()?.flatten();
+        self.persist(store)?;
+        if let (Some(registration), Some(completed)) = (registration, round) {
+            registration.acknowledge(completed)?;
+        }
+        Ok(())
+    }
+
+    fn persist(&self, store: &mut Store) -> StoreResult<()> {
         let batch = mem::take(&mut *self.counts.lock().expect("read counts"));
         if batch.is_empty() {
             return Ok(());
@@ -168,7 +230,7 @@ mod tests {
 
     #[test]
     fn batched_counts_keep_the_latest_scoped_repository_and_utc_day() {
-        let pool = Database::new(StoreConfig::new(":memory:", "project"));
+        let pool = Database::new(StoreConfig::new(":memory:", "project"), true);
         let record = |day, repo: Option<&str>, last_at| {
             accumulate(
                 &mut pool.counts.lock().unwrap(),
@@ -201,7 +263,7 @@ mod tests {
     #[test]
     fn connections_are_reused_until_a_fatal_io_error() {
         let dir = tempfile::tempdir().unwrap();
-        let pool = Database::new(StoreConfig::new(dir.path().join("db"), "project"));
+        let pool = Database::new(StoreConfig::new(dir.path().join("db"), "project"), true);
         for reader in [false, true] {
             let cache_size = |store: &mut Store| -> StoreResult<i32> {
                 Ok(store

@@ -47,8 +47,8 @@ positional arguments:
     zoom                Read a source event or expand a summarized interval
     consolidate         Build the local prototype index from a source snapshot
     stats               Inspect counts, index status, and limitations
-    usage               Count sources and MCP reads for every namespace in
-                        this database
+    usage               Flush resident MCP read counts and report usage for
+                        every namespace in this database
     export              Export this namespace's original events, including
                         fact history, as JSON
     init                Initialize the selected local database and namespace

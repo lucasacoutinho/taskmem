@@ -2,6 +2,7 @@ pub mod backup;
 pub mod effects;
 pub mod evidence;
 pub mod model;
+pub(crate) mod read_counts;
 pub mod recall;
 pub mod store;
 pub mod summary;
