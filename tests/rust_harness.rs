@@ -10,7 +10,7 @@ use std::{
     process::{Command, Stdio},
     time::{Duration, Instant},
 };
-use taskmem::harness::hooks::namespace;
+use taskmem::harness::hooks::{Paths, Process, hook_with_terminal, interactive_host, namespace};
 
 const HARNESS: &str = env!("CARGO_BIN_EXE_taskmem-harness");
 
@@ -104,6 +104,7 @@ impl World {
                 format!("{}:/usr/local/bin:/usr/bin:/bin", self.bin.display()),
             )
             .env("HOME", self.home())
+            .env("TASKMEM_ALLOW_TMP", "1")
             .env("SHELL", "/bin/sh")
             .env("LANG", "C.UTF-8");
     }
@@ -140,55 +141,28 @@ impl World {
         }
     }
 
-    /// Run a hook under a pseudo-terminal whose controlling process is named `program`, outside
-    /// the test runner's process tree, as an interactive host would.
+    /// Exercise hook dispatch against the fixture's ancestor chain regardless of the runner's host.
     fn interactive(&self, program: &str, flags: &str, host: &str, input: &[u8]) -> Out {
-        static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
-        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let dir = self.base.join(format!("host-{n}"));
-        fs::create_dir_all(&dir).unwrap();
-        let shell = dir.join(program);
-        write_executable(&shell, &fs::read("/bin/sh").unwrap());
-        fs::write(dir.join("in"), input).unwrap();
-        let script = format!(
-            "cd '{}' && '{HARNESS}' {host} < '{d}/in' > '{d}/out' 2> '{d}/err'; echo $? > '{d}/code'; touch '{d}/done'\n",
-            self.repo.display(),
-            d = dir.display()
-        );
-        fs::write(dir.join("run.sh"), script).unwrap();
-        let mut command = Command::new("setsid");
-        command
-            .arg("-f")
-            .args(["script", "-qec"])
-            .arg(format!(
-                "{} {} {flags}",
-                shell.display(),
-                dir.join("run.sh").display()
-            ))
-            .arg("/dev/null")
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
-        self.env(&mut command);
-        assert!(command.status().unwrap().success(), "setsid");
-        let start = Instant::now();
-        while !dir.join("done").exists() {
-            assert!(
-                start.elapsed() < Duration::from_secs(60),
-                "detached host never finished"
-            );
-            std::thread::sleep(Duration::from_millis(25));
-        }
-        let code = fs::read_to_string(dir.join("code"))
-            .unwrap()
-            .trim()
-            .parse()
-            .unwrap();
-        self.normalize(
-            code,
-            &fs::read(dir.join("out")).unwrap(),
-            &fs::read(dir.join("err")).unwrap(),
-        )
+        let paths = Paths::with_database(self.home(), self.home().join(".taskmem/memory.sqlite3"));
+        let result = hook_with_terminal(host, input, &paths, |name| {
+            interactive_host(
+                name,
+                [
+                    Some(Process {
+                        args: std::iter::once(program)
+                            .chain(flags.split_whitespace())
+                            .map(str::to_string)
+                            .collect(),
+                        tty: 1,
+                    }),
+                    Some(Process {
+                        args: vec!["/bin/sh".into()],
+                        tty: 1,
+                    }),
+                ],
+            )
+        });
+        self.normalize(0, result.stdout.as_bytes(), result.stderr.as_bytes())
     }
 
     /// The stored notes, oldest first, without timestamps or vectors.
@@ -283,6 +257,75 @@ fn reply(n: usize, tail: &str) -> String {
 }
 
 #[test]
+fn temporary_checkout_writes_only_to_an_explicitly_selected_store() {
+    let w = World::new();
+    let event = json!({"hook_event_name":"Stop", "cwd":w.repo, "session_id":"s", "turn_id":"t",
+        "source":"interactive", "last_assistant_message":reply(350, "result")});
+    let input = w.base.join("event.json");
+    fs::write(&input, event.to_string()).unwrap();
+    let invoke = |args: &[&str], db: Option<&str>, allow: Option<&str>| {
+        let mut cmd = Command::new(HARNESS);
+        w.env(&mut cmd);
+        cmd.env_remove("TASKMEM_ALLOW_TMP");
+        if let Some(db) = db {
+            cmd.env("TASKMEM_DB", db);
+        }
+        if let Some(allow) = allow {
+            cmd.env("TASKMEM_ALLOW_TMP", allow);
+        }
+        cmd.args(args)
+            .current_dir(&w.repo)
+            .stdin(fs::File::open(&input).unwrap())
+            .output()
+            .unwrap()
+    };
+    let default = w.home().join(".taskmem/memory.sqlite3");
+    for allow in [None, Some("0")] {
+        assert!(invoke(&["lcode"], None, allow).status.success());
+        for verb in ["mcp", "profile", "lcode-replies"] {
+            let result = invoke(&[verb], None, allow);
+            assert!(!result.status.success(), "{verb}");
+            assert!(String::from_utf8_lossy(&result.stderr).contains("TASKMEM_DB"));
+        }
+        assert!(!default.exists());
+    }
+    fs::write(
+        &input,
+        prompt(&w, "s", "p", "You may push in this repository.").to_string(),
+    )
+    .unwrap();
+    assert!(invoke(&["lcode"], None, None).status.success());
+    assert!(!default.exists());
+    fs::write(&input, event.to_string()).unwrap();
+    assert!(invoke(&["lcode"], Some(":memory:"), None).status.success());
+    assert!(!w.repo.join(":memory:").exists());
+    assert!(
+        invoke(&["lcode"], Some("custom.sqlite"), None)
+            .status
+            .success()
+    );
+    assert!(!default.exists());
+    let count = |db| {
+        rusqlite::Connection::open_with_flags(db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+            .unwrap()
+            .query_row("SELECT COUNT(*) FROM events", [], |row| {
+                row.get::<_, i64>(0)
+            })
+            .unwrap()
+    };
+    assert_eq!(count(w.repo.join("custom.sqlite")), 1);
+    assert!(invoke(&["lcode"], None, Some("1")).status.success());
+    assert_eq!(count(default.clone()), 1);
+
+    let mut second = event;
+    second["turn_id"] = json!("another");
+    fs::write(&input, second.to_string()).unwrap();
+    // An already initialized home database must also remain untouched.
+    assert!(invoke(&["lcode"], None, None).status.success());
+    assert_eq!(count(default), 1);
+}
+
+#[test]
 fn prompt_events_record_scoped_profiles() {
     let w = World::new();
     let feed =
@@ -355,7 +398,7 @@ fn prompt_events_record_scoped_profiles() {
             event = json!({"hook_event_name": "beforeSubmitPrompt", "conversation_id": "c",
                 "generation_id": "g", "workspace_roots": [w.repo], "prompt": "You may commit in this repository."});
         }
-        let out = feed(host, &event);
+        let out = w.interactive("sh", "", host, event.to_string().as_bytes());
         let expected = if host == "cursor" {
             "{\"continue\":true}\n"
         } else {
@@ -483,15 +526,23 @@ fn final_replies_are_saved_deduplicated_and_truncated() {
         outside["cwd"] = json!(w.outside);
         w.run(&[host], &w.repo, Some(outside.to_string().as_bytes()));
     }
+    let progress = "Waiting for the remaining 5 seats. ".repeat(8);
+    assert!(progress.len() > 200);
     w.run(
-        &["claude"],
+        &["lcode"],
         &w.repo,
-        Some(stop("s9", Some("t"), &reply(300, "")).as_bytes()),
+        Some(stop("s4", Some("pending"), &progress).as_bytes()),
+    );
+    w.interactive(
+        "sh",
+        "",
+        "claude",
+        stop("s9", Some("t"), &reply(300, "")).as_bytes(),
     );
     let cursor = json!({"hook_event_name": "afterAgentResponse", "conversation_id": "c",
         "generation_id": "g", "workspace_roots": [w.repo], "text": reply(300, "")});
     assert_eq!(
-        w.run(&["cursor"], &w.repo, Some(cursor.to_string().as_bytes()))
+        w.interactive("sh", "", "cursor", cursor.to_string().as_bytes())
             .stdout,
         "{\"continue\":true}\n"
     );
@@ -532,9 +583,6 @@ fn final_replies_are_saved_deduplicated_and_truncated() {
 
 #[test]
 fn interactive_hosts_capture_prompts_and_replies() {
-    if !detached_terminal() {
-        return;
-    }
     let w = World::new();
     let push = |turn: &str| prompt(&w, "s1", turn, "You may push in this repository.").to_string();
     let out = w.interactive("claude", "", "claude", push("t1").as_bytes());
@@ -608,7 +656,12 @@ fn lcode_attachments_and_replies_work() {
     let threads = json!([
         lcode_thread(&w, "thread-a", 1_000, &reply(400, " A")),
         lcode_thread(&w, "thread-b", 2_000, &reply(400, " B")),
-        lcode_thread(&w, "thread-c", 3_000, "Too short."),
+        lcode_thread(
+            &w,
+            "thread-c",
+            3_000,
+            &"Waiting for the remaining workers. ".repeat(9)
+        ),
     ]);
     fs::write(w.bin.join("threads.json"), threads.to_string()).unwrap();
     let attached = w.run(&["attach-lcode", "thread-a"], &w.repo, None);
@@ -1175,5 +1228,76 @@ fn installed_commands_run_the_harness() {
     assert_eq!(
         String::from_utf8_lossy(&out.stdout),
         "{\"continue\":true}\n"
+    );
+}
+
+#[test]
+fn shell_installer_retries_build_and_registration_independently() {
+    let tmp = tempfile::tempdir().unwrap();
+    let bin = tmp.path().join("bin");
+    fs::create_dir(&bin).unwrap();
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/install.sh");
+    let prefix = tmp.path().join("task mem's prefix");
+    let log = tmp.path().join("builds");
+    write_executable(
+        &bin.join("cargo"),
+        br#"#!/bin/sh
+case "$1" in
+    metadata) exit 0 ;;
+    install) echo build >> "$BUILD_LOG" ;;
+    *) exit 2 ;;
+esac
+while [ "$1" != --root ]; do shift; done
+mkdir -p "$2/bin"
+touch "$2/bin/taskmem" "$2/bin/taskmem-harness"
+chmod +x "$2"/bin/*
+exit "$BUILD_RC"
+"#,
+    );
+    write_executable(
+        &bin.join("codex"),
+        br#"#!/bin/sh
+case "$2" in get) exit 1 ;; add) exit "$REGISTER_RC" ;; *) exit 2 ;; esac
+"#,
+    );
+    let install = |build_rc, register_rc, namespace: &str| {
+        Command::new("sh")
+            .arg(&script)
+            .current_dir(tmp.path())
+            .args([
+                "--prefix",
+                "~/task mem's prefix",
+                "--register-codex",
+                "test",
+                "--namespace",
+                namespace,
+            ])
+            .env_clear()
+            .env("HOME", tmp.path())
+            .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+            .env("BUILD_LOG", &log)
+            .env("BUILD_RC", build_rc)
+            .env("REGISTER_RC", register_rc)
+            .output()
+            .unwrap()
+    };
+    assert!(!install("1", "0", "fixture").status.success());
+    assert!(!prefix.exists());
+    assert!(!install("0", "1", "fixture").status.success());
+    assert!(prefix.join("bin/taskmem").is_file());
+    assert!(!prefix.join("codex-server-name.txt").exists());
+    assert!(!install("0", "0", "different-request").status.success());
+    assert!(
+        install("1", "0", "fixture").status.success(),
+        "retry needs no build"
+    );
+    assert_eq!(
+        fs::read_to_string(prefix.join("codex-server-name.txt")).unwrap(),
+        "test\n"
+    );
+    assert_eq!(fs::read_to_string(&log).unwrap(), "build\nbuild\n");
+    assert!(
+        !install("0", "0", "fixture").status.success(),
+        "existing install is preserved"
     );
 }

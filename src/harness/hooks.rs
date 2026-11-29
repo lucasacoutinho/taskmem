@@ -37,19 +37,47 @@ pub const MAX_EVENT_BYTES: usize = 1024 * 1024;
 pub struct Paths {
     pub home: PathBuf,
     pub db: PathBuf,
+    pub(crate) allow_tmp: bool,
 }
 
 impl Paths {
     pub fn new(home: PathBuf) -> Self {
         let db = home.join(".taskmem").join("memory.sqlite3");
-        Self { home, db }
+        Self {
+            home,
+            db,
+            allow_tmp: false,
+        }
+    }
+
+    /// Use an explicitly selected store, including for temporary checkouts.
+    pub fn with_database(home: PathBuf, db: PathBuf) -> Self {
+        Self {
+            home,
+            db,
+            allow_tmp: true,
+        }
     }
 
     /// The paths of the current user, from `HOME` as Python's `Path.home()` reads it.
     pub fn from_env() -> StoreResult<Self> {
-        std::env::home_dir()
-            .map(Self::new)
-            .ok_or_else(|| StoreError::invalid("could not resolve the home directory"))
+        let home = std::env::home_dir()
+            .ok_or_else(|| StoreError::invalid("could not resolve the home directory"))?;
+        if let Some(db) = std::env::var_os("TASKMEM_DB") {
+            if db.is_empty() {
+                return Err(StoreError::invalid("TASKMEM_DB must name a database"));
+            }
+            let db = PathBuf::from(db);
+            let db = match db.strip_prefix("~") {
+                Ok(relative) => home.join(relative),
+                Err(_) if db == Path::new(":memory:") => db,
+                Err(_) => std::path::absolute(db)?,
+            };
+            return Ok(Self::with_database(home, db));
+        }
+        let mut paths = Self::new(home);
+        paths.allow_tmp = std::env::var_os("TASKMEM_ALLOW_TMP").is_some_and(|v| v == "1");
+        Ok(paths)
     }
 
     pub fn open(&self, namespace: &str, owner: Option<&str>) -> StoreResult<Store> {
@@ -125,7 +153,7 @@ pub fn parse_json(raw: &[u8]) -> StoreResult<Value> {
 // Interactive sessions
 
 /// One ancestor process: its arguments and its controlling terminal number.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Deserialize)]
 pub struct Process {
     pub args: Vec<String>,
     pub tty: i64,
@@ -154,27 +182,37 @@ pub fn interactive_host(host: &str, ancestors: impl IntoIterator<Item = Option<P
         let Some(Process { args, tty }) = process else {
             return false;
         };
-        if args
-            .iter()
-            .take(6)
-            .any(|a| a.ends_with("/lcode/packages/cli/src/main.ts"))
+        // Node-based installs name the host in the script argument. Native installs use argv[0].
+        let paths: Vec<_> = args.iter().take(6).map(|a| a.replace('\\', "/")).collect();
+        let basename = |p: &str| p.rsplit('/').next().unwrap_or("").to_ascii_lowercase();
+        let first = paths.first().map_or("", String::as_str);
+        let program = basename(first);
+        let program = program.strip_suffix(".exe").unwrap_or(&program);
+        if program == "lcode"
+            || paths
+                .iter()
+                .any(|p| p.ends_with("/lcode/packages/cli/src/main.ts"))
         {
             return false;
         }
-        let first = args.first().map_or("", String::as_str);
-        let program = Path::new(first)
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
+        let script = if matches!(program, "node" | "bun") {
+            paths.get(1).map_or("", String::as_str)
+        } else {
+            first
+        };
         let matches = program == host
-            || (host == "claude" && first.contains("/share/claude/versions/"))
-            || (host == "cursor"
-                && (program == "agent"
-                    || program == "cursor-agent"
-                    || args
-                        .iter()
-                        .take(3)
-                        .any(|a| a.contains("/cursor-agent/versions/"))));
+            || match host {
+                "claude" => {
+                    script.contains("/share/claude/versions/")
+                        || script.ends_with("/@anthropic-ai/claude-code/cli.js")
+                }
+                "codex" => script.ends_with("/@openai/codex/bin/codex.js"),
+                "cursor" => {
+                    matches!(program, "agent" | "cursor-agent")
+                        || script.contains("/cursor-agent/versions/")
+                }
+                _ => false,
+            };
         if matches {
             if args
                 .iter()
@@ -189,28 +227,52 @@ pub fn interactive_host(host: &str, ancestors: impl IntoIterator<Item = Option<P
     interactive
 }
 
-/// Exclude delegated, RPC, SDK and print-mode prompts from automatic writes. Linux only.
+/// Exclude delegated, RPC, SDK and print-mode prompts from automatic writes.
 pub fn standalone_terminal(host: &str) -> bool {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     {
-        interactive_host(host, LinuxAncestors::new())
+        interactive_host(host, UnixAncestors::new())
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
+    {
+        windows_ancestors().is_some_and(|a| interactive_host(host, a.into_iter().map(Some)))
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     {
         let _ = host;
         false
     }
 }
 
-/// The ancestors of this process from `/proc`, nearest first, ending before PID 1.
-#[cfg(target_os = "linux")]
-struct LinuxAncestors {
+#[cfg(windows)]
+fn windows_ancestors() -> Option<Vec<Process>> {
+    use std::{os::windows::process::CommandExt, process::Command, time::Duration};
+    let powershell = PathBuf::from(std::env::var_os("SystemRoot")?)
+        .join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
+    let mut command = Command::new(powershell);
+    command
+        .creation_flags(0x08000000) // CREATE_NO_WINDOW: the probe can attach to each ancestor.
+        .args([
+            "-NoLogo",
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            include_str!("windows-ancestors.ps1"),
+        ]);
+    let mut out = Vec::new();
+    attached::run_bounded(&mut command, Duration::from_secs(8), 1024 * 1024, &mut out).ok()?;
+    serde_json::from_slice(&out).ok()
+}
+
+/// The ancestors of this process, nearest first, ending before PID 1.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+struct UnixAncestors {
     pid: i64,
     failed: bool,
 }
 
-#[cfg(target_os = "linux")]
-impl LinuxAncestors {
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+impl UnixAncestors {
     fn new() -> Self {
         Self {
             pid: i64::from(std::os::unix::process::parent_id()),
@@ -218,6 +280,7 @@ impl LinuxAncestors {
         }
     }
 
+    #[cfg(target_os = "linux")]
     fn read(pid: i64) -> Option<(Process, i64)> {
         let proc = PathBuf::from("/proc").join(pid.to_string());
         let raw = std::fs::read(proc.join("cmdline")).ok()?;
@@ -234,10 +297,50 @@ impl LinuxAncestors {
         let tty = fields.get(4)?.parse().ok()?;
         Some((Process { args, tty }, parent))
     }
+
+    #[cfg(target_os = "macos")]
+    fn read(pid: i64) -> Option<(Process, i64)> {
+        use std::process::Command;
+        let report = Command::new("/bin/ps")
+            .args([
+                "-p",
+                &pid.to_string(),
+                "-o",
+                "ppid=",
+                "-o",
+                "tty=",
+                "-o",
+                "uid=",
+                "-o",
+                "comm=",
+            ])
+            .output()
+            .ok()?;
+        if !report.status.success() {
+            return None;
+        }
+        let fields = std::str::from_utf8(&report.stdout).ok()?;
+        let mut fields = fields.split_whitespace();
+        let parent = fields.next()?.parse().ok()?;
+        let tty = i64::from(!matches!(fields.next()?, "??" | "?" | "-"));
+        let uid = fields.next()?;
+        let executable = fields.collect::<Vec<_>>().join(" ");
+        // Terminal login and SSH sessions can have a system-owned ancestor whose argv is
+        // inaccessible to this user. Its known executable identity is sufficient here.
+        let args = macos_argv(pid.try_into().ok()?).or_else(|| {
+            (uid == "0"
+                && matches!(
+                    executable.as_str(),
+                    "/usr/bin/login" | "/usr/sbin/sshd" | "/usr/libexec/sshd-session"
+                ))
+            .then(|| vec![executable])
+        })?;
+        Some((Process { args, tty }, parent))
+    }
 }
 
-#[cfg(target_os = "linux")]
-impl Iterator for LinuxAncestors {
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+impl Iterator for UnixAncestors {
     type Item = Option<Process>;
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -255,6 +358,70 @@ impl Iterator for LinuxAncestors {
             }
         }
     }
+}
+
+// Darwin KERN_PROCARGS2 returns argc, the executable path, padding, then NUL-separated argv.
+#[cfg(target_os = "macos")]
+fn macos_argv(pid: i32) -> Option<Vec<String>> {
+    use std::ffi::c_void;
+    unsafe extern "C" {
+        fn sysctl(
+            name: *mut i32,
+            namelen: u32,
+            oldp: *mut c_void,
+            oldlenp: *mut usize,
+            newp: *mut c_void,
+            newlen: usize,
+        ) -> i32;
+    }
+    let mut mib = [1, 49, pid]; // CTL_KERN, KERN_PROCARGS2
+    let mut len = 0usize;
+    // Both calls use a live MIB and length. The second supplies exactly the probed buffer size.
+    if unsafe {
+        sysctl(
+            mib.as_mut_ptr(),
+            3,
+            std::ptr::null_mut(),
+            &mut len,
+            std::ptr::null_mut(),
+            0,
+        )
+    } != 0
+        || len > 4 * 1024 * 1024
+    {
+        return None;
+    }
+    let mut buf = vec![0u8; len];
+    if unsafe {
+        sysctl(
+            mib.as_mut_ptr(),
+            3,
+            buf.as_mut_ptr().cast(),
+            &mut len,
+            std::ptr::null_mut(),
+            0,
+        )
+    } != 0
+    {
+        return None;
+    }
+    darwin_arguments(buf.get(..len)?)
+}
+
+#[cfg(any(target_os = "macos", test))]
+fn darwin_arguments(buf: &[u8]) -> Option<Vec<String>> {
+    let argc = usize::try_from(i32::from_ne_bytes(buf.get(..4)?.try_into().ok()?)).ok()?;
+    let tail = buf.get(4..)?;
+    let tail = tail.get(tail.iter().position(|&b| b == 0)?..)?;
+    let start = tail.iter().position(|&b| b != 0)?;
+    let mut args = Vec::new();
+    let mut rest = &tail[start..];
+    for _ in 0..argc {
+        let end = rest.iter().position(|&b| b == 0)?;
+        args.push(String::from_utf8_lossy(&rest[..end]).into_owned());
+        rest = &rest[end + 1..];
+    }
+    Some(args)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -296,11 +463,14 @@ fn subagent(event: &Map<String, Value>) -> bool {
 }
 
 /// The repository root of an event's working directory.
-fn event_root(cwd: &str) -> StoreResult<Option<PathBuf>> {
+fn event_root(cwd: &str, paths: &Paths) -> StoreResult<Option<PathBuf>> {
     if cwd.contains('\0') {
         return Err(StoreError::invalid("embedded null byte"));
     }
-    Ok(attached::git_root(Path::new(cwd)))
+    let cwd = Path::new(cwd);
+    Ok(attached::git_root(cwd).filter(|r| {
+        paths.allow_tmp || !(attached::temporary_workspace(cwd) || attached::temporary_workspace(r))
+    }))
 }
 
 /// Interpret a prompt-submit event. `None` when the event is not an interactive user prompt.
@@ -308,6 +478,15 @@ pub fn capture(
     host: &str,
     event: &Map<String, Value>,
     paths: &Paths,
+) -> StoreResult<Option<Value>> {
+    capture_with_terminal(host, event, paths, &standalone_terminal)
+}
+
+fn capture_with_terminal(
+    host: &str,
+    event: &Map<String, Value>,
+    paths: &Paths,
+    terminal: &impl Fn(&str) -> bool,
 ) -> StoreResult<Option<Value>> {
     let (cwd, session, turn, name) = if host == "cursor" {
         let Some(root) = cursor_root(event) else {
@@ -345,10 +524,10 @@ pub fn capture(
     if host == "omp" && text(event, "source") != Some("interactive") {
         return Ok(None);
     }
-    if PROCESS_HOSTS.contains(&host) && !standalone_terminal(host) {
+    if PROCESS_HOSTS.contains(&host) && !terminal(host) {
         return Ok(None);
     }
-    let Some(root) = event_root(cwd)? else {
+    let Some(root) = event_root(cwd, paths)? else {
         return Ok(None);
     };
     let (repo, known) = repository_settings(&paths.home, Some(&root))?;
@@ -404,6 +583,15 @@ pub fn handoff(
     event: &Map<String, Value>,
     paths: &Paths,
 ) -> StoreResult<Option<Value>> {
+    handoff_with_terminal(host, event, paths, &standalone_terminal)
+}
+
+fn handoff_with_terminal(
+    host: &str,
+    event: &Map<String, Value>,
+    paths: &Paths,
+    terminal: &impl Fn(&str) -> bool,
+) -> StoreResult<Option<Value>> {
     let (reply, session, cwd, turn) = if host == "cursor" {
         let root = cursor_root(event);
         if text(event, "hook_event_name") != Some("afterAgentResponse") || root.is_none() {
@@ -436,18 +624,18 @@ pub fn handoff(
         return Ok(None);
     }
     let reply = strip(reply);
-    if reply.chars().count() < HANDOFF_MIN {
+    if !attached::capture_reply(reply) {
         return Ok(None);
     }
     let interactive = if PROCESS_HOSTS.contains(&host) {
-        standalone_terminal(host)
+        terminal(host)
     } else {
         text(event, "source") == Some("interactive")
     };
     if !interactive {
         return Ok(None);
     }
-    let Some(root) = event_root(cwd)? else {
+    let Some(root) = event_root(cwd, paths)? else {
         return Ok(None);
     };
     // A host that does not name the turn is retried with the same reply text.
@@ -515,6 +703,16 @@ pub struct HookOutput {
 /// Handle one hook event for `host`. `input` is what the host piped, at most one byte past
 /// [`MAX_EVENT_BYTES`]. A failure never changes the host-facing output, only adds a diagnostic.
 pub fn hook(host: &str, input: &[u8], paths: &Paths) -> HookOutput {
+    hook_with_terminal(host, input, paths, standalone_terminal)
+}
+
+/// Dispatch with a supplied host-process probe. The binary always uses the system ancestry.
+pub fn hook_with_terminal(
+    host: &str,
+    input: &[u8],
+    paths: &Paths,
+    terminal: impl Fn(&str) -> bool,
+) -> HookOutput {
     let mut note = String::new();
     let mut failure = None;
     if input.len() <= MAX_EVENT_BYTES {
@@ -526,14 +724,14 @@ pub fn hook(host: &str, input: &[u8], paths: &Paths) -> HookOutput {
                     .iter()
                     .any(|r| name.and_then(Value::as_str) == Some(r))
                 {
-                    match handoff(host, &event, paths) {
+                    match handoff_with_terminal(host, &event, paths, &terminal) {
                         Err(e) => failure = Some(e),
                         // Codex and Claude Code read a Stop hook's stdout as a decision.
                         Ok(_) if host != "cursor" => return HookOutput::default(),
                         Ok(_) => {}
                     }
                 } else if PROMPT_HOSTS.contains(&host) {
-                    match capture(host, &event, paths) {
+                    match capture_with_terminal(host, &event, paths, &terminal) {
                         Ok(result) => {
                             note = context(result.as_ref(), host == "codex" || host == "claude");
                         }
@@ -591,6 +789,9 @@ pub fn refresh_lcode_replies(root: &Path, paths: &Paths) {
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
+    if std::env::var_os("TASKMEM_DB").is_some() {
+        command.env("TASKMEM_DB", &paths.db);
+    }
     if let Some(dir) = exe.parent() {
         command.current_dir(dir);
     }
@@ -663,6 +864,52 @@ mod tests {
         ));
         assert!(!interactive_host("codex", [proc(&["claude"], 3)]));
         assert!(!interactive_host("codex", std::iter::empty()));
+    }
+
+    #[test]
+    fn darwin_args_keep_spaces_and_empty_arguments_and_stop_at_argc() {
+        let data = [
+            3i32.to_ne_bytes().as_slice(),
+            b"/opt/host\0\0claude\0two words\0\0PATH=/bin\0",
+        ]
+        .concat();
+        assert_eq!(
+            darwin_arguments(&data).unwrap(),
+            ["claude", "two words", ""]
+        );
+        assert!(darwin_arguments(&data[..12]).is_none());
+    }
+
+    #[test]
+    fn native_windows_and_node_installs_follow_terminal_and_mode_checks() {
+        for (host, args) in [
+            ("codex", vec![r"C:\Program Files\OpenAI\Codex.EXE"]),
+            (
+                "claude",
+                vec![
+                    r"C:\bin\node.exe",
+                    r"C:\npm\@anthropic-ai\claude-code\cli.js",
+                ],
+            ),
+            ("cursor", vec![r"C:\bin\Cursor-Agent.EXE"]),
+            (
+                "codex",
+                vec![
+                    "node",
+                    "/opt/homebrew/lib/node_modules/@openai/codex/bin/codex.js",
+                ],
+            ),
+        ] {
+            assert!(interactive_host(host, [proc(&args, 1)]));
+            assert!(!interactive_host(host, [proc(&args, 0)]));
+            assert!(!interactive_host(
+                host,
+                [proc(&args, 1), proc(&[r"C:\bin\lcode.exe"], 1)]
+            ));
+            let mut print = args;
+            print.push("--headless");
+            assert!(!interactive_host(host, [proc(&print, 1)]));
+        }
     }
 
     #[test]
