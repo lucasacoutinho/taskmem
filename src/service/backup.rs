@@ -7,10 +7,7 @@ use crate::{
     platform::locks::ExclusiveFile,
     storage::{
         arena,
-        io::{
-            filesystem::SidecarDir,
-            sqlite::{self, OpenMode},
-        },
+        io::{filesystem::SidecarDir, sqlite},
     },
 };
 use rusqlite::Connection;
@@ -62,6 +59,8 @@ struct ActiveModel {
 struct Manifest {
     format: String,
     version: u32,
+    #[serde(default)]
+    schema_version: Option<i32>,
     files: Vec<Entry>,
     source_events: u64,
     source_export_sha256: String,
@@ -81,11 +80,49 @@ fn lower_hex(s: &str, len: usize) -> bool {
         && s.bytes()
             .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
 }
+fn inspect_source(path: &Path, write: bool) -> StoreResult<Connection> {
+    use rusqlite::OpenFlags as F;
+    if !path.metadata()?.is_file() {
+        return Err(StoreError::not_found("expected an existing database file"));
+    }
+    let flags = if write {
+        F::SQLITE_OPEN_READ_WRITE
+    } else {
+        F::SQLITE_OPEN_READ_ONLY
+    };
+    let conn = Connection::open_with_flags(
+        path,
+        flags | F::SQLITE_OPEN_NOFOLLOW | F::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    conn.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA busy_timeout=15000")?;
+    crate::storage::schema::inspect(&conn)?;
+    Ok(conn)
+}
+fn schema_version(c: &Connection) -> StoreResult<i32> {
+    Ok(c.pragma_query_value(None, "user_version", |r| r.get(0))?)
+}
+fn has_table(c: &Connection, table: &str) -> StoreResult<bool> {
+    Ok(c.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name=? AND type='table')",
+        [table],
+        |r| r.get(0),
+    )?)
+}
 fn source_export(c: &Connection) -> StoreResult<(u64, String)> {
-    let mut stmt=c.prepare("SELECT e.namespace,e.id,e.seq,e.text,e.kind,e.fact_key,e.source,e.tags,e.pinned,e.event_time,e.created_at,e.supersedes,(e.kind!='fact' OR f.event_id IS e.id)
-        FROM events e
-        LEFT JOIN facts f ON e.namespace=f.namespace AND e.fact_key=f.fact_key
-        ORDER BY e.namespace,e.seq")?;
+    if !has_table(c, "events")? {
+        return Ok((0, sha256_hex(&[])));
+    }
+    let (namespace, join, scope) = if schema_version(c)? >= 5 {
+        (
+            "n.name",
+            "JOIN namespaces n ON n.id=e.namespace_id",
+            "namespace_id",
+        )
+    } else {
+        ("e.namespace", "", "namespace")
+    };
+    let mut stmt=c.prepare(&format!("SELECT {namespace},e.id,e.seq,e.text,e.kind,e.fact_key,e.source,e.tags,e.pinned,e.event_time,e.created_at,e.supersedes,(e.kind!='fact' OR f.event_id IS e.id)
+        FROM events e {join} LEFT JOIN facts f ON e.{scope}=f.{scope} AND e.fact_key=f.fact_key ORDER BY {namespace},e.seq"))?;
     let mut rows = stmt.query([])?;
     let mut h = Sha256::new();
     let mut n = 0;
@@ -113,10 +150,15 @@ fn source_export(c: &Connection) -> StoreResult<(u64, String)> {
 }
 fn arena_names(c: &Connection) -> StoreResult<BTreeMap<String, String>> {
     let mut names = BTreeMap::new();
-    for ns in c
-        .prepare("SELECT DISTINCT namespace FROM finite_models WHERE slot_index IS NOT NULL")?
-        .query_map([], |r| r.get::<_, String>(0))?
-    {
+    if !crate::storage::schema::columns(c, "finite_models")?.contains("slot_index") {
+        return Ok(names);
+    }
+    let sql = if schema_version(c)? >= 5 {
+        "SELECT DISTINCT n.name FROM finite_models m JOIN namespaces n ON n.id=m.namespace_id WHERE slot_index IS NOT NULL"
+    } else {
+        "SELECT DISTINCT namespace FROM finite_models WHERE slot_index IS NOT NULL"
+    };
+    for ns in c.prepare(sql)?.query_map([], |r| r.get::<_, String>(0))? {
         arena::ensure_supported()?;
         let ns = ns?;
         if names.insert(arena::filename(&ns), ns).is_some() {
@@ -148,7 +190,21 @@ fn acquire(c: &Connection, db: Option<&Path>) -> StoreResult<Locks> {
     Ok(locks)
 }
 fn active_models(c: &Connection, locks: &Locks) -> StoreResult<Vec<ActiveModel>> {
-    let mut stmt=c.prepare("SELECT namespace,name,family,version,bits,payload,last_request,slot_index FROM finite_models ORDER BY namespace,name")?;
+    let cols = crate::storage::schema::columns(c, "finite_models")?;
+    if cols.is_empty() {
+        return Ok(vec![]);
+    }
+    let slot = if cols.contains("slot_index") {
+        "slot_index"
+    } else {
+        "NULL"
+    };
+    let (ns, join) = if schema_version(c)? >= 5 {
+        ("n.name", "JOIN namespaces n ON n.id=m.namespace_id")
+    } else {
+        ("m.namespace", "")
+    };
+    let mut stmt=c.prepare(&format!("SELECT {ns},m.name,family,version,bits,payload,last_request,{slot} FROM finite_models m {join} ORDER BY {ns},m.name"))?;
     let mut rows = stmt.query([])?;
     let mut models = vec![];
     let mut slots = BTreeSet::new();
@@ -326,10 +382,29 @@ fn finish(
         .map_err(|e| StoreError::from(e).with_unknown_outcome())?;
     Ok(json!({"directory":dest,"manifest_sha256":hash}))
 }
+fn private_file(path: &Path) -> io::Result<File> {
+    let mut options = File::options();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path)
+}
 fn staged_image(source: &Connection, root: &Path, locks: &Locks) -> StoreResult<Vec<Entry>> {
     let db = root.join(DB);
+    drop(private_file(&db)?);
     let mut image = Connection::open(&db)?;
-    sqlite::online_backup(source, &mut image)?;
+    if source.is_autocommit() {
+        sqlite::online_backup(source, &mut image)?;
+    } else {
+        rusqlite::backup::Backup::new(source, &mut image)?.run_to_completion(
+            256,
+            std::time::Duration::from_millis(1),
+            None,
+        )?;
+    }
     let journal: String =
         image.pragma_update_and_check(None, "journal_mode", "DELETE", |r| r.get(0))?;
     if journal != "delete" {
@@ -377,7 +452,12 @@ fn verify_image(root: &Path, m: &Manifest) -> StoreResult<()> {
             "expected a standalone SQLite rollback-journal image",
         ));
     }
-    let c = sqlite::open(&db, OpenMode::ReadOnlyExisting, "default")?;
+    let c = inspect_source(&db, false)?;
+    if let Some(version) = m.schema_version
+        && version != schema_version(&c)?
+    {
+        return Err(invalid("backup schema version mismatch"));
+    }
     let integrity: String = c.query_row("PRAGMA integrity_check", [], |r| r.get(0))?;
     if integrity != "ok" {
         return Err(invalid("SQLite integrity check failed"));
@@ -420,6 +500,7 @@ fn capture(source: &Connection, db: Option<&Path>, dest: &Path) -> StoreResult<V
     let manifest = Manifest {
         format: "taskmem-backup".into(),
         version: 1,
+        schema_version: Some(schema_version(source)?),
         files,
         source_events,
         source_export_sha256,
@@ -447,10 +528,16 @@ fn capture(source: &Connection, db: Option<&Path>, dest: &Path) -> StoreResult<V
 }
 pub fn backup(db_path: &Path, dest_dir: &Path) -> StoreResult<Value> {
     // Validate without migrations before acquiring a writer or touching the destination.
-    let source = sqlite::open(db_path, OpenMode::ReadOnlyExisting, "default")?;
+    let source = inspect_source(db_path, false)?;
     let db = db_path.canonicalize()?;
     let dest = resolve_dest(dest_dir, Some(&sidecars(&db)))?;
-    let mut writer = sqlite::open(&db, OpenMode::ReadWriteExisting, "default")?;
+    let view = source.unchecked_transaction()?;
+    crate::storage::schema::inspect(&view)?;
+    if arena_names(&view)?.is_empty() {
+        return capture(&view, Some(&db), &dest);
+    }
+    drop(view);
+    let mut writer = inspect_source(&db, true)?;
     #[cfg(feature = "failpoints")]
     let _inverted = if crate::platform::failpoints::mutation(
         crate::platform::failpoints::Mutation::InvertLocks,
@@ -689,7 +776,7 @@ pub fn restore(backup_dir: &Path, dest_dir: &Path, manifest_sha256: &str) -> Sto
                 .regular(entry.path.rsplit('/').next().unwrap())?
         };
         let path = stage.path().join(&entry.path);
-        let mut output = File::create_new(&path)?;
+        let mut output = private_file(&path)?;
         let bytes = io::copy(&mut file, &mut output)?;
         drop(output);
         if bytes != entry.bytes || file_hash(&mut File::open(path)?)?.1 != entry.sha256 {
@@ -718,4 +805,263 @@ pub fn restore(backup_dir: &Path, dest_dir: &Path, manifest_sha256: &str) -> Sto
         &dest,
         manifest_sha256.to_owned(),
     )
+}
+
+// The format fixes the table and column order at schema 5. Blob and binary64
+// cells carry their exact bytes, including the signed-zero bit.
+const ARCHIVE_TABLES: &[&str] = &[
+    "namespaces",
+    "events",
+    "event_vector_overrides",
+    "facts",
+    "fact_edits",
+    "summaries",
+    "read_counts",
+    "recall_feedback_v1",
+    "namespace_state",
+    "finite_models",
+    "lcode_threads",
+    "lcode_retrieval",
+    "lcode_checks",
+    "lcode_replies",
+    "profile_turns",
+    "sqlite_sequence",
+];
+
+#[derive(Serialize, Deserialize)]
+#[serde(untagged)]
+enum Cell {
+    Null,
+    Integer(i64),
+    Text(String),
+    Blob { blob: String },
+    Real { binary64: String },
+}
+impl Cell {
+    fn read(row: &rusqlite::Row, i: usize) -> StoreResult<Self> {
+        use rusqlite::types::ValueRef::*;
+        Ok(match row.get_ref(i)? {
+            Null => Self::Null,
+            Integer(x) => Self::Integer(x),
+            Real(x) => Self::Real {
+                binary64: format!("{:016x}", x.to_bits()),
+            },
+            Text(_) => Self::Text(row.get(i)?),
+            Blob(b) => Self::Blob {
+                blob: hex::encode(b),
+            },
+        })
+    }
+    fn into_sql(self) -> StoreResult<rusqlite::types::Value> {
+        use rusqlite::types::Value;
+        Ok(match self {
+            Self::Null => Value::Null,
+            Self::Integer(x) => Value::Integer(x),
+            Self::Text(x) => Value::Text(x),
+            Self::Blob { blob } => {
+                Value::Blob(hex::decode(blob).map_err(|_| invalid("invalid archive blob"))?)
+            }
+            Self::Real { binary64 } => Value::Real(f64::from_bits(
+                u64::from_str_radix(&binary64, 16)
+                    .map_err(|_| invalid("invalid archive binary64"))?,
+            )),
+        })
+    }
+}
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LogicalArchive {
+    format: String,
+    schema_version: i32,
+    tables: BTreeMap<String, Vec<Vec<Cell>>>,
+    arenas: BTreeMap<String, String>,
+}
+
+impl Store {
+    /// Write a logical archive from one pinned SQLite view and locked authoritative arenas.
+    pub fn export_archive(&self, path: &Path) -> StoreResult<Value> {
+        use crate::features::digest::{canonical_json, json_digest};
+        let mut tx = self.raw_conn().unchecked_transaction()?;
+        // A promoted register may advance without changing its SQLite payload. Hold
+        // the same writer-before-arena reservation as a coordinated physical backup.
+        let mut writer;
+        let reservation = if arena_names(&tx)?.is_empty() {
+            None
+        } else {
+            drop(tx);
+            writer = inspect_source(
+                self.path()
+                    .ok_or_else(|| invalid("missing arena database"))?,
+                true,
+            )?;
+            let reservation = sqlite::writer(&mut writer)?;
+            tx = self.raw_conn().unchecked_transaction()?;
+            Some(reservation)
+        };
+        let locks = acquire(&tx, self.path())?;
+        active_models(&tx, &locks)?;
+        let mut tables = BTreeMap::new();
+        for &table in ARCHIVE_TABLES {
+            let mut stmt = tx.prepare(&format!("SELECT * FROM {table} ORDER BY rowid"))?;
+            let width = stmt.column_count();
+            let mut cursor = stmt.query([])?;
+            let mut data = Vec::new();
+            while let Some(row) = cursor.next()? {
+                data.push(
+                    (0..width)
+                        .map(|i| Cell::read(row, i))
+                        .collect::<StoreResult<_>>()?,
+                );
+            }
+            tables.insert(table.to_owned(), data);
+        }
+        let mut arenas = BTreeMap::new();
+        for (name, locked) in &locks.0 {
+            let mut bytes = Vec::new();
+            locked.file().read_to_end(&mut bytes)?;
+            arenas.insert(name.clone(), hex::encode(bytes));
+        }
+        drop(locks);
+        tx.commit()?;
+        drop(reservation);
+        let payload = serde_json::to_value(LogicalArchive {
+            format: "taskmem-logical-v1".into(),
+            schema_version: 5,
+            tables,
+            arenas,
+        })?;
+        let checksum = json_digest(&payload)?;
+        let json = canonical_json(&json!({"sha256":checksum,"archive":payload}))?;
+        let parent = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        let mut staged = tempfile::NamedTempFile::new_in(parent)?;
+        let mut gzip =
+            flate2::write::GzEncoder::new(staged.as_file_mut(), flate2::Compression::best());
+        gzip.write_all(json.as_bytes())?;
+        gzip.finish()?.sync_all()?;
+        staged.persist_noclobber(path).map_err(|e| e.error)?;
+        sync_dir(parent)?;
+        Ok(json!({"sha256":checksum,"schema_version":5}))
+    }
+
+    /// Restore into an empty store. Preserve event IDs, allocator high-water marks,
+    /// keyed edit history, overrides and authoritative model retry receipts.
+    pub fn import_archive(&self, path: &Path) -> StoreResult<Value> {
+        self.writable()?;
+        let mut envelope: Value =
+            serde_json::from_reader(flate2::read::MultiGzDecoder::new(File::open(path)?))?;
+        let checksum = envelope["sha256"]
+            .as_str()
+            .ok_or_else(|| invalid("archive checksum missing"))?
+            .to_owned();
+        let payload = envelope["archive"].take();
+        if crate::features::digest::json_digest(&payload)? != checksum {
+            return Err(invalid("archive checksum mismatch"));
+        }
+        let mut archive: LogicalArchive = serde_json::from_value(payload)?;
+        if archive.format != "taskmem-logical-v1"
+            || archive.schema_version != 5
+            || archive.tables.len() != ARCHIVE_TABLES.len()
+        {
+            return Err(invalid("unsupported logical archive"));
+        }
+        let tx = rusqlite::Transaction::new_unchecked(
+            self.raw_conn(),
+            rusqlite::TransactionBehavior::Immediate,
+        )?;
+        tx.execute_batch("PRAGMA defer_foreign_keys=ON")?;
+        for &table in ARCHIVE_TABLES {
+            let data = archive
+                .tables
+                .remove(table)
+                .ok_or_else(|| invalid("missing archive table"))?;
+            if table == "sqlite_sequence" {
+                tx.execute("DELETE FROM sqlite_sequence", [])?;
+            } else if tx.query_row(&format!("SELECT EXISTS(SELECT 1 FROM {table})"), [], |r| {
+                r.get::<_, bool>(0)
+            })? {
+                return Err(StoreError::conflict(
+                    "logical import requires an empty destination",
+                ));
+            }
+            let cols = crate::storage::schema::columns(&tx, table)?.len();
+            let placeholders = vec!["?"; cols].join(",");
+            let mut insert = tx.prepare(&format!("INSERT INTO {table} VALUES({placeholders})"))?;
+            for row in data {
+                if row.len() != cols {
+                    return Err(invalid("wrong archive column count"));
+                }
+                let cells = row
+                    .into_iter()
+                    .map(Cell::into_sql)
+                    .collect::<StoreResult<Vec<_>>>()?;
+                insert.execute(rusqlite::params_from_iter(cells))?;
+            }
+        }
+        if tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pragma_foreign_key_check)",
+            [],
+            |r| r.get::<_, bool>(0),
+        )? {
+            return Err(invalid("archive foreign key mismatch"));
+        }
+        tx.execute(
+            "INSERT INTO event_fts(rowid,text) SELECT id,text FROM events WHERE kind!='redacted'",
+            [],
+        )?;
+        let names = arena_names(&tx)?;
+        if names.keys().ne(archive.arenas.keys()) {
+            return Err(invalid("archive authoritative arena set mismatch"));
+        }
+        if !names.is_empty() {
+            let db = self.path().ok_or_else(|| {
+                invalid("archive with register arenas requires a file-backed store")
+            })?;
+            let dir = SidecarDir::open(db, true)?;
+            let mut stages = Vec::new();
+            for (name, ns) in names {
+                let bytes = hex::decode(archive.arenas.remove(&name).unwrap())
+                    .map_err(|_| invalid("invalid archive arena"))?;
+                let mut slots=tx.prepare("SELECT slot_index,bits FROM finite_models WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND slot_index IS NOT NULL")?;
+                for row in
+                    slots.query_map([ns], |r| Ok((r.get::<_, usize>(0)?, r.get::<_, u32>(1)?)))?
+                {
+                    let (slot, bits) = row?;
+                    let off = slot
+                        .checked_mul(arena::RECORD_SIZE)
+                        .ok_or_else(|| invalid("archive arena offset overflow"))?;
+                    arena::select(
+                        bits,
+                        bytes
+                            .get(off..)
+                            .map(|b| &b[..b.len().min(arena::RECORD_SIZE)])
+                            .ok_or_else(|| invalid("missing archive arena slot"))?,
+                    )?;
+                }
+                match dir.file(&name, false, false) {
+                    Ok(mut f) => {
+                        let mut existing = Vec::new();
+                        f.read_to_end(&mut existing)?;
+                        if existing != bytes {
+                            return Err(StoreError::conflict(
+                                "destination already has a different register arena",
+                            ));
+                        }
+                    }
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                        stages.push(dir.stage(&name, &bytes)?)
+                    }
+                    Err(e) => return Err(e.into()),
+                }
+            }
+            for stage in stages {
+                stage.publish()?;
+            }
+        }
+        tx.commit()?;
+        self.recall_cache.clear();
+        Ok(json!({"sha256":checksum,"schema_version":5}))
+    }
 }

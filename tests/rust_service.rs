@@ -178,7 +178,11 @@ fn metric_and_lexical_recall_and_feedback() {
                 .raw_conn()
                 .query_row("SELECT sidecar_relpath FROM snapshots", [], |r| r.get(0))
                 .unwrap();
-            std::fs::write(p.with_extension("sidecars").join(leaf), b"broken").unwrap();
+            let sidecar = p.with_extension("sidecars").join(leaf);
+            let mut bad = std::fs::read(&sidecar).unwrap();
+            let last = bad.len() - 1;
+            bad[last] ^= 1;
+            std::fs::write(&sidecar, bad).unwrap();
         } else {
             s.raw_conn()
                 .execute("UPDATE snapshots SET data=x'00'", [])
@@ -613,16 +617,13 @@ fn usage_readonly_and_legacy_vector_compaction() {
     assert_eq!(usage["namespaces"][0]["reads"]["empty"], 1);
     assert_eq!(usage["namespaces"][0]["auto_sources"], 2);
     assert_eq!(s.stats().unwrap()["reads"]["by_tool"]["wake"]["total"], 1);
-    s.raw_conn()
-        .execute(
-            "UPDATE events SET vector=? WHERE seq=1",
-            [serde_json::to_string(&vec![0.; 128]).unwrap()],
-        )
-        .unwrap();
-    assert_eq!(s.compact_vectors(true).unwrap()["converted"], 1);
+    n.tags = vec!["AUTO".into()];
+    s.note(&n).unwrap();
+    assert_eq!(s.stats().unwrap()["auto_sources"], 2);
+    assert_eq!(s.compact_vectors(true).unwrap()["converted"], 0);
     drop(s);
     let mut s = Store::open_read_only(db, "ns").unwrap();
-    assert_eq!(s.export().unwrap().len(), 2);
+    assert_eq!(s.export().unwrap().len(), 3);
     assert!(s.fact("k", "v", None).is_err());
 }
 
@@ -703,6 +704,15 @@ fn metric_winners_are_selected_before_any_source_body_is_hydrated() {
     );
     s.note(&note("needle")).unwrap();
     s.note(&note("unrelated")).unwrap();
+    // Supply a legacy override so exhaustive distance evaluation needs no source
+    // decoding for this deliberately unreadable losing body.
+    let vector = taskmem::features::vector::embed("unrelated", 128).unwrap();
+    s.raw_conn()
+        .execute(
+            "INSERT INTO event_vector_overrides VALUES(2,?)",
+            [taskmem::features::vector::encode_vector_le(&vector)],
+        )
+        .unwrap();
     // The losing event cannot be hydrated as a UTF-8 String.
     s.raw_conn()
         .execute("UPDATE events SET text=x'ff' WHERE id=2", [])
@@ -886,6 +896,16 @@ fn multi_namespace_backup_includes_every_arena_and_no_derived_files() {
         receipt["manifest_sha256"].as_str().unwrap(),
     )
     .unwrap();
+    #[cfg(unix)]
+    for root in [&bundle, &target] {
+        use std::os::unix::fs::PermissionsExt;
+        for entry in m["files"].as_array().unwrap() {
+            let permissions = std::fs::metadata(root.join(entry["path"].as_str().unwrap()))
+                .unwrap()
+                .permissions();
+            assert_eq!(permissions.mode() & 0o777, 0o600);
+        }
+    }
     for ns in ["z-namespace", "a-namespace"] {
         let mut s = Store::open_existing(target.join("taskmem.sqlite3"), ns).unwrap();
         assert_eq!(s.read_fact("same", 100).unwrap()["text"], ns);
@@ -897,6 +917,235 @@ fn multi_namespace_backup_includes_every_arena_and_no_derived_files() {
         assert_eq!(
             s.recall(ns, 1, 1000, "metric", false).unwrap()["matches"][0]["seq"],
             1
+        );
+    }
+}
+
+#[test]
+fn logical_archive_preserves_history_feedback_and_authoritative_models() {
+    let dir = tempdir().unwrap();
+    let src = dir.path().join("source");
+    let archive = dir.path().join("cold.gz");
+    let mut s = Store::open(StoreConfig::new(&src, "first")).unwrap();
+    s.fact("key", "old", Some("a")).unwrap();
+    s.fact("key", "new", Some("b")).unwrap();
+    s.learn_recall("new", 1, "observation", 1, 1000, false)
+        .unwrap();
+    s.record_read("wake", 1, None).unwrap();
+    s.consolidate(1, 1, 1).unwrap();
+    let expected = s.export().unwrap();
+    let mut models = Store::open_existing(&src, "models-only").unwrap();
+    models.model_create("m", "register", &spec()).unwrap();
+    models.model_advance("m", 0, &json!(1)).unwrap();
+    assert!(
+        s.usage().unwrap()["namespaces"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v["namespace"] == "models-only" && v["sources"] == 0)
+    );
+    let digest = s.export_archive(&archive).unwrap()["sha256"].clone();
+    let dest = dir.path().join("restored");
+    let mut r = Store::open(StoreConfig::new(&dest, "first")).unwrap();
+    assert_eq!(r.import_archive(&archive).unwrap()["sha256"], digest);
+    assert!(r.import_archive(&archive).is_err());
+    assert_eq!(r.export().unwrap(), expected);
+    assert_eq!(r.stats().unwrap()["index_status"], "absent");
+    assert!(
+        r.learn_recall("new", 1, "observation", 1, 1000, false)
+            .unwrap()["duplicate"]
+            == true
+    );
+    let mut other = Store::open_existing(&dest, "models-only").unwrap();
+    assert_eq!(
+        other.model_read("m", None).unwrap(),
+        models.model_read("m", None).unwrap()
+    );
+    assert_eq!(
+        other.model_advance("m", 0, &json!(1)).unwrap()["duplicate"],
+        true
+    );
+    let mut envelope: Value = serde_json::from_reader(flate2::read::GzDecoder::new(
+        std::fs::File::open(&archive).unwrap(),
+    ))
+    .unwrap();
+    envelope["archive"]["tables"]["events"][0][3] = "altered source".into();
+    let mut compressed = flate2::write::GzEncoder::new(
+        std::fs::File::create(&archive).unwrap(),
+        flate2::Compression::best(),
+    );
+    serde_json::to_writer(&mut compressed, &envelope).unwrap();
+    compressed.finish().unwrap();
+    let empty = Store::open_memory("empty").unwrap();
+    assert!(
+        empty
+            .import_archive(&archive)
+            .unwrap_err()
+            .message
+            .contains("checksum mismatch")
+    );
+    assert_eq!(empty.stats().unwrap()["source_count"], 0);
+}
+
+#[test]
+fn gc_and_purge_scope_index_generations_and_fts() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("db");
+    let mut a = Store::open(StoreConfig::new(&db, "a")).unwrap();
+    let mut b = Store::open_existing(&db, "b").unwrap();
+    a.note(&note("shared")).unwrap();
+    b.note(&note("shared")).unwrap();
+    a.consolidate(1, 0, 1).unwrap();
+    b.consolidate(1, 0, 1).unwrap();
+    let sidecars = dir.path().join("db.sidecars");
+    let count = || {
+        std::fs::read_dir(&sidecars)
+            .unwrap()
+            .filter(|e| {
+                e.as_ref()
+                    .unwrap()
+                    .path()
+                    .extension()
+                    .is_some_and(|s| s == "tmidx")
+            })
+            .count()
+    };
+    assert_eq!(count(), 2);
+    a.note(&note("new generation")).unwrap();
+    a.consolidate(1, 0, 1).unwrap();
+    assert_eq!(count(), 2);
+    assert_eq!(a.purge_namespace("a").unwrap()["sidecar_gc_complete"], true);
+    assert_eq!(count(), 1);
+    assert_eq!(
+        b.recall("shared", 1, 1000, "bm25", false).unwrap()["matches"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        a.recall("shared", 1, 1000, "bm25", false).unwrap()["matches"],
+        json!([])
+    );
+    b.model_create("register", "register", &spec()).unwrap();
+    if taskmem::platform::locks::arena_supported() {
+        assert!(b.purge_namespace("b").is_err());
+    }
+}
+
+#[test]
+fn demotion_applies_only_to_heuristic_modes_and_preserves_metric_ties() {
+    let mut s = Store::open_memory("n").unwrap();
+    let mut auto = note("exact term");
+    auto.tags.push("auto".into());
+    s.note(&auto).unwrap();
+    s.note(&note("exact term")).unwrap();
+    for mode in ["lexical", "hybrid"] {
+        let hits = s.recall("exact term", 2, 1000, mode, false).unwrap();
+        assert_eq!(hits["matches"][0]["id"], 2);
+        assert!(
+            hits["matches"][1]["score"].as_f64().unwrap()
+                < 0.56 * hits["matches"][0]["score"].as_f64().unwrap()
+        );
+    }
+    for mode in ["bm25", "metric"] {
+        assert_eq!(
+            s.recall("exact term", 2, 1000, mode, false).unwrap()["matches"][0]["id"],
+            1
+        );
+    }
+    assert!(s.wake(20, None).unwrap()["budget_warning"].is_string());
+}
+
+#[test]
+fn reopened_reader_reuses_exact_results_and_tracks_edits() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("cache");
+    let mut writer = Store::open(StoreConfig::new(&db, "cache")).unwrap();
+    writer.note(&note("original")).unwrap();
+    let reader = Store::open_read_only(&db, "cache").unwrap();
+    let first = reader.recall("original", 1, 1000, "metric", false).unwrap();
+    assert_eq!(first["retrieval"]["query_cache_hit"], false);
+    let reopened = Store::open_read_only(&db, "cache").unwrap();
+    let repeated = reopened
+        .recall("original", 1, 1000, "metric", false)
+        .unwrap();
+    assert_eq!(repeated["matches"], first["matches"]);
+    assert_eq!(repeated["retrieval"]["query_cache_hit"], true);
+    assert_eq!(
+        reopened
+            .recall("original", 1, 1000, "lexical", false)
+            .unwrap()["matches"][0]["text"],
+        "original"
+    );
+    writer.revise(0, "replacement").unwrap();
+    let edited = reopened
+        .recall("original", 1, 1000, "metric", false)
+        .unwrap();
+    assert_eq!(edited["retrieval"]["query_cache_hit"], false);
+    assert_eq!(edited["matches"][0]["text"], "replacement");
+    assert_eq!(
+        reopened
+            .recall("original", 1, 1000, "lexical", false)
+            .unwrap()["matches"],
+        json!([])
+    );
+}
+
+#[test]
+fn wake_stops_after_filling_the_budget_and_tries_shorter_sources() {
+    let mut store = Store::open_memory("stream").unwrap();
+    store.note(&note("old")).unwrap();
+    store.note(&note("x")).unwrap();
+    let heading = store.wake(1000, None).unwrap()["text"]
+        .as_str()
+        .unwrap()
+        .lines()
+        .next()
+        .unwrap()
+        .chars()
+        .count();
+    let short_budget = heading + "\n[source #1 id=2 note CURRENT] x".chars().count();
+    store.note(&note(&"long ".repeat(100))).unwrap();
+    store
+        .raw_conn()
+        .execute("UPDATE events SET tags='invalid JSON' WHERE seq=0", [])
+        .unwrap();
+    let packed = store.wake(short_budget, None).unwrap();
+    assert_eq!(packed["items"][0]["seq"], 1);
+    assert_eq!(packed["chars"], short_budget);
+    assert_eq!(packed["truncated"], true);
+}
+
+#[test]
+fn external_fts_tracks_edits_and_tombstones_without_duplicating_sources() {
+    let mut store = Store::open_memory("fts").unwrap();
+    store.note(&note("verbatim Oldword\n  spacing")).unwrap();
+    let find =
+        |s: &Store, term: &str| s.recall(term, 4, 2000, "bm25", false).unwrap()["matches"].clone();
+    assert_eq!(
+        find(&store, "Oldword")[0]["text"],
+        "verbatim Oldword\n  spacing"
+    );
+    store.revise(0, "verbatim Newword\t spacing").unwrap();
+    assert_eq!(find(&store, "Oldword"), json!([]));
+    assert_eq!(
+        find(&store, "Newword")[0]["text"],
+        "verbatim Newword\t spacing"
+    );
+    store.redact(0).unwrap();
+    assert_eq!(find(&store, "Newword"), json!([]));
+    for query in [
+        "SELECT count(*) FROM sqlite_schema WHERE name='event_fts_content'",
+        "SELECT count(*) FROM pragma_table_info('events') WHERE name='vector'",
+        "SELECT count(*) FROM event_vector_overrides",
+    ] {
+        assert_eq!(
+            store
+                .raw_conn()
+                .query_row(query, [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            0
         );
     }
 }

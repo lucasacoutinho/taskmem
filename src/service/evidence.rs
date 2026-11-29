@@ -15,7 +15,7 @@ impl Store {
         let row=self.conn.query_row("SELECT e.seq,e.text,e.source,e.request_hash
             FROM facts f
             CROSS JOIN events e ON e.id=f.event_id
-            WHERE f.namespace=?1 AND f.fact_key=?2 AND e.namespace=?1 AND e.kind='fact' AND e.fact_key=?2",params![self.namespace,key],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,String>(1)?,r.get::<_,Option<String>>(2)?,r.get::<_,String>(3)?))).optional()?;
+            WHERE f.namespace_id=(SELECT id FROM namespaces WHERE name=?1) AND f.fact_key=?2 AND e.namespace_id=f.namespace_id AND e.kind='fact' AND e.fact_key=?2",params![self.namespace,key],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,String>(1)?,r.get::<_,Option<String>>(2)?,r.get::<_,String>(3)?))).optional()?;
         let mut out = json!({
             "namespace":self.namespace,
             "key": key,

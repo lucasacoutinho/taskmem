@@ -14,7 +14,12 @@ use crate::{
 use num_bigint::BigInt;
 use rusqlite::{Connection, Transaction, TransactionBehavior};
 use sha2::{Digest, Sha256};
-use std::{collections::HashSet, io::Read, path::Path};
+use std::{
+    collections::{HashSet, VecDeque},
+    io::Read,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex, OnceLock},
+};
 
 const MAGIC: &[u8; 8] = b"TMIDX001";
 fn invalid() -> StoreError {
@@ -523,10 +528,10 @@ struct Group {
     center: Vec<f64>,
     radius: f64,
 }
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct MetricIndex {
-    bytes: Vec<u8>,
-    groups: Vec<Group>,
+    bytes: Arc<Vec<u8>>,
+    groups: Arc<Vec<Group>>,
     members: usize,
     vectors: usize,
     dimension: usize,
@@ -667,8 +672,8 @@ impl MetricIndex {
             }
         }
         Ok(Self {
-            bytes,
-            groups,
+            bytes: Arc::new(bytes),
+            groups: Arc::new(groups),
             members: l.members,
             vectors: l.vectors,
             dimension: dim,
@@ -690,6 +695,7 @@ impl MetricIndex {
         }
         order.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
         let mut searched = 0;
+        let mut examined = 0;
         let mut evaluated = 0;
         for (lower, i) in order {
             if k == 0 || best.cutoff().is_some_and(|d| lower > d) {
@@ -697,20 +703,52 @@ impl MetricIndex {
             }
             let group = &self.groups[i];
             searched += 1;
-            for ordinal in group.start..group.end {
-                let off = self.vectors + ordinal * self.dimension * 8;
-                let vector =
-                    decode_vector_le(&self.bytes[off..off + self.dimension * 8], self.dimension)?;
-                let id = u64_at(&self.bytes, self.members + ordinal * 24) as i64;
-                best.insert(Hit {
-                    id,
-                    distance: euclidean_distance(query, &vector)?,
+            examined += group.end - group.start;
+            const TILE: usize = 64;
+            let stride = self.dimension * 8;
+            let mut selected = [0u64; TILE];
+            let mut first = group.start;
+            while first < group.end {
+                let size = if best.cutoff().is_none() {
+                    (k - best.heap.len()).min(TILE)
+                } else {
+                    TILE
+                }
+                .min(group.end - first);
+                let off = self.vectors + first * stride;
+                let tile = &self.bytes[off..off + size * stride];
+                let retained = best.cutoff().and_then(|tau| {
+                    crate::math::metric::filter_rows_le(
+                        tile,
+                        query,
+                        self.dimension,
+                        tau,
+                        &mut selected,
+                    )
                 });
-                evaluated += 1;
+                let count = retained.unwrap_or_else(|| {
+                    for (i, row) in selected[..size].iter_mut().enumerate() {
+                        *row = i as u64;
+                    }
+                    size
+                });
+                for &row in &selected[..count] {
+                    let row = row as usize;
+                    let vector =
+                        decode_vector_le(&tile[row * stride..(row + 1) * stride], self.dimension)?;
+                    let id = u64_at(&self.bytes, self.members + (first + row) * 24) as i64;
+                    best.insert(Hit {
+                        id,
+                        distance: euclidean_distance(query, &vector)?,
+                    });
+                    evaluated += 1;
+                }
+                first += size;
             }
         }
         Ok(Search {
             hits: best.finish(),
+            examined_records: examined,
             searched_groups: searched,
             total_groups: self.groups.len(),
             distance_evaluations: evaluated,
@@ -770,32 +808,71 @@ impl Best {
         self.heap.into_sorted_vec()
     }
 }
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Search {
     pub hits: Vec<Hit>,
+    pub examined_records: usize,
     pub searched_groups: usize,
     pub total_groups: usize,
     pub distance_evaluations: usize,
     pub indexed: bool,
 }
 
-pub fn load(path: Option<&Path>, s: &Snapshot) -> StoreResult<MetricIndex> {
-    if s.format_version != 2 || s.file_bytes < 192 {
-        return Err(invalid());
-    }
-    let bytes = match (path, s.sidecar_relpath.as_deref()) {
-        (Some(db), Some(name)) => {
-            let file = SidecarDir::open(db, false)?.file(name, false, false)?;
-            if file.metadata()?.len() != s.file_bytes as u64 {
-                return Err(invalid());
-            }
-            let mut v = Vec::new();
-            file.take(s.file_bytes as u64 + 1).read_to_end(&mut v)?;
-            v
-        }
-        (None, None) => s.data.clone().ok_or_else(invalid)?,
-        _ => return Err(invalid()),
+#[derive(PartialEq, Eq)]
+struct FileKey {
+    path: PathBuf,
+    len: u64,
+    sha: String,
+    encoder: String,
+    revision: i64,
+    version: i64,
+    modified: std::time::SystemTime,
+    identity: (u64, u64, i64, i64),
+}
+fn file_key(db: &Path, name: &str, file: &std::fs::File, s: &Snapshot) -> StoreResult<FileKey> {
+    let m = file.metadata()?;
+    #[cfg(unix)]
+    let identity = {
+        use std::os::unix::fs::MetadataExt;
+        (m.dev(), m.ino(), m.ctime(), m.ctime_nsec())
     };
+    #[cfg(windows)]
+    let identity = {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::Storage::FileSystem::{
+            BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle,
+        };
+        let mut info = BY_HANDLE_FILE_INFORMATION::default();
+        // SAFETY: file owns a live handle and info is a writable output structure.
+        if unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } == 0 {
+            return Err(std::io::Error::last_os_error().into());
+        }
+        (
+            u64::from(info.dwVolumeSerialNumber),
+            (u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow),
+            0,
+            0,
+        )
+    };
+    let mut path = db.canonicalize()?.into_os_string();
+    path.push(".sidecars");
+    Ok(FileKey {
+        path: PathBuf::from(path).join(name),
+        len: m.len(),
+        sha: s.file_sha256.clone(),
+        encoder: s.feature_version.clone(),
+        revision: s.revision,
+        version: s.state_version,
+        modified: m.modified()?,
+        identity,
+    })
+}
+#[derive(Default)]
+struct ValidatedFiles {
+    entries: VecDeque<(FileKey, MetricIndex, usize)>,
+    bytes: usize,
+}
+fn validated(bytes: Vec<u8>, s: &Snapshot) -> StoreResult<MetricIndex> {
     if bytes.len() as u64 != s.file_bytes as u64 || sha256_hex(&bytes) != s.file_sha256 {
         return Err(invalid());
     }
@@ -807,6 +884,64 @@ pub fn load(path: Option<&Path>, s: &Snapshot) -> StoreResult<MetricIndex> {
             feature_version: &s.feature_version,
         }),
     )
+}
+
+fn load_cached(path: Option<&Path>, s: Snapshot) -> StoreResult<MetricIndex> {
+    if s.format_version != 2 || s.file_bytes < 192 {
+        return Err(invalid());
+    }
+    if let (Some(db), Some(name)) = (path, s.sidecar_relpath.as_deref()) {
+        static CACHE: OnceLock<Mutex<ValidatedFiles>> = OnceLock::new();
+        let mut file = SidecarDir::open(db, false)?.file(name, false, false)?;
+        let key = file_key(db, name, &file, &s)?;
+        if key.len != s.file_bytes as u64 {
+            return Err(invalid());
+        }
+        let mut cache = CACHE
+            .get_or_init(Default::default)
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if let Some((_, index, _)) = cache.entries.iter().find(|(k, _, _)| k == &key) {
+            return Ok(index.clone());
+        }
+        let len = usize::try_from(key.len).map_err(|_| invalid())?;
+        let mut bytes = Vec::new();
+        bytes.try_reserve_exact(len).map_err(|_| invalid())?;
+        let mut chunk = [0u8; 64 * 1024];
+        while bytes.len() < len {
+            let n = (len - bytes.len()).min(chunk.len());
+            file.read_exact(&mut chunk[..n])?;
+            bytes.extend_from_slice(&chunk[..n]);
+        }
+        if file_key(db, name, &file, &s)? != key {
+            return Err(invalid());
+        }
+        let index = validated(bytes, &s)?;
+        let cost = len + index.groups.len() * (size_of::<Group>() + index.dimension * 8);
+        const MAX: usize = 64 * 1024 * 1024;
+        if cost <= MAX {
+            while cache.bytes > MAX - cost {
+                let (_, _, n) = cache.entries.pop_front().unwrap();
+                cache.bytes -= n;
+            }
+            cache.entries.push_back((key, index.clone(), cost));
+            cache.bytes += cost;
+        }
+        Ok(index)
+    } else if path.is_none() && s.sidecar_relpath.is_none() {
+        let mut s = s;
+        let bytes = s.data.take().ok_or_else(invalid)?;
+        validated(bytes, &s)
+    } else {
+        Err(invalid())
+    }
+}
+fn load_generation(path: Option<&Path>, s: Snapshot) -> StoreResult<(String, MetricIndex)> {
+    let sha = s.file_sha256.clone();
+    Ok((sha, load_cached(path, s)?))
+}
+pub fn load(path: Option<&Path>, s: &Snapshot) -> StoreResult<MetricIndex> {
+    load_cached(path, s.clone())
 }
 
 /// Publish the new generation only while SQLite still names its source state.
@@ -822,7 +957,7 @@ pub fn publish(
         feature_version: &s.feature_version,
     };
     let index = MetricIndex::validate(bytes, Some(id))?;
-    let bytes = index.bytes;
+    let bytes = Arc::unwrap_or_clone(index.bytes);
     s.file_sha256 = sha256_hex(&bytes);
     s.format_version = 2;
     s.file_bytes = bytes.len().try_into().map_err(|_| invalid())?;
@@ -848,7 +983,8 @@ pub fn publish(
         stage.publish()?;
     }
     tx.commit()?;
-    Ok(())
+    crate::service::store::collect_sidecars(c, path, &s.namespace)
+        .map_err(StoreError::with_unknown_outcome)
 }
 
 /// Keep the SQLite read transaction pinned through candidate selection and
@@ -862,46 +998,179 @@ pub fn search_store(
     k: usize,
     include_superseded: bool,
 ) -> StoreResult<Search> {
-    check_coordinates(query, Some(DIMENSION))?;
-    let state = events::namespace_state(tx, ns)?;
-    if !include_superseded
-        && let Some(s) = events::snapshot(tx, ns)?
-        && s.revision == state.revision
-        && s.state_version == state.state_version
-        && s.state_digest == state.state_digest
-        && s.feature_version == encoder
-        && let Ok(index) = load(path, &s)
-        && (index.dimension == DIMENSION || (index.dimension == 0 && index.geometry_checks == 0))
-        && usize::try_from(state.active_count) == Ok(index.geometry_checks)
-    {
-        return index.search(query, k);
+    QueryCache::default()
+        .search(tx, path, ns, encoder, query, k, include_superseded)
+        .map(|(result, _)| result)
+}
+
+#[derive(Clone, PartialEq)]
+struct SourceGeneration {
+    namespace_id: Option<i64>,
+    namespace: String,
+    state_version: i64,
+    digest: String,
+    encoder: String,
+    history: bool,
+    data_version: i64,
+}
+#[derive(PartialEq)]
+struct QueryKey {
+    source: SourceGeneration,
+    bits: Vec<u64>,
+    limit: usize,
+    indexed: Option<String>,
+}
+struct SourceVectors {
+    generation: SourceGeneration,
+    rows: Vec<(i64, Vec<f64>)>,
+}
+#[derive(Default)]
+pub(crate) struct QueryCache {
+    results: Mutex<VecDeque<(QueryKey, Search)>>,
+    vectors: Mutex<Option<SourceVectors>>,
+}
+impl QueryCache {
+    pub(crate) fn clear(&self) {
+        self.results
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clear();
+        self.vectors
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .take();
     }
-    let mut best = Best::new(k);
-    let mut evaluated = 0;
-    if k > 0 {
-        let mut stmt=tx.prepare("SELECT e.id, e.vector
-            FROM events e
-            LEFT JOIN facts f ON f.namespace=e.namespace AND f.fact_key=e.fact_key
-            WHERE e.namespace=?1 AND e.kind!='redacted' AND (?2 OR e.kind!='fact' OR e.id=f.event_id)")?;
-        let mut rows = stmt.query(rusqlite::params![ns, include_superseded])?;
-        while let Some(r) = rows.next()? {
-            let vector = match r.get_ref(1)? {
-                rusqlite::types::ValueRef::Blob(b) => decode_vector_le(b, DIMENSION)?,
-                rusqlite::types::ValueRef::Text(b) => serde_json::from_slice(b)?,
-                _ => return Err(StoreError::record("invalid authoritative vector storage")),
-            };
-            best.insert(Hit {
-                id: r.get(0)?,
-                distance: euclidean_distance(query, &vector)?,
-            });
-            evaluated += 1;
+    fn exhaustive(
+        &self,
+        tx: &Transaction,
+        source: &SourceGeneration,
+        query: &[f64],
+        k: usize,
+    ) -> StoreResult<Search> {
+        let mut best = Best::new(k);
+        let mut evaluated = 0;
+        if k != 0 {
+            let mut cache = self.vectors.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(cached) = cache.as_ref()
+                && cached.generation == *source
+            {
+                for (id, vector) in &cached.rows {
+                    best.insert(Hit {
+                        id: *id,
+                        distance: euclidean_distance(query, vector)?,
+                    });
+                }
+                evaluated = cached.rows.len();
+            } else {
+                let version =
+                    crate::features::vector::version_for_fingerprint(DIMENSION, &source.encoder)?;
+                let mut stmt=tx.prepare("SELECT e.id,o.vector,e.text
+                    FROM events e LEFT JOIN event_vector_overrides o ON o.event_id=e.id
+                    LEFT JOIN facts f ON f.namespace_id=e.namespace_id AND f.fact_key=e.fact_key
+                    WHERE e.namespace_id=?1 AND e.kind!='redacted' AND (?2 OR e.kind!='fact' OR e.id=f.event_id)")?;
+                let mut rows =
+                    stmt.query(rusqlite::params![source.namespace_id, source.history])?;
+                let mut vectors = Some(Vec::new());
+                const MAX_ROWS: usize =
+                    16 * 1024 * 1024 / (DIMENSION * 8 + 2 * size_of::<(i64, Vec<f64>)>());
+                while let Some(row) = rows.next()? {
+                    let id = row.get(0)?;
+                    let vector = events::source_vector(row, 1, 2, version)?;
+                    best.insert(Hit {
+                        id,
+                        distance: euclidean_distance(query, &vector)?,
+                    });
+                    evaluated += 1;
+                    if evaluated > MAX_ROWS {
+                        vectors = None;
+                    }
+                    if let Some(v) = &mut vectors {
+                        v.push((id, vector));
+                    }
+                }
+                *cache = vectors.map(|rows| SourceVectors {
+                    generation: source.clone(),
+                    rows,
+                });
+            }
         }
+        Ok(Search {
+            hits: best.finish(),
+            examined_records: evaluated,
+            searched_groups: 0,
+            total_groups: 0,
+            distance_evaluations: evaluated,
+            indexed: false,
+        })
     }
-    Ok(Search {
-        hits: best.finish(),
-        searched_groups: 0,
-        total_groups: 0,
-        distance_evaluations: evaluated,
-        indexed: false,
-    })
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn search(
+        &self,
+        tx: &Transaction,
+        path: Option<&Path>,
+        ns: &str,
+        encoder: &str,
+        query: &[f64],
+        k: usize,
+        include_superseded: bool,
+    ) -> StoreResult<(Search, bool)> {
+        check_coordinates(query, Some(DIMENSION))?;
+        let state = events::namespace_state(tx, ns)?;
+        let index = if !include_superseded
+            && let Some(s) = events::snapshot(tx, ns)?
+            && s.revision == state.revision
+            && s.state_version == state.state_version
+            && s.state_digest == state.state_digest
+            && s.feature_version == encoder
+            && let Ok((sha, index)) = load_generation(path, s)
+            && (index.dimension == DIMENSION
+                || (index.dimension == 0 && index.geometry_checks == 0))
+            && usize::try_from(state.active_count) == Ok(index.geometry_checks)
+        {
+            Some((sha, index))
+        } else {
+            None
+        };
+        let source = SourceGeneration {
+            data_version: tx.pragma_query_value(None, "data_version", |r| r.get(0))?,
+            namespace_id: tx.query_row(
+                "SELECT (SELECT id FROM namespaces WHERE name=?)",
+                [ns],
+                |r| r.get(0),
+            )?,
+            namespace: ns.into(),
+            state_version: state.state_version,
+            digest: state.state_digest,
+            encoder: encoder.into(),
+            history: include_superseded,
+        };
+        let key = QueryKey {
+            source,
+            bits: query.iter().map(|x| x.to_bits()).collect(),
+            limit: k,
+            indexed: index.as_ref().map(|(sha, _)| sha.clone()),
+        };
+        if let Some((_, result)) = self
+            .results
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .find(|(prior, _)| prior == &key)
+        {
+            return Ok((result.clone(), true));
+        }
+        let result = if let Some((_, index)) = index {
+            index.search(query, k)?
+        } else {
+            self.exhaustive(tx, &key.source, query, k)?
+        };
+        if k <= 128 {
+            let mut cache = self.results.lock().unwrap_or_else(|e| e.into_inner());
+            if cache.len() == 64 {
+                cache.pop_front();
+            }
+            cache.push_back((key, result.clone()));
+        }
+        Ok((result, false))
+    }
 }

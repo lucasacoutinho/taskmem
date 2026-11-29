@@ -8,12 +8,12 @@ use std::collections::{BTreeMap, HashSet};
 
 pub const CURRENT_FACT_SQL: &str = "SELECT e.id, e.seq, e.text, e.source
     FROM facts f CROSS JOIN events e ON e.id=f.event_id
-    WHERE f.namespace=?1 AND f.fact_key=?2 AND e.namespace=?1 AND e.kind='fact' AND e.fact_key=?2";
+    WHERE f.namespace_id=(SELECT id FROM namespaces WHERE name=?1) AND f.fact_key=?2 AND e.namespace_id=f.namespace_id AND e.kind='fact' AND e.fact_key=?2";
 const HISTORICAL_SQL: &str = "SELECT e.id, e.seq, e.text, e.source
     FROM events e
-    WHERE e.namespace=?1 AND e.kind='fact' AND e.fact_key=?2 AND e.seq<=?3 AND NOT EXISTS(SELECT 1
+    WHERE e.namespace_id=(SELECT id FROM namespaces WHERE name=?1) AND e.kind='fact' AND e.fact_key=?2 AND e.seq<=?3 AND NOT EXISTS(SELECT 1
     FROM events n
-    WHERE n.namespace=e.namespace AND n.supersedes=e.id AND n.seq<=?3)
+    WHERE n.namespace_id=e.namespace_id AND n.supersedes=e.id AND n.seq<=?3)
     ORDER BY e.seq DESC LIMIT 1";
 
 #[derive(Debug, Serialize)]
@@ -42,7 +42,7 @@ impl<'a> ReadView<'a> {
                 .query_row(
                     "SELECT edit_count
                 FROM fact_edits
-                WHERE namespace=? AND revision<=?
+                WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND revision<=?
                 ORDER BY revision DESC LIMIT 1",
                     params![ns, before],
                     |r| r.get(0),
@@ -66,7 +66,7 @@ impl<'a> ReadView<'a> {
         let limit = chosen
             .checked_sub(edit_count(chosen)?)
             .ok_or_else(|| StoreError::record("invalid edit count"))?;
-        let invalidated:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM fact_edits WHERE namespace=? AND revision>? AND source_seq<=?)",params![ns,chosen,limit],|r|r.get(0))?;
+        let invalidated:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM fact_edits WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND revision>? AND source_seq<=?)",params![ns,chosen,limit],|r|r.get(0))?;
         if invalidated {
             return Err(StoreError::stale_revision(
                 "revision invalidated by in-place fact edit; request the current revision",

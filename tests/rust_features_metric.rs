@@ -497,7 +497,7 @@ fn serialized_radius_pruning_and_exact_store_fallback() {
             let mut full = point.clone();
             full.resize(128, 0.0);
             conn.execute(
-                "UPDATE events SET vector = ? WHERE id = ?",
+                "INSERT INTO event_vector_overrides(vector,event_id) VALUES(?,?)",
                 rusqlite::params![encode_vector_le(&full), (idx + 1) as i64],
             )
             .unwrap();
