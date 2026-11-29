@@ -2,9 +2,9 @@ use crate::{
     domain::{Namespace, StoreError, StoreResult},
     storage::schema,
 };
-use rusqlite::{Connection, OpenFlags, Params, ffi};
+use rusqlite::{Connection, OpenFlags, Params};
 use std::{
-    collections::HashSet,
+    fs, io,
     path::Path,
     time::{Duration, Instant},
 };
@@ -22,12 +22,7 @@ pub fn verify_compile_options(conn: &Connection) -> StoreResult<Vec<String>> {
     let options = stmt
         .query_map([], |r| r.get::<_, String>(0))?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    for required in [
-        "ENABLE_FTS5",
-        "ENABLE_STMT_SCANSTATUS",
-        "SECURE_DELETE",
-        "DEFAULT_FOREIGN_KEYS",
-    ] {
+    for required in ["ENABLE_FTS5", "DEFAULT_FOREIGN_KEYS"] {
         if !options.iter().any(|o| o == required) {
             return Err(StoreError::schema(format!("SQLite missing {required}")));
         }
@@ -39,6 +34,40 @@ pub fn verify_compile_options(conn: &Connection) -> StoreResult<Vec<String>> {
         return Err(StoreError::schema("SQLite requires thread safety"));
     }
     Ok(options)
+}
+
+fn check_database_paths(path: &Path) -> StoreResult<()> {
+    for suffix in ["", "-journal", "-wal", "-shm", ".sidecars"] {
+        let mut name = path.as_os_str().to_owned();
+        name.push(suffix);
+        let metadata = match fs::symlink_metadata(&name) {
+            Ok(metadata) => metadata,
+            Err(err) if err.kind() == io::ErrorKind::NotFound => continue,
+            Err(err) => return Err(err.into()),
+        };
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
+            if metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+                return Err(StoreError::invalid(
+                    "database paths cannot be reparse points",
+                ));
+            }
+        }
+        let valid = if suffix == ".sidecars" {
+            metadata.is_dir()
+        } else {
+            metadata.is_file()
+        };
+        if !valid {
+            return Err(StoreError::invalid(format!(
+                "unexpected database path type: {}",
+                Path::new(&name).display()
+            )));
+        }
+    }
+    Ok(())
 }
 
 pub fn open(path: &Path, mode: OpenMode, namespace: &str) -> StoreResult<Connection> {
@@ -69,23 +98,15 @@ fn open_internal(
                 "file open mode requires a database path",
             ));
         }
+        check_database_paths(path)?;
         if mode == OpenMode::ReadWriteCreate {
             if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
                 std::fs::create_dir_all(parent)?;
             }
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::OpenOptionsExt;
-                match std::fs::File::options()
-                    .write(true)
-                    .create_new(true)
-                    .mode(0o600)
-                    .open(path)
-                {
-                    Ok(_) => (),
-                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => (),
-                    Err(e) => return Err(e.into()),
-                }
+            match super::filesystem::create_private_file(path) {
+                Ok(_) => (),
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => (),
+                Err(e) => return Err(e.into()),
             }
         } else if !path.metadata()?.is_file() {
             return Err(StoreError::not_found("expected an existing database file"));
@@ -95,14 +116,11 @@ fn open_internal(
         } else {
             OpenFlags::SQLITE_OPEN_READ_WRITE
         };
-        #[cfg(not(unix))]
-        if mode == OpenMode::ReadWriteCreate {
-            flags |= OpenFlags::SQLITE_OPEN_CREATE;
-        }
         flags |= OpenFlags::SQLITE_OPEN_NO_MUTEX | OpenFlags::SQLITE_OPEN_NOFOLLOW;
         Connection::open_with_flags(path, flags)?
     };
-    conn.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA busy_timeout=15000; PRAGMA foreign_keys=ON; PRAGMA secure_delete=ON; PRAGMA cache_size=-2048;")?;
+    conn.execute_batch("PRAGMA trusted_schema=OFF; PRAGMA busy_timeout=15000; PRAGMA foreign_keys=ON; PRAGMA cache_size=-2048;")?;
+    enable_secure_delete(&conn)?;
     verify_compile_options(&conn)?;
     schema::initialize(
         &mut conn,
@@ -111,6 +129,14 @@ fn open_internal(
         mode != OpenMode::ReadOnlyExisting,
     )?;
     Ok(conn)
+}
+
+fn enable_secure_delete(conn: &Connection) -> StoreResult<()> {
+    let value: i64 = conn.pragma_update_and_check(None, "secure_delete", true, |row| row.get(0))?;
+    if value != 1 {
+        return Err(StoreError::schema("SQLite could not enable secure_delete"));
+    }
+    Ok(())
 }
 
 /// Reserve the SQLite writer before acquiring any authoritative arena locks.
@@ -172,6 +198,7 @@ pub fn online_backup(source: &Connection, destination: &mut Connection) -> Store
             "backup requires an idle source connection",
         ));
     }
+    enable_secure_delete(destination)?;
     let backup = rusqlite::backup::Backup::new(source, destination)?;
     let mut progress = Instant::now();
     loop {
@@ -194,8 +221,32 @@ pub struct ScanLoop {
     pub visits: i64,
     pub loops: i64,
 }
+
+/// Whether this diagnostic build can collect SQLite's per-loop counters.
+pub fn has_stmt_scanstatus(conn: &Connection) -> rusqlite::Result<bool> {
+    if cfg!(sqlite_stmt_scanstatus) {
+        conn.query_row(
+            "SELECT sqlite_compileoption_used('ENABLE_STMT_SCANSTATUS')",
+            [],
+            |row| row.get(0),
+        )
+    } else {
+        Ok(false)
+    }
+}
+
+#[cfg(not(sqlite_stmt_scanstatus))]
+pub fn scanstatus(_: &Connection, _: &str, _: impl Params) -> StoreResult<Vec<ScanLoop>> {
+    Err(StoreError::invalid(
+        "statement scan counters are unavailable in this build",
+    ))
+}
+
 /// Measure the statement that actually performed these reads, including bound parameters.
+#[cfg(sqlite_stmt_scanstatus)]
 pub fn scanstatus(conn: &Connection, sql: &str, params: impl Params) -> StoreResult<Vec<ScanLoop>> {
+    use rusqlite::ffi;
+    use std::collections::HashSet;
     // rusqlite owns statement finalization. Discover the new handle by set
     // difference while holding the exclusively thread-affine connection borrow.
     let statements = || {
@@ -268,4 +319,32 @@ pub fn scanstatus(conn: &Connection, sql: &str, params: impl Params) -> StoreRes
         });
     }
     Ok(result)
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
+    #[test]
+    fn database_and_sidecar_links_are_refused_before_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("store.db");
+        let target = dir.path().join("missing-target");
+        for suffix in ["", "-wal", "-shm", "-journal", ".sidecars"] {
+            let link = dir.path().join(format!("store.db{suffix}"));
+            symlink(&target, &link).unwrap();
+            for mode in [
+                OpenMode::ReadWriteCreate,
+                OpenMode::ReadWriteExisting,
+                OpenMode::ReadOnlyExisting,
+            ] {
+                assert!(open(&db, mode, "test").is_err());
+            }
+            fs::remove_file(link).unwrap();
+            assert!(!db.exists() && !target.exists());
+        }
+        drop(open(&db, OpenMode::ReadWriteCreate, "test").unwrap());
+        assert_eq!(db.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+    }
 }

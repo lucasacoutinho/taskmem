@@ -1,0 +1,65 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    env:
+      RUSTUP_TOOLCHAIN: 1.97.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install 1.97.1 --profile minimal --component rustfmt --component clippy
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace
+      - run: cargo test --locked --features failpoints --test recovery
+      - name: Measure instrumented SQLite reads
+        env:
+          LIBSQLITE3_FLAGS: -DSQLITE_ENABLE_STMT_SCANSTATUS
+        run: cargo test --locked --test rust_storage admission_revision_edit_budget_and_measured_key_seek -- --exact
+      - run: cargo package --locked
+      - name: Install and exercise the verified package outside the checkout
+        shell: python {0}
+        run: |
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          import tempfile
+
+          package_dir = Path(os.environ["GITHUB_WORKSPACE"]) / "target" / "package"
+          archive, = package_dir.glob("taskmem-*.crate")
+          with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as tmp:
+              root = Path(tmp)
+              subprocess.run(["cargo", "install", "--locked", "--path", archive.with_suffix(""),
+                              "--root", root, "--bin", "taskmem"], cwd=root, check=True)
+              binary = root / "bin" / ("taskmem.exe" if os.name == "nt" else "taskmem")
+              db = root / "test.db"
+
+              def run(*args, input=None):
+                  result = subprocess.run([binary, *args], cwd=root, input=input, text=True,
+                                          stdout=subprocess.PIPE, check=True, timeout=60)
+                  return json.loads(result.stdout)
+
+              run("--db", db, "init")
+              run("--db", db, "fact", "smoke", "installed")
+              assert run("--db", db, "lookup", "smoke")["answer"]["smoke"] == "installed"
+              receipt = run("--db", db, "backup", "backup")
+              run("restore", "backup", "restored", "--manifest-sha256", receipt["manifest_sha256"])
+              restored = root / "restored" / "taskmem.sqlite3"
+              assert run("--db", restored, "lookup", "smoke")["answer"]["smoke"] == "installed"
+              initialize = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
+                  "protocolVersion": "2024-11-05", "capabilities": {},
+                  "clientInfo": {"name": "install-smoke", "version": "1"}}}
+              initialized = {"jsonrpc": "2.0", "method": "notifications/initialized"}
+              frames = "".join(json.dumps(frame) + "\n" for frame in (initialize, initialized))
+              response = run("--db", db, "mcp", input=frames)
+              assert response["id"] == 1 and response["result"]["serverInfo"]["name"] == "TaskMem"

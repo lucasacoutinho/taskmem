@@ -11,6 +11,18 @@ pub struct SidecarDir {
     directory: File,
 }
 
+/// Create an exclusive, owner-only destination for a database or snapshot file.
+pub fn create_private_file(path: &Path) -> io::Result<File> {
+    let mut options = File::options();
+    options.read(true).write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path)
+}
+
 fn invalid_name() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, "invalid sidecar leaf")
 }

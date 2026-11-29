@@ -143,14 +143,14 @@ impl Server {
             }
             let arguments = request.arguments.unwrap_or_default();
             dispatch::execute(&tool, arguments, repository.as_deref(), || {
-                let store = database.open(read)?;
+                let mut store = database.open(read)?;
                 let progress = cancel.clone();
                 store
-                    .raw_conn()
-                    .progress_handler(256, Some(move || progress.is_cancelled()));
+                    .raw_conn_mut()
+                    .progress_handler(256, Some(move || progress.is_cancelled()))?;
                 store
-                    .raw_conn()
-                    .commit_hook(Some(move || cancel.is_cancelled()));
+                    .raw_conn_mut()
+                    .commit_hook(Some(move || cancel.is_cancelled()))?;
                 Ok(store)
             })
         })

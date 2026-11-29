@@ -1,6 +1,6 @@
 [package]
 name = "taskmem"
-version = "0.3.0"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.97.1"
 license = "MIT"
@@ -29,7 +29,7 @@ tokio = { version = "=1.54.1", features = ["io-util", "macros", "rt", "sync", "t
 schemars = "=1.2.3"
 thiserror = "=2.0.21"
 hex = "=0.4.3"
-rusqlite = { version = "=0.37.0", default-features = false, features = ["bundled", "backup", "hooks", "limits"] }
+rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled", "backup", "hooks", "limits"] }
 clap = { version = "=4.5.53", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
 serde = { version = "=1.0.228", features = ["derive"] }
 serde_json = { version = "=1.0.145", features = ["arbitrary_precision", "float_roundtrip"] }
@@ -55,5 +55,6 @@ windows-sys = { version = "=0.61.2", features = [
 ] }
 
 [profile.release]
+strip = "symbols"
 lto = "thin"
 codegen-units = 1
