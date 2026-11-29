@@ -16,6 +16,12 @@ jobs:
       RUSTUP_TOOLCHAIN: 1.97.1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Use a physical temporary directory for SQLite on macOS
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP"
+          echo "TMPDIR=$(pwd -P)" >> "$GITHUB_ENV"
       - run: rustup toolchain install 1.97.1 --profile minimal --component rustfmt --component clippy
       - run: cargo fmt --all -- --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
@@ -37,7 +43,7 @@ jobs:
 
           package_dir = Path(os.environ["GITHUB_WORKSPACE"]) / "target" / "package"
           archive, = package_dir.glob("taskmem-*.crate")
-          with tempfile.TemporaryDirectory(dir=os.environ["RUNNER_TEMP"]) as tmp:
+          with tempfile.TemporaryDirectory(dir=Path(os.environ["RUNNER_TEMP"]).resolve()) as tmp:
               root = Path(tmp)
               subprocess.run(["cargo", "install", "--locked", "--path", archive.with_suffix(""),
                               "--root", root, "--bin", "taskmem"], cwd=root, check=True)
