@@ -1,24 +1,28 @@
-# TaskMem in WSL agent harnesses
+# TaskMem 1.0.0 host harnesses
+
+The harness resolves the repository, database and profile owner for each host. `TASKMEM_DB` selects the database for hook capture and attached-conversation reads. For a checkout under the system temporary directory, `/tmp`, `/var/tmp` or `lcode-evals`, provide an explicit database. Set `TASKMEM_ALLOW_TMP=1` only to opt into writing from those checkouts to the home store.
 
 ## Original lcode conversation evidence
 
+Pass `thread_id` only for a thread attached to the selected repository. Omit it when querying saved project notes. A small `budget_chars` can hide the body of a strong match. Start with the default and use offsets to read additional source text.
+
 From the thread's Git checkout, run `taskmem-harness attach-lcode THREAD_ID` to allow TaskMem in that repository to read its completed user and assistant messages. TaskMem checks lcode’s workspace on attachment and on every read. It uses `lcode read THREAD_ID --messages`, including for older sessions. The lcode command emits a JSON-lines header with the workspace and thread, followed by the messages in chronological order. Tool calls, hidden reasoning and streaming items are excluded. The temporary search index is discarded after each request. `taskmem-harness detach-lcode THREAD_ID` removes the attachment and its marked checks.
 
-Use `taskmem-harness recall "question" --thread-id THREAD_ID` or the MCP `recall` tool. Both original-source modes rank messages and current repository notes with SQLite FTS5 BM25. The initial setting, `messages`, ranks full sources and returns their prefixes. The `passages` setting ranks shorter sections and can return a verbatim excerpt from the middle or end. When term search selects a long source, adjacent content words can nominate additional sources as phrases. A shared source keeps its term-selected passage before the final character budget is applied. If the source set is identical, the term ranking stands. To select it for this thread, run `taskmem-harness attach-lcode THREAD_ID --retrieval passages`. Use `--retrieval messages` to switch back. To choose for a single recall, pass `mode` to MCP or `--mode` to the CLI. Factual matches give the original length in `source_chars` plus the zero-based start and exclusive end offsets of the excerpt. These fields count Unicode characters. A result identifies its original item ID and gives a compact reference that also appears in text-only output. `taskmem-harness read-task-source THREAD_ID @REF` and MCP `read_task_source` expand the original text with a digest, an offset and a character budget. Explicit note-retrieval modes and weighted-demand queries remain available on the notes archive.
+Use `taskmem-harness recall "question" --thread-id THREAD_ID` or the MCP `recall` tool. Both original-source modes rank messages and current repository notes with SQLite FTS5 BM25. The initial setting, `messages`, ranks full sources and returns their prefixes. The `passages` setting ranks shorter sections and can return a verbatim excerpt from the middle or end. When term search selects a long source, adjacent content words can nominate additional sources as phrases. A shared source keeps its term-selected passage before the final character budget is applied. If the source set is identical, the term ranking stands. To select it for this thread, run `taskmem-harness attach-lcode THREAD_ID --retrieval passages`. Use `--retrieval messages` to switch back. To choose for a single recall, pass `mode` to MCP or `--mode` to the CLI. Factual matches give the original length in `source_chars` plus the zero-based start and exclusive end offsets of the excerpt. These fields count Unicode characters. A result identifies its original item ID and gives a compact reference that also appears in text-only output. `taskmem-harness read-task-source THREAD_ID @REF` and full-catalog MCP `read_task_source` expand the original text with a digest, an offset and a character budget. Explicit note-retrieval modes and weighted-demand queries remain available on the notes archive.
 
 To locate a first occurrence, use `taskmem-harness recall "args.py" --thread-id THREAD_ID --mode timeline` or pass `mode="timeline"` to MCP recall. The query is a case-sensitive literal. TaskMem visits completed original messages in conversation order and returns one excerpt around the first occurrence in each matching message, subject to the source and character limits. Check which message documents the event. A prior plan or filename listing may precede it. Saved notes and in-flight messages are excluded.
 
-`taskmem-harness task-status THREAD_ID` and MCP `task_status` prefer the newest marked report whose original text is still visible and has the recorded digest. Agents can call `record_task_check` with a completed assistant item ID and verbatim progress, blocker or next-check excerpts. TaskMem verifies that the report contains each excerpt. The agent verifies the underlying work. Without an eligible report, status returns recent completed messages. Passing the user's original prompt avoids echoing that in-flight question and the assistant’s preamble. When the active thread is ambiguous, pass its ID explicitly. Source unavailability is reported in the result.
+`taskmem-harness task-status THREAD_ID` and full-catalog MCP `task_status` prefer the newest marked report whose original text is still visible and has the recorded digest. Agents can call `record_task_check` with a completed assistant item ID and verbatim progress, blocker or next-check excerpts. TaskMem verifies that the report contains each excerpt. The agent verifies the underlying work. Without an eligible report, status returns recent completed messages. Passing the user's original prompt avoids echoing that in-flight question and the assistant’s preamble. When the active thread is ambiguous, pass its ID explicitly. Source unavailability is reported in the result.
 
 Installed CLI commands work immediately. New MCP processes advertise the new tools. lcode’s idle-only `loadout apply` preserves the conversation when refreshing a resident process.
 
 Register the installed `taskmem-harness mcp` executable as a user-level stdio
 server. Use its absolute path in each client. A server launched in a Git
-checkout offers `wake`, `profile`, and the project evidence tools. Outside a
+checkout scopes evidence tools to that repository. Outside a
 checkout it offers `profile` with an explicit repository ID. Call `wake` at task
 startup or `profile` when current instructions matter.
 
-All adapters use `~/.taskmem/memory.sqlite3` and profile owner `local-user`.
+The default database is `~/.taskmem/memory.sqlite3` and the default harness profile owner is `local-user`.
 Evidence is keyed by the Git common directory. Linked worktrees share evidence.
 General preferences apply across repositories. Standing commit and push
 instructions apply separately to their named repository. Optional aliases in
@@ -40,7 +44,7 @@ If Codex already registers the same TaskMem command in its own `config.toml`, le
 TaskMem saves the reply that ended a turn as a note in the repository's namespace.
 The note is tagged `handoff` and `auto`, its source is `HOST/SESSION_ID`, and its
 text starts with a line that says it was captured automatically. A retry of the
-same turn saves nothing new. A reply shorter than 200 characters is skipped, and a
+same turn saves nothing new. Capture skips routine status chatter, such as a reply that only says a job is still running. Substantive results, decisions and verification details belong in handoffs. A reply shorter than 200 characters is skipped, and a
 longer one is cut at 4,000 characters with a marker. Use `taskmem revise` or
 `taskmem redact` on a saved reply like any other source.
 

@@ -1,6 +1,6 @@
-# Finite theory API (v0.8)
+# TaskMem 1.0.0 finite theory API
 
-`taskmem.theory.run(family, operation, arguments)` evaluates the supplied finite model and returns JSON-compatible data. `theory.catalog()` returns this interface, the family names, and the exported Lean module names. At the command line use `taskmem theory FAMILY OPERATION 'JSON'` or replace the JSON argument with `--file PATH` or `--stdin`. MCP exposes `theory_catalog` and `theory_run(family, operation, arguments)`. Invalid inputs and unsupported sizes raise `ValueError`. An exhausted search limit is not a proof of infeasibility. None of these stateless calls changes stored memory.
+The Rust function `taskmem::math::theory::run(family, operation, arguments)` evaluates a finite instance and returns `StoreResult<serde_json::Value>`. Run `taskmem theory catalog` to list the 12 families and 67 operations in catalog edition 0.8. Use `taskmem theory FAMILY OPERATION 'JSON'`, `--file PATH`, or `--stdin` for one operation. The full MCP catalog exposes `theory_catalog` and `theory_run`. These calls leave stored memory untouched. A size or search limit can stop a calculation before feasibility is known.
 
 Except for evidence, rational inputs are JSON integers or decimal/fraction strings such as `"0.25"` and `"1/4"`, not JSON floating-point numbers. Temporal, risk and planning return rational strings. Register readouts and bounds use `{ "numerator": n, "denominator": d }`. Evidence accepts finite numeric JSON values and rational strings and returns rational strings except for log-loss calculations. Numerical roots, logarithms, entropy, and continuous rate allocation use binary64 and are not outward-rounded certificates. Input and output limits can reject large exact calculations. Consult the implementation when approaching a bound.
 
@@ -10,7 +10,7 @@ The binary recurrence starts at zero. Every family uses a zero-bit constant deco
 
 Other operations:
 
-- With `family: "similarities"`, supply integer `symbols >= 2`, `horizon`, rational `rho`, `epsilon`, positive `diameter` and `separation <= diameter`. `plan` returns conditional capacity bounds. For positive tolerance, `start` constructs the upper-bound register. `step` accepts a zero-based symbol and `query` returns the retained transformations in chronological order to apply to the public initial point, together with the metric error bound. Short startup words have distinct codes. Optional elapsed `time` checks reachability and certifies exact startup queries. To evaluate rational interval maps directly, add an `initial` point in `[0,diameter]` and one `{"sign":1,"offset":"0"}` record per symbol (up to 128). Each map sends `x` to `sign*rho*x+offset`; TaskMem checks invariance and separation. An interval query also returns the exact rational value of the truncated composition. The optional native kernel computes `lean-word-push` and `lean-word-read`. Its Lean refinement connects chronological application of the decoded symbols to the metric error bound for every valid history. Python evaluates the optional rational interval maps.
+- With `family: "similarities"`, supply integer `symbols >= 2`, `horizon`, rational `rho`, `epsilon`, positive `diameter` and `separation <= diameter`. `plan` returns conditional capacity bounds. For positive tolerance, `start` constructs the upper-bound register. `step` accepts a zero-based symbol and `query` returns the retained transformations in chronological order to apply to the public initial point, together with the metric error bound. Short startup words have distinct codes. Optional elapsed `time` checks reachability and certifies exact startup queries. To evaluate rational interval maps directly, add an `initial` point in `[0,diameter]` and one `{"sign":1,"offset":"0"}` record per symbol (up to 128). Each map sends `x` to `sign*rho*x+offset`; TaskMem checks invariance and separation. An interval query also returns the exact rational value of the truncated composition. The Rust kernel updates the packed word rank and decodes symbols in chronological order. A raw read that skips past startup history yields an empty word. The public query validates the requested age against retained history. The Lean refinement connects chronological application to the metric error bound for every valid history. Rust evaluates the optional rational interval maps.
 - `indexed` takes integers `n` (1–4096) and `bits` (0–4096). Exact codebook enumeration is available only for `n <= 4`, while the Fano inversion is numerical and assumption-dependent.
 - `resolution` takes `rho`, integer `width`, and nonnegative `age_probabilities` summing to one. It reports the suffix-register error bound, not general optimality.
 
@@ -71,62 +71,33 @@ For `select`, optional `encoded_masses` and `encoded_losses` give the distributi
 
 ## Runnable examples
 
-The following runs one call per family and a persistent-register lifecycle in memory, without creating a database file:
+The finite theory commands take JSON directly. Model commands store a named state and accept the expected version on each advance.
 
-```python
-from taskmem.theory import run
-from taskmem.core import MemoryStore
-from taskmem.demand import allocate_sources
-
-reg = {"family":"full", "rho":"1/2", "epsilon":"1/8", "horizon":2}
-state = run("register", "start", reg)["state"]
-state = run("register", "step", {"state":state, "event":1, "time":1})["state"]
-print(run("register", "query", {"state":state, "time":1, "age":0}))
-
-machine = {"initial":0, "transitions":[[1,0],[1,1]], "outputs":[0,1]}
-print(run("machine", "quotient", {"alphabet":["a","b"], "machine":machine}))
-print(run("temporal", "realize", {"kind":"exponential", "rates":["1/2"], "gains":[1]}))
-print(run("risk", "select", {"losses":[[0,1],[1,0]], "weights":["1/2","1/2"]}))
-worlds = [{"weight":"1/2", "target":0, "sources":{"s":0}},
-          {"weight":"1/2", "target":1, "sources":{"s":1}}]
-print(run("evidence", "decision", {"worlds":worlds, "source_ids":["s"]}))
-plans = {"views":[], "queries":[{"id":"q", "mass":1, "plans":[
-    {"id":"fallback", "views":[], "loss":10, "read":0, "branches":[1]},
-    {"id":"full", "views":[], "loss":0, "read":10, "branches":[1]}]}],
-    "budgets":{"storage":0, "construction":0, "read":5, "context":1}}
-print(run("planning", "joint_plans", plans))  # loss 5, each plan probability 1/2
-print(run("planning", "rate_allocation", {"components":[{"weight":4,"amplitude":1},
-      {"weight":1,"amplitude":1}], "budget":4, "integer":True}))
-with MemoryStore(":memory:", namespace="example") as store:
-    print(store.model_create("history", "register", reg))
-    print(store.model_advance("history", 0, 1))
-    print(store.model_read("history", 0))
-    print(store.model_list(limit=16, after=""))
-    store.note("active", kind="fact", key="status")
-    print(store.read_fact("status", budget_chars=20))
-print(allocate_sources([(1, 10, 2), (2, 5, 1)], budget=10))
+```sh
+taskmem theory machine quotient '{"alphabet":["a","b"],"machine":{"initial":0,"transitions":[[1,0],[1,1]],"outputs":[0,1]}}'
+taskmem theory temporal realize '{"kind":"exponential","rates":["1/2"],"gains":[1]}'
+taskmem theory simplex masses '{"weights":["1/4","1/4","1/4","1/4"],"mass_bits":0}'
+taskmem --namespace example model-create history register '{"family":"full","rho":"1/2","epsilon":"1/8","horizon":2}'
+taskmem --namespace example model-advance history 0 1
+taskmem --namespace example model-read history 0
 ```
 
-For a durable model, use a file path and reopen the same database and namespace. The CLI supports `model-create NAME FAMILY 'SPECIFICATION_JSON'`, `model-advance NAME EXPECTED_VERSION 'EVENT_JSON'`, `model-advance-batch NAME EXPECTED_VERSION 'EVENTS_JSON'`, and `model-read NAME [QUERY]`. The Python and MCP operations use the corresponding underscore names.
+For a durable model, use a file path and reopen the same database and namespace. The CLI supports `model-create NAME FAMILY 'SPECIFICATION_JSON'`, `model-advance NAME EXPECTED_VERSION 'EVENT_JSON'`, `model-advance-batch NAME EXPECTED_VERSION 'EVENTS_JSON'`, and `model-read NAME [QUERY]`. The full MCP catalog uses underscore names such as `model_advance_batch`.
 
 - **Create and read.** The model name identifies an immutable specification. Creating it again with the same specification returns the current version. Register creation takes the `start` arguments, and its query is an age. Machine creation takes the `plan` arguments, and its query is a candidate index.
 - **Advance and retry.** A single advance increments the version by one. A batch accepts 1 to 100,000 events in order and commits once, advancing the version by the event count. An invalid event leaves the model at its previous version. Retrying the last committed operation with the same expected version and inputs returns `duplicate: true`. The retry receipt distinguishes a single event from a one-event batch. Other stale requests fail.
-- **Inspect and list.** Inspection reports the payload size in bits and bytes and the catalogue size in bytes. The version clock, receipt, and storage metadata take additional space. CLI `model-list --limit N --after CURSOR` and Python or MCP `model_list(limit=16, after="")` page names in order up to 128 at a time. Each entry gives the name, family, payload bits, and version. `next_after` is the continuation cursor or null. `wake` includes the first page as `available_models` when streams exist.
+- **Inspect and list.** Inspection reports the payload size in bits and bytes and the catalogue size in bytes. The version clock, receipt, and storage metadata take additional space. CLI `model-list --limit N --after CURSOR` and MCP `model_list` page names in order up to 128 at a time. Each entry gives the name, family, payload bits, and version. `next_after` is the continuation cursor or null. `wake` includes the first page as `available_models` when streams exist.
 - **Temporal models.** Create with the `temporal.realize` arguments for a finite kernel. Events are exact integers or rationals. Omit the query to read the current output and dimension. SQLite stores the rational vector as UTF-8 JSON, and the reported size counts its encoded bytes at the current version. An infinite inverse-age kernel requires a caller-chosen finite approximation. The arithmetic and work limits for `temporal.step` apply to each event before the update commits.
 
-**Storage and backups.** Schema 4 stores eligible register and machine payloads of up to 256 bits in per-namespace `.tmreg` files on systems with POSIX file locking and positional I/O. In-memory stores, temporal models, and wider models use SQLite. Existing eligible streams move to the arena on their first advance. Open with `MemoryStore(path, use_register_arena=False)` to keep new and existing SQLite-backed streams in SQLite. Previously allocated streams continue to use their arena. Single arena writes flush once per event. Batch writes flush the final state once for the whole batch.
+**Storage and backups.** In schema v5, eligible file-backed register and machine payloads of up to 256 bits can use per-namespace `.tmreg` slots. In-memory stores, temporal models and wider payloads use SQLite. Previously allocated arena models need their matching files. Use `taskmem backup DIRECTORY` and `taskmem restore DIRECTORY NEW_DIRECTORY --manifest-sha256 HEX` to preserve and verify both kinds of state. [Platform support](../README.md#platform-support)
 
-Stop older clients before upgrading. To back up or restore, keep writers stopped while capturing the SQLite backup and matching `<db_path>.sidecars` directory. The `.tmreg` files hold authoritative state. A reader can recover from one damaged slot using the other valid slot. If both slots are unreadable, restore the matching backup.
+## Evidence and Lean reference
 
-## Existing source memory and Lean project
-
-`MemoryStore.wake`, `recall`, `zoom`, `note`, `nap`, `merge`, and `learn_recall` manage source evidence and feedback. They do not call the finite optimization API. `demand.allocate_sources(candidates,budget)` is the separate whole-source character-budget allocator. `wake`, `recall` and `learn_recall` accept `demand_decay` and `demand_context`. The defaults give each of the most recent 32 labels equal weight. A rational decay discounts by observed label age. The context `previous_source` uses completed transitions from the last verified source with unconditional fallback. Scoped `profile` and `interpret` use the native Lean profile executable when installed. `scoped.select_recall` falls back to Python if the executable is absent, whereas scoped interpretation requires the executable. `MemoryStore.read_fact(key, budget_chars=8000)`, CLI `read-fact KEY [--budget-chars N]`, and MCP `read_fact` check an exact current fact key in the selected namespace and one SQLite read transaction. They return `present` with a source witness, `absent` within that recorded scope, or `abstain` with a witness and required character count if the text exceeds the budget. Absence says nothing about unrecorded or external facts. See [the API contract](api.md) for the wider operational contracts.
-
-`theory.export_project(destination)` or `taskmem export-theory DIRECTORY` copies the pinned complete project to a new destination outside the installed project, excluding build artifacts. It does not build or verify it. The catalog enumerates all source modules, including `Binary`, `BinaryPacking`, `Capacity`, `ClocklessCapacity`, `Concentration`, `Demand`, `Evidence`, `Hankel`, `IndexedRecall`, `LogLoss`, `Migration`, `ObservableWindow`, `OnlineMigration`, `Prototypes`, `RecallSelection`, `Register`, `ScopedInterpretation`, `ScopedProfile`, `Similarities`, `SparseRegister`, `StableCover`, `StrideCapacity`, and `Sufficiency`. These are formal sources, not a claim that each Python operation is extracted Lean code or that any specific build ran. The smaller `taskmem/lean` tree is the native profile engine, not the exported full proof project. `taskmem build-register` explicitly builds the separate optional packed-register kernel. Eligible public register steps and full-register queries use its exact integer update and rational midpoint. A sparse read can use native bit extraction and Python rational arithmetic. Calls report the chosen `backend`. No build is implicit in the calls above.
+The evidence store handles notes, facts, retrieval and summaries independently of the stateless theory dispatcher. `taskmem export-theory NEW_DIRECTORY` copies the pinned Lean project. Run `lake build` there to build the libraries and reference executables. TaskMem evaluates its finite operations in Rust. The Lean register kernel and reference tables are used by the Rust refinement and correspondence tests. [Manuscript project](../manuscript/README.md)
 
 ## Manuscript constructions
 
-Use `taskmem theory FAMILY OPERATION JSON`, Python's `theory.run`, or the read-only MCP tool `theory_run`. The caller retains the state returned by these operations. A chronological input history lists the oldest bit first.
+Use `taskmem theory FAMILY OPERATION JSON`, Rust's `taskmem::math::theory::run`, or the full-catalog MCP tool `theory_run`. The caller retains the state returned by these operations. A chronological input history lists the oldest bit first.
 
 | Family and operations | Inputs and result |
 | --- | --- |
@@ -139,4 +110,4 @@ Use `taskmem theory FAMILY OPERATION JSON`, Python's `theory.run`, or the read-o
 | `probe_ordering` | `plan` takes distinct-key `claims`, positive `costs`, and independent `pass_probabilities` in [0,1). It returns the permutation, ordered claims and expected cost to finish the conjunction. Pass the ordered claims to the usual verifier. |
 | `signed_views` | A bag is an array of `{"record":{"type":"T","fields":{"key":"A"}},"weight":1}` entries with integer multiplicities. `add` takes `left,right`. `select` takes `bag,type,equals`. `project` takes `bag,output_type,fields`. `join` takes `left,right,output_type,on`, where `on` lists pairs of field names. `join_delta` also takes `left_delta,right_delta` and includes simultaneous changes on both sides. |
 
-For example, `taskmem theory six_state read '{"state":3,"age":2,"elapsed":3}'` returns `{"value":"3/5"}`. The exported proof project contains the original `CausalMemory` library and the `TaskMemManuscript` extension. After `taskmem export-theory proofs`, run `lake build TaskMemManuscript` and `lake env lean scripts/AuditManuscript.lean` from `proofs/` with the pinned toolchain. From the checkout, `scripts/check-six-state proofs` compares all transitions and readouts to Python. Run `scripts/check-manuscript-arithmetic proofs` to compare the simplex index and rational risk-bound kernels.
+For example, `taskmem theory six_state read '{"state":3,"age":2,"elapsed":3}'` returns `{"value":"3/5"}`. The exported proof project contains the original `CausalMemory` library and the `TaskMemManuscript` extension. After `taskmem export-theory proofs`, run `lake build TaskMemManuscript` and `lake env lean scripts/AuditManuscript.lean` from `proofs/` with the pinned toolchain. From the checkout, run `cargo test --locked --test proof_correspondence --test register_refinement` to compare Rust with the exported arithmetic, six-state and packed-register fixtures.

@@ -444,28 +444,15 @@ struct KernelCounts {
     by_command: Vec<(String, usize, usize)>,
 }
 
-/// A difference between Lean and Rust on one kernel call.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Divergence {
-    call: Key,
-    lean: Outcome,
-    rust: Outcome,
-}
-
-fn kernel_divergences(recorder: &mut Recorder) -> Result<(KernelCounts, Vec<Divergence>), Failure> {
+fn check_kernel(recorder: &mut Recorder) -> Result<KernelCounts, Failure> {
     let mut counts: Vec<(String, usize, usize)> = Vec::new();
-    let mut divergences = Vec::new();
     for call in kernel_calls() {
         let out = recorder.call(call.clone())?;
         let args = expand_all(&call);
         let lean = lean_outcome(&args, &out).map_err(|e| mismatch(format!("{call:?}: {e}")))?;
         let rust = rust_kernel(&args);
         if lean != rust {
-            divergences.push(Divergence {
-                call: call.clone(),
-                lean: lean.clone(),
-                rust,
-            });
+            return Err(mismatch(format!("{call:?}: Lean {lean:?}, Rust {rust:?}")));
         }
         match counts.iter_mut().find(|(c, _, _)| *c == call[0]) {
             Some(entry) => {
@@ -475,35 +462,7 @@ fn kernel_divergences(recorder: &mut Recorder) -> Result<(KernelCounts, Vec<Dive
             None => counts.push((call[0].clone(), 1, usize::from(lean == Outcome::Rejected))),
         }
     }
-    Ok((KernelCounts { by_command: counts }, divergences))
-}
-
-/// Word reads whose age exceeds the symbols the rank retains. The production bridge
-/// rejects these before calling the kernel ("age exceeds retained startup history").
-fn beyond_retained(call: &Key) -> bool {
-    if call[0] != "word-read" {
-        return false;
-    }
-    let args = expand_all(call);
-    let (m, payload, age) = (
-        nat(&args[1]),
-        nat(&args[3]),
-        nat(&args[4]).to_u32().unwrap(),
-    );
-    let shorter = (num_traits::pow(m.clone(), age as usize) - 1u32) / (m - 1u32);
-    payload < shorter
-}
-
-/// Lean and Rust agree on every kernel call the production bridge can make.
-fn check_kernel(recorder: &mut Recorder) -> Result<(KernelCounts, Vec<Divergence>), Failure> {
-    let (counts, divergences) = kernel_divergences(recorder)?;
-    if let Some(bad) = divergences.iter().find(|d| !beyond_retained(&d.call)) {
-        return Err(mismatch(format!(
-            "{:?}: Lean {:?}, Rust {:?}",
-            bad.call, bad.lean, bad.rust
-        )));
-    }
-    Ok((counts, divergences))
+    Ok(KernelCounts { by_command: counts })
 }
 
 // ---------------------------------------------------------------------------------------
@@ -905,36 +864,14 @@ fn bridge_text() -> String {
     fixture_text(TARGET, BRIDGE)
 }
 
-/// Divergences reported in the acceptance notes: Lean's `wordRead` decodes nothing past the
-/// retained word, while Rust (like the Python fallback) keeps dividing below rank zero.
-fn expected_divergences(divergences: &[Divergence]) {
-    assert!(divergences.iter().all(|d| beyond_retained(&d.call)));
-    let example = call_of(&["word-read", "3", "2", "0", "1", "1"]);
-    let found = divergences.iter().find(|d| d.call == example);
-    assert_eq!(
-        found.map(|d| (&d.lean, &d.rust)),
-        Some((
-            &Outcome::Naturals(vec![]),
-            &Outcome::Naturals(vec![BigInt::from(1)])
-        )),
-        "word-read 3 2 0 1 1"
-    );
-}
-
 #[test]
 fn kernel_commands_refine_lean() {
-    let (counts, divergences) =
-        check_fixture(&kernel_text(), check_kernel).expect("kernel refinement");
+    let counts = check_fixture(&kernel_text(), check_kernel).expect("kernel refinement");
     let summary: Vec<(&str, usize, usize)> = counts
         .by_command
         .iter()
         .map(|(c, n, r)| (c.as_str(), *n, *r))
         .collect();
-    for divergence in &divergences {
-        println!("beyond retained history: {divergence:?}");
-    }
-    assert_eq!(divergences.len(), 8);
-    expected_divergences(&divergences);
     assert_eq!(
         summary,
         [
@@ -1053,6 +990,13 @@ fn kernel_fixture_rejects_missing_extra_duplicate_misordered_and_altered_rows() 
         Rejection::Mismatch(_)
     ));
     assert!(matches!(
+        alter(
+            &call_of(&["word-read", "3", "2", "0", "1", "1"]),
+            json!(["1"])
+        ),
+        Rejection::Mismatch(_)
+    ));
+    assert!(matches!(
         alter(&call_of(&["read", "1", "4096"]), json!(["0"])),
         Rejection::Mismatch(_)
     ));
@@ -1158,8 +1102,7 @@ fn live_lean_kernel_matches_fixtures() {
         binary.display()
     );
     let mut recorder = Recorder::new(Source::Live(binary.clone()));
-    let (_, divergences) = check_kernel(&mut recorder).expect("live kernel refinement");
-    expected_divergences(&divergences);
+    check_kernel(&mut recorder).expect("live kernel refinement");
     sync_fixture(TARGET, KERNEL, &recorder.text());
     let mut recorder = Recorder::new(Source::Live(binary));
     check_bridge(&mut recorder).expect("live bridge refinement");

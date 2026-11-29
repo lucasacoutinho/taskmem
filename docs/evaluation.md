@@ -2,8 +2,7 @@
 
 ## What this result establishes
 
-The unified manuscript is accompanied by a reproducible synthetic evaluation of the
-implemented keyed-fact contract. It tests exact recorded values, revision
+The manuscript reports a historical synthetic evaluation of the keyed-fact contract. It tests exact recorded values, revision
 consistency, complete evidence for grounded conjunctions, and explicit unresolved
 answers when the read allowance is insufficient.
 
@@ -19,45 +18,22 @@ experiment supports using a typed lookup when the query already supplies a
 precise key. It does not establish a novel retrieval policy or improved
 language-agent memory.
 
-## Reproduce
+## Checking the contract in TaskMem 1.0.0
 
-From the repository root, using Python 3.10 or newer:
+Run the Rust store and service tests from the checkout:
 
-```bash
-python -m benchmarks.run_contracts \
-  --output-dir benchmarks/results/reproduction-01
+```sh
+cargo test --locked --test rust_storage --test rust_service
 ```
 
-The output directory must be new. Existing attempts are never overwritten.
-The optional `--paper-output PATH` writes a standalone generated LaTeX section;
-the unified manuscript embeds its evaluation and does not include that file.
-The benchmark needs only the Python standard library and the
-local TaskMem package; it makes no network calls or model requests.
+The tests exercise admissions, revision-pinned queries and read budgets. To inspect a pinned query directly:
 
-The default seed is `1729`, with 12 entities and read caps
-`0,1,2,4,8,16,64,256`. The first run used Python 3.12.14 and SQLite 3.53.1. The
-machine-readable result records the platform, encoder fingerprint, fixture hash,
-and SHA-256 hashes of the actual benchmark, core, evidence and feature sources.
-Timing and SQLite file-size values can vary across environments; the typed
-answers, operation counts and fixture are the reproducible scientific targets.
-
-Historical benchmark drivers and captured runs live locally in the git-ignored `.local/benchmarks/` directory rather than in version control. The manuscript reproduces the measured summary tables and methodology. [Manuscript](../manuscript/paper/causal_memory.pdf)
-
-No failing benchmark attempt preceded this result. The original stdout/stderr and
-execution context are retained with the capture. The run evaluates a working
-tree identified by source hashes; the receipt does not assert an independent
-human review or formal approval.
-
-The published outcome archive is deterministic gzip (`mtime=0`) of the unchanged
-JSONL result. Its decompressed SHA-256 is checked against the original before
-publication. This is packaging of the first run, not another experiment. The raw
-file remains locally; its compressed equivalent is retained in git. Inspect it
-with `gzip -dc benchmarks/results/attempt-01/outcomes.jsonl.gz`, or reproduce the
-packaging with:
-
-```bash
-python -m benchmarks.archive_outcomes benchmarks/results/reproduction-01
+```sh
+taskmem --namespace evaluation fact build.runtime Rust
+taskmem --namespace evaluation verify '[{"key":"build.runtime","equals":"Rust"}]' --max-reads 1
 ```
+
+The manuscript's first run used seed 1729, 12 entities and read caps 0, 1, 2, 4, 8, 16, 64 and 256. It ran on Python 3.12.14 and SQLite 3.53.1. Its historical drivers and captured outcomes are maintained separately from the Rust checkout. The reported timings belong to that implementation and workload. [Manuscript and measured tables](../manuscript/paper/causal_memory.pdf)
 
 ## Workload and admission equality
 
@@ -93,7 +69,7 @@ list. It does not call the SQL query implementation to derive the correct answer
 
 | Policy | Read behavior | Validity mechanism |
 | --- | --- | --- |
-| `keyed_contract` | Calls the production `MemoryStore.verify` in clause order | One transaction and authoritative latest-at-revision probes; duplicate keys are cached |
+| `keyed_contract` | Calls the keyed verifier in clause order | One transaction and authoritative latest-at-revision probes; duplicate keys are cached |
 | `archive_scan` | Reads the eligible archive in descending admission order | The first encountered fact for a key is its latest value; absence requires exhaustive coverage |
 | `bm25_verified` | Ranks the entire revision prefix with BM25, then inspects candidates | A relevant candidate triggers an additional authoritative lookup at the requested revision |
 | `hash_vector_verified` | Ranks the same prefix using fixed lexical-hash vector scores | The same additional authoritative lookup is required |
@@ -131,7 +107,7 @@ The cap does **not** bound total computation. In particular:
   of eligible-event lists and document strings. Separate indexes are constructed
   for the four queried prefixes after admission; these are not measurements of
   incremental online maintenance or total index-build work.
-- Queries reuse an open `MemoryStore` connection. Their timing excludes per-call
+- Queries reuse an open store connection. Their timing excludes per-call
   connection opening and initialization. The MCP adapter opens a connection per
   call, so these timings establish no end-to-end MCP latency result.
 - Per-query elapsed time includes ranking and the invoked query work, but is one
@@ -215,29 +191,20 @@ by the evidence-engine tests.
 
 The storage profiles use two 100,000-row fixtures with 128-dimensional lexical-hash
 vectors. The first assigns rows to 256 groups to measure what the index reader
-can skip. The second admits unique notes through `MemoryStore.note`, trains the
-default eight groups and three temporal views with `consolidate`, and times
-`MemoryStore.recall`. Each query checks the eight returned distances and source
+can skip. The second admits unique notes through the source admission API, trains the
+default eight groups and three temporal views with `consolidate`, and times metric recall. Each query checks the eight returned distances and source
 IDs against an independent exhaustive Euclidean scan. The public benchmark also
 times the store's exhaustive fallback on two queries. All notes are unedited, so
 including superseded facts selects the fallback over the same source population.
 
-Run these commands from the repository root on Linux. They write profiles and
-scratch databases into a new temporary directory. The native runs share the
-index built for each Python run.
+For the Rust implementation, run the metric and recovery checks from the checkout:
 
 ```sh
-work=$(mktemp -d)
-export XDG_CACHE_HOME="$work/cache"
-python3 -m taskmem build-metric
-python3 benchmarks/metric_sidecar.py --fixture-dir "$work/index" --repeats 16 --output "$work/index-python.json"
-python3 benchmarks/metric_sidecar.py --fixture-dir "$work/index" --reuse --backend native --repeats 16 --output "$work/index-native.json"
-python3 benchmarks/store_metric.py --fixture-dir "$work/store" --output "$work/store-python.json"
-python3 benchmarks/store_metric.py --fixture-dir "$work/store" --reuse --backend native --output "$work/store-native.json"
-for trial in 1 2 3; do
-  python3 -m benchmarks.register_arena --steps 10000 --batch-size 100 > "$work/register-$trial.json"
-done
+cargo test --locked --test rust_features_metric
+cargo test --locked --release --features failpoints --test recovery
 ```
+
+These checks cover ranked results and interrupted writes. To measure latency or throughput, record the platform, fixture, index generation, cache state and sync policy with each run.
 
 The metric profiles contain warm-cache latency samples, routing and member
 counts, file sizes, build times and exact rankings. The index-reader profile
@@ -259,16 +226,7 @@ The present result is a narrow executable contract and a transparent diagnostic.
 A stronger contribution would need an algorithm that improves a fully accounted
 resource/accuracy frontier beyond appropriate database and archive baselines.
 
-### Replaying the manuscript comparison
-
-Run the following from the checkout. Each output path must be new.
-
-```sh
-python3 -m benchmarks.run_contracts --output-dir /tmp/taskmem-typed-run
-python3 -m benchmarks.manuscript_runtime --driver-dir /tmp/taskmem-typed-run --output /tmp/taskmem-comparison.json
-```
-
-The second command recomputes the answers from the admitted records and checks logical read counts. It also compares the public verifier with a direct indexed SQLite query at four probe caps. The eleven input permutations retain the same keyed histories. The checked result contains the input hashes, the differences for each run, and the query and budget for each wrong control answer.
+### Checking the Lean correspondence
 
 The proof-to-runtime arithmetic and six-state table comparisons run directly through Cargo:
 

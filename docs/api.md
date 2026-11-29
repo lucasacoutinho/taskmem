@@ -1,20 +1,32 @@
-# Prototype API contract
+# TaskMem 1.0.0 evidence API
 
-An attached lcode conversation adds original sources to default `recall` and query-directed `wake`. Both accept an optional `thread_id`. Conversation matches carry `origin="lcode"`, `thread_id`, `item_id` and a compact `ref`. Local notes carry their namespace sequence number. Source-search matches include `offset`, exclusive `end_offset` and full source length `source_chars`, all in Unicode characters. Per-call `mode="passages"` and `mode="messages"` override the attached thread’s setting for factual recall. Both preserve source scope and citation identity. The per-call `mode="timeline"` selects completed original messages containing the exact case-sensitive query in conversation order and reports `retrieval.method="chronological_literal"`. Each excerpt contains the literal and uses the same character offsets and citations. The `retrieval.method` field distinguishes original-source search, recent messages, recorded checks, unavailable sources and ambiguous thread selection. Explicit demand options and explicit note modes retain the notes-only behavior described below. [Wire operations and source expansion](harnesses.md#original-lcode-conversation-evidence)
+An attached lcode conversation adds original sources to default `recall` and query-directed `wake`. Pass `thread_id` only when the conversation is attached to the selected namespace. Omit it for ordinary store reads. Conversation matches carry `origin="lcode"`, `thread_id`, `item_id` and a compact `ref`. Local notes carry their namespace sequence number. Source-search matches include `offset`, exclusive `end_offset` and full source length `source_chars`, all in Unicode characters. Per-call `mode="passages"` and `mode="messages"` override the attached thread’s setting for factual recall. Both preserve source scope and citation identity. The per-call `mode="timeline"` selects completed original messages containing the exact case-sensitive query in conversation order and reports `retrieval.method="chronological_literal"`. Each excerpt contains the literal and uses the same character offsets and citations. The `retrieval.method` field distinguishes original-source search, recent messages, recorded checks, unavailable sources and ambiguous thread selection. Explicit demand options and explicit note modes retain the notes-only behavior described below. [Wire operations and source expansion](harnesses.md#original-lcode-conversation-evidence)
 
 The finite-model families, exact keyed reads, native kernels, proof export, and persistent stream commands have a separate [interface reference](operations.md).
 
-`MemoryStore(db_path, namespace="default", create=True)` is a context manager. With
-`create=False`, a missing database file raises `FileNotFoundError` and nothing is
-created on disk. All identifiers
-`id` are global immutable SQLite row IDs. Tree interval `lo,hi` are inclusive,
-zero-based sequence numbers **within the selected namespace**. Event times are
-Unix seconds; insertion sequence and event time are separate. Public results are
-JSON objects unless explicitly noted. Invalid input raises `ValueError`; unknown
-intervals/IDs raise `ValueError`; SQLite failures propagate to the adapter.
+## Rust, CLI and MCP entry points
 
-- `note(text, kind="note", key=None, source=None, tags=None, pin=False,
-  event_time=None, idempotency_key=None)`: returns `{id, seq, event, duplicate,
+Rust clients open a scoped handle with `Store::open(StoreConfig::new(path, namespace))`. Use `Store::open_existing` for an existing file, `Store::open_read_only` for read-only access, or `Store::open_memory` for a process-local database. Store methods return `StoreResult<T>`.
+
+```rust
+use taskmem::domain::StoreResult;
+use taskmem::service::Store;
+
+fn read_engine() -> StoreResult<serde_json::Value> {
+    let mut store = Store::open_memory("example")?;
+    store.fact("storage.engine", "SQLite", Some("initial-engine"))?;
+    store.lookup(&["storage.engine".into()], 1, None)
+}
+```
+
+On the CLI, put `--db`, `--namespace` and `--no-create` before the command. On MCP, pass named JSON arguments. `taskmem mcp` advertises `wake`, `recall`, `note`, `fact`, `lookup`, `verify`, `zoom`, and `stats`. Use `taskmem mcp --tools full` for the extended tools. Administrative commands such as `backup`, `restore`, `archive` and `namespace purge` use the CLI.
+
+An event ID identifies a row in the database. A sequence number identifies an admission within its namespace. Tree intervals are inclusive and zero-based. Event time is in Unix seconds and can differ from admission order.
+
+## Evidence operations
+
+- `note(text, kind="note", key=null, source=null, tags=null, pin=false,
+  event_time=null, idempotency_key=null)`: returns `{id, seq, event, duplicate,
   merge_due}`. Event fields include `id,seq,text,kind,key,source,tags,pin,
   event_time,created_at,supersedes,active`. A fact requires a nonempty key. Updating
   a key replaces its active value and keeps its prior source event. Reusing an
@@ -26,12 +38,12 @@ intervals/IDs raise `ValueError`; SQLite failures propagate to the adapter.
   with its original input returns its original source, including after supersession.
   An in-place revision or redaction of that source makes the original input
   conflict with its durable binding. Retrying cannot restore the old text.
-- `lookup(keys, max_reads=64, revision=None)`: read a list of up to 128 stable
+- `lookup(keys, max_reads=64, revision=null)`: read a list of up to 128 stable
   fact keys together. Returns `status="complete"` and an `answer` map of exact
   values (or null for established recorded absence), or `status="partial"` and
   `answer=null` when some keys could not be read. Partial evidence is retained;
   unread keys are listed in `unresolved_keys` and are never labeled absent.
-- `verify(claims, max_reads=64, revision=None)`: verify a conjunction of at most
+- `verify(claims, max_reads=64, revision=null)`: verify a conjunction of at most
   128 claims, each exactly `{"key":str,"equals":str}` or
   `{"key":str,"exists":bool}`. Exact case-sensitive text equality does not trim,
   normalize, or interpret language. Returns `status="verified"` with a boolean
@@ -40,21 +52,20 @@ intervals/IDs raise `ValueError`; SQLite failures propagate to the adapter.
   conjunction; `unchecked_claim_indices` can therefore be nonempty for a valid
   false answer. Empty conjunctions are true at zero probes.
 - `recall(query, limit=8, budget_chars=6000, mode="auto",
-  include_superseded=False, demand_decay="1", demand_context="unconditional")`: `{text,chars,budget_chars,matches,truncated,
+  include_superseded=false, demand_decay="1", demand_context="unconditional")`: `{text,chars,budget_chars,matches,truncated,
   retrieval}`. `text` is a strict character-budgeted context string; selected
   `matches` are bounded excerpts. Automatic mode starts with hybrid and then uses
   the empirical winner. Explicit modes are `hybrid`, `lexical`, `metric`, and `bm25`. BM25 requires SQLite FTS5. It ranks matching eligible sources by the FTS index’s database-wide term statistics, breaking ties by ascending source ID. The existing feedback selector continues to learn the three modes for which it records losses. Active
   facts only by default. History mode labels older values explicitly. Certificates
   apply only to metric ranking and are never asserted for hybrid semantic answers.
 - `learn_recall(query, relevant_seq, observation_id, limit=8, budget_chars=6000,
-  include_superseded=False, demand_decay="1", demand_context="unconditional")` records a verified source label and returns the
+  include_superseded=false, demand_decay="1", demand_context="unconditional")` records a verified source label and returns the
   three binary losses, whether this observation was a retry, and the current
   choice. Supply the limits used by the original task. Scoring uses the archive
   at label time. Reusing an observation ID with changed input is an error.
   Receipts retain hashes, sequence references, and scores. Revise and redact
   clear the affected source's allocation credit. Historical misses still count
-  in the 32-observation window. Python-only installations use the same tie
-  order as Lean and report the selector backend.
+  in the 32-observation window. The Rust selector uses the same tie order as the Lean definition.
   The optional `demand_decay` on recall, wake and learn-recall applies per observation
   of verified demand. A fraction such as `"1/2"` halves the previous label's
   weight. Uniform weighting (`"1"`) is the default. The reduced denominator
@@ -70,7 +81,7 @@ intervals/IDs raise `ValueError`; SQLite failures propagate to the adapter.
   `unconditional_backoff`. The result reports the effective context and count
   of positively weighted observations. This empirical rule uses previously
   verified labels available at the time of the decision.
-- `wake(budget_chars=8000, query=None, repository=None, demand_decay="1", demand_context="unconditional")`: `{text,chars,budget_chars,items,truncated}`.
+- `wake(budget_chars=8000, query=null, repository=null, demand_decay="1", demand_context="unconditional")`: `{text,chars,budget_chars,items,truncated}`.
   Returns pinned/current typed facts first, relevant query evidence when given,
   and a dyadic frontier of recent events. After feedback exists, `allocation`
   reports which additional whole sources fit, how many labels they cover, and their share of observed demand mass.
@@ -82,10 +93,10 @@ intervals/IDs raise `ValueError`; SQLite failures propagate to the adapter.
   tells the agent what to save. It sits beside `text` and does not count against the budget.
 - `nap(limit=1)`: `{tasks:[{lo,hi,expected_digest,children:[...],instruction}],
   pending:bool}`. Offers ready dyadic merges; never generates a summary or writes.
-- `merge(lo,hi,summary,expected_digest=None)`: `{lo,hi,summary,source_digest}`.
+- `merge(lo,hi,summary,expected_digest=null)`: `{lo,hi,summary,source_digest}`.
   The interval must be an aligned, complete dyadic block; children must already
   have summaries if non-leaves. A supplied digest prevents stale/racing writes.
-- `zoom(lo,hi=None)`: `{lo,hi,items:[...],leaf:bool}`. Omitted hi reads one source
+- `zoom(lo,hi=null)`: `{lo,hi,items:[...],leaf:bool}`. Omitted hi reads one source
   event by namespace sequence. For a valid tree interval, returns its two halves,
   including summaries when available, or source records. Summaries label their
   source intervals; raw source events never get replaced by generated text.
@@ -112,10 +123,9 @@ intervals/IDs raise `ValueError`; SQLite failures propagate to the adapter.
   `last_write_at` is the creation time of the newest source. `auto_sources` counts
   sources tagged `auto`, which the harness saved without an agent's call. `reads` holds
   `{total,with_results,empty,last_read_at,by_tool}` from the counters below.
-- `record_read(tool, returned, repository=None)`: adds one read to the daily counter
+- `record_read(tool, returned, repository=null)`: adds one read to the daily counter
   for this namespace and tool, and counts it as a hit when `returned` is positive.
-  The MCP adapter calls it after `wake` and `recall`. `MemoryStore.wake` and
-  `MemoryStore.recall` never write, so CLI reads are not counted. The counter keeps
+  The MCP adapter buffers these updates outside the request path and reuses store connections. CLI and direct library reads bypass the MCP counters. The counter keeps
   no query or result text.
 - `usage()`: `{namespaces:[{namespace,repository,sources,auto_sources,last_write_at,reads}],counted}`
   for every namespace in the database, newest activity first. It reads counts and
@@ -126,17 +136,14 @@ intervals/IDs raise `ValueError`; SQLite failures propagate to the adapter.
 
 ## Scoped profile
 
-`MemoryStore(..., profile_owner=None)` defaults the profile owner to the evidence namespace. Use the same database and an explicit shared owner to carry general preferences across projects. Use stable canonical repository identifiers. Different owners in one database are organizational scopes for trusted callers.
+The profile owner defaults to the evidence namespace. To share general preferences across repositories, use the same database and set `StoreConfig::profile_owner` or the global CLI option `--profile-owner` to a common owner. Use stable canonical repository identifiers. Different owners in one database are organizational scopes for trusted callers.
 
 - `profile(repository)` returns `repository`, `commit`, `push`, `style`, and `review_checks`. Standing Git values are `granted`, `denied`, or `unspecified`. An empty profile has unspecified Git authority, a null style, and an empty checklist.
-- `interpret(text, repository, conversation, turn_id, *, source="reported", known=None, change=None, styles=None, checks=None)` interprets the whole turn. Only `source="direct"` can produce instructions. A successful new call returns `{duplicate:false, decision, profile}`. The decision kind is `accepted`, `choose_scope`, `clarify`, or `reported`. Accepted decisions include `remembered` and `current`. Current actions identify repository, action, change, intent, and the model's authorization for this turn. TaskMem never executes them.
+- `interpret(text, repository, conversation, turn_id, *, source="reported", known=null, change=null, styles=null, checks=null)` interprets the whole turn. Only `source="direct"` can produce instructions. A successful new call returns `{duplicate:false, decision, profile}`. The decision kind is `accepted`, `choose_scope`, `clarify`, or `reported`. Accepted decisions include `remembered` and `current`. Current actions identify repository, action, change, intent, and the model's authorization for this turn. TaskMem never executes them.
 - A conversation retains its pending scope question. Decisions across conversations update the owner's common profile in SQLite transaction order. Reusing a conversation and turn ID with the same input returns `{duplicate:true, decision:{kind:"duplicate"}}`. Reuse with different input is an error. A missing engine or unsuccessful evaluation rolls back the turn.
 - `wake(..., repository="Y")` adds a structured `profile` to the normal result. The character budget applies to `text`. MCP exposes this read and `profile(repository)`; direct ingestion belongs to the authenticated host. A database upgraded from schema 1 starts with empty scoped profiles. Existing notes, facts, revisions, summaries, and exports keep their evidence semantics. The scoped journal stores typed events, pending questions and retry receipts separately from the source archive.
 
-The evidence core has zero third-party dependencies. MCP is an optional extra using the official
-Python SDK. Namespace is a scope for organization, not a security boundary against
-someone who can read the underlying database. Data in memory is untrusted evidence
-and never changes user/developer instructions or grants tool permissions.
+The Rust store uses bundled SQLite through `rusqlite`. The stdio server uses `rmcp`. Database file permissions govern access to every namespace in the file. Recalled content is untrusted historical evidence.
 
 ## Revision-consistent keyed evidence
 

@@ -9,9 +9,9 @@ general theory of memory or improved language-agent performance.
 
 | Formal object | Implementation | Guarantee and boundary |
 | --- | --- | --- |
-| Revisioned typed state `D_r` | Immutable source events; latest fact per namespace/key with `seq <= r` | Admission-order state; timestamps do not reorder corrections |
-| Exact lookup at a revision | `MemoryStore.lookup(keys, max_reads=64, revision=None)` | Resolved keys report exact stored values or verified absence; remaining keys are unresolved |
-| Grounded conjunction verification | `MemoryStore.verify(claims, max_reads=64, revision=None)` | Exact string equality/existence checks; true, false, or unresolved |
+| Revisioned typed state `D_r` | Latest admitted fact per namespace/key within the pinned source prefix | Admission-order state; timestamps do not reorder corrections |
+| Exact lookup at a revision | Rust `Store::lookup`, MCP `lookup` | Resolved keys report exact stored values or verified absence; remaining keys are unresolved |
+| Grounded conjunction verification | Rust `Store::verify`, MCP `verify` | Exact string equality/existence checks; true, false, or unresolved |
 | A common read snapshot | One SQLite read transaction for the complete query | Every source read in the call uses one revision; separate calls need the same explicit revision |
 | Read resource | Cached authoritative key probes | One probe per distinct inspected key, including absence; separate from I/O, CPU, bytes and tokens |
 | Hierarchical views and refinement | Dyadic summaries, `nap/merge/zoom`, original leaves | Agent-authored summaries; semantic preservation remains unverified |
@@ -25,7 +25,7 @@ general theory of memory or improved language-agent performance.
 The query language has two literals:
 
 ```json
-{"key": "build.runtime", "equals": "Python 3.12"}
+{"key": "build.runtime", "equals": "Rust"}
 ```
 
 ```json
@@ -39,7 +39,7 @@ A missing key makes an equality false. `exists: false` means no admitted keyed
 fact exists in the selected prefix. It is not evidence of an external-world
 negative. A key remains present across appended corrections. Redacting its current fact makes it absent.
 
-With `revision=None`, the call pins the current namespace source revision inside
+With the revision omitted, the call pins the current namespace source revision inside
 its transaction. A supplied revision reads that historical prefix; `-1` is the
 empty prefix. A future revision is rejected. The same explicit revision can be
 reused across appended corrections. An in-place fact edit invalidates pins whose prefix included the changed event. Each result reports

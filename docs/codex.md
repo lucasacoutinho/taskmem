@@ -1,10 +1,8 @@
 # Using TaskMem with Codex
 
-Set up TaskMem once, then give Codex ordinary project tasks. With the MCP server and project instructions in place, Codex manages memory during its work: `wake` at task startup, focused `recall` before decisions that depend on prior work, `note` or `fact` after durable results, and `nap` → `merge` when a write reports `merge_due`. The user does not need to run those commands during everyday use.
+Register the TaskMem 1.0.0 stdio server and install the project instructions or portable skill. Codex can then read evidence at startup, retrieve sources before a decision, and record a durable result.
 
-The MCP server uses the official Rust MCP SDK (`rmcp`) over standard input/output. TaskMem itself runs no model and needs no API key; Codex writes the summaries as part of the current task. A CLI is also available for optional inspection and testing.
-
-This is a local memory store with hashed text features. Index distances are meaningful within that feature representation, and do not certify semantic relevance or answer correctness. Original source events remain available when summaries or startup views omit details.
+The slim MCP catalog includes `wake`, `recall`, `note`, `fact`, `lookup`, `verify`, `zoom`, and `stats`. Register `taskmem mcp --tools full` for summary maintenance, attached-source tools or finite models. The CLI can also perform these operations against the same database and namespace. Use default character budgets on an initial read and omit `thread_id` for ordinary project memory.
 
 ## One-time setup
 
@@ -32,7 +30,7 @@ Or install the portable TaskMem skill directly:
 
 Copy the instructions block into the target project's `AGENTS.md`, preserving its other instructions. Start a new Codex session in that project; `codex mcp list` can confirm the registration. Continue with ordinary requests such as implementing a feature or investigating a bug. You do not need a separate prompt asking Codex to remember each result.
 
-The agent checks the `merge_due` result of writes, reads tasks from `nap`, submits faithful summaries with the returned `expected_digest`, and checks for newly ready parent intervals. Maintenance uses the task's available time and context budget; original evidence remains available if work is deferred. Retrieval, provenance checks, corrections, and idempotent writes remain within the configured project scope and the current instruction hierarchy.
+With the full catalog, the agent checks the `merge_due` result of writes, reads tasks from `nap`, submits faithful summaries with the returned `expected_digest`, and checks for newly ready parent intervals. Maintenance uses the task's available time and context budget; original evidence remains available if work is deferred. Retrieval, provenance checks, corrections, and idempotent writes remain within the configured project scope and the current instruction hierarchy.
 
 ## Setup alternatives and configuration
 
@@ -71,13 +69,11 @@ codex mcp add taskmem -- \
 codex mcp list
 ```
 
-Global options precede `mcp`.
+Global options precede `mcp`. To register the extended catalog, add `--tools full` after `mcp` in the server command.
 
 The registration command changes the chosen Codex MCP configuration. Use either the combined setup above or this separate registration route; the installer cannot reuse an existing destination.
 
 Alternatively, adapt `integrations/codex.toml.example` in the configuration scope you intend. It contains the equivalent `[mcp_servers.taskmem]` entry.
-
-Official references: [Codex MCP configuration](https://developers.openai.com/codex/mcp) and [Codex project instructions with AGENTS.md](https://developers.openai.com/codex/guides/agents-md). These pages currently resolve to the [MCP guide](https://learn.chatgpt.com/docs/extend/mcp?surface=cli) and [AGENTS.md guide](https://learn.chatgpt.com/docs/agent-configuration/agents-md). This integration uses documented MCP registration and project instructions. It does not install lifecycle hooks or claim that startup/exit calls happen automatically.
 
 ### Project instructions
 
@@ -122,11 +118,13 @@ In a bound repository the MCP tools include `profile`, `note`, `fact`, `lookup`,
 | `scrub` | Retry the storage rewrite after an incomplete `revise` or `redact` | Selected database |
 | `init` | Initialize the selected database | Global `--db`, `--namespace`; not with `--no-create` |
 | `codex-block` | Print the optional project instructions | No database access or file changes |
-| `mcp` | Start the MCP server over stdio | Global `--db`, `--namespace` |
+| `mcp` | Start the MCP server over stdio | Eight tools by default, `mcp --tools full` for the extended catalog |
+| `archive` | Work with checksummed logical archives | `archive --help` |
+| `namespace purge` | Remove data for one namespace | `namespace purge --help` |
 
 For `note`, `fact`, and `merge`, supply text once: as the positional argument, `--file PATH`, or `--stdin`. For `merge`, `--summary TEXT` is another mutually exclusive alternative. `--file -` also reads stdin; piped input is accepted when no text argument is given. Files use UTF-8. An `--event-time` on notes/facts accepts finite Unix seconds or an ISO-8601 timestamp with an explicit timezone, such as `2026-11-15T12:00:00Z`. MCP `event_time` uses numeric Unix seconds. Event time and insertion order are separate.
 
-Normal command output is JSON. `--text-only` prints exactly the context string without extra JSON or a newline. Character budgets apply to the `text` field, not the entire JSON envelope, and count Unicode characters rather than model tokens. Zero budget returns empty context. Store errors return nonzero status and an error object on stderr; argument syntax errors use argparse's standard diagnostics.
+Normal command output is JSON. `--text-only` prints exactly the context string without extra JSON or a newline. Character budgets apply to the `text` field, not the entire JSON envelope, and count Unicode characters rather than model tokens. Zero budget returns empty context. Store errors return nonzero status and an error object on stderr; the CLI reports flag and argument errors on stderr.
 
 ### Exact keyed checks
 
@@ -193,7 +191,7 @@ codex mcp remove taskmem
 
 Remove the TaskMem fragment from the project instructions if you added it. Delete the installation directory you selected to uninstall the program. The default database is outside that directory and remains intact; custom databases inside an installation directory would be deleted with it.
 
-`taskmem export` provides namespace-scoped source events including prior fact versions. For a complete backup, stop writers, take a consistent SQLite backup, and copy the matching `<database>.sidecars` directory before restarting writers. Restore the pair together. The `.tmreg` files hold the current state of arena-backed models. The prototype does not include a source-event deletion command.
+`taskmem export` returns namespace-scoped source events, including prior fact versions. Use `taskmem backup NEW_DIRECTORY` for a consistent database image and its matching register arenas. Use the returned manifest digest with `taskmem restore BACKUP_DIRECTORY NEW_DIRECTORY --manifest-sha256 HEX`. For a logical archive or removal of a whole namespace, see `taskmem archive --help` and `taskmem namespace purge --help`.
 
 ## Troubleshooting
 

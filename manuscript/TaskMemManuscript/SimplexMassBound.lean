@@ -174,15 +174,15 @@ theorem sorted_prefix_sharp_budget (d m : Nat) (xs : List Nat)
     let r := m - (es.map Entry.floor).sum
     let sorted := es.mergeSort remainderOrder
     xs.length * (r * d - ((sorted.take r).map Entry.remainder).sum) ≤
-      (xs.length * xs.length / 4) * d := by
+      (massBudget xs.length m) * d := by
   let es := entries d m xs
   let r := m - (es.map Entry.floor).sum
   let sorted := es.mergeSort remainderOrder
   let p := ((sorted.take r).map Entry.remainder).sum
   have hr : r ≤ xs.length := (normalized_floor_feasible d m xs hd hn).2
   have ht : r * r * d ≤ xs.length * p := sorted_prefix_remainder_bound d m xs hd hn
-  have hquad := Nat.mul_le_mul_right d (quadratic_bound xs.length r hr)
-  change xs.length * (r * d - p) ≤ (xs.length * xs.length / 4) * d
+  have hquad := Nat.mul_le_mul_right d (quadratic_le_massBudget xs.length m r hr (Nat.sub_le ..))
+  change xs.length * (r * d - p) ≤ (massBudget xs.length m) * d
   by_cases hp : r * d ≤ p
   · simp [Nat.sub_eq_zero_of_le hp]
   · have hp' : p ≤ r * d := by omega
@@ -279,23 +279,23 @@ theorem bumped_prefix_error_bound (d m : Nat) (xs : List Nat)
     let sorted := es.mergeSort remainderOrder
     ((((sorted.take r).map Entry.remainder).map (fun rem => d - rem)).sum : ℚ) /
         ((d : ℚ) * m) ≤
-      ((xs.length * xs.length / 4 : Nat) : ℚ) / ((xs.length : ℚ) * m) := by
+      (massBudget xs.length m : ℚ) / ((xs.length : ℚ) * m) := by
   let es := entries d m xs
   let r := m - (es.map Entry.floor).sum
   let sorted := es.mergeSort remainderOrder
   let p := (((sorted.take r).map Entry.remainder).map (fun rem => d - rem)).sum
   have hp : p = r * d - ((sorted.take r).map Entry.remainder).sum :=
     bumped_prefix_error_identity d m xs hd hn
-  have hi : xs.length * p ≤ (xs.length * xs.length / 4) * d := by
+  have hi : xs.length * p ≤ (massBudget xs.length m) * d := by
     rw [hp]
     exact sorted_prefix_sharp_budget d m xs hd hn
   have hq : (xs.length : ℚ) * (p : ℚ) ≤
-      ((xs.length * xs.length / 4 : Nat) : ℚ) * d := by exact_mod_cast hi
+      (massBudget xs.length m : ℚ) * d := by exact_mod_cast hi
   have hdq : (0 : ℚ) < d := by exact_mod_cast hd
   have hmq : (0 : ℚ) < m := by exact_mod_cast hm
   have hkq : (0 : ℚ) < xs.length := by exact_mod_cast hk
   change (p : ℚ) / ((d : ℚ) * m) ≤
-    ((xs.length * xs.length / 4 : Nat) : ℚ) / ((xs.length : ℚ) * m)
+    (massBudget xs.length m : ℚ) / ((xs.length : ℚ) * m)
   apply (div_le_div_iff₀ (mul_pos hdq hmq) (mul_pos hkq hmq)).2
   nlinarith
 

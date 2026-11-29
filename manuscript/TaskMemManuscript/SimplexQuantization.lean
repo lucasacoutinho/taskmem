@@ -129,12 +129,39 @@ def totalVariation (denominator scale : Nat) (numerators : List Nat) : ℚ :=
   ((numerators.zipWith (fun n c => |(n : ℚ) / denominator - (c : ℚ) / scale|)
       (largestRemainder denominator scale numerators)).sum) / 2
 
-/-- Pending full mass-error obligation, stated against the executable function. -/
+/-- Maximum of the deficit quadratic over attainable deficits. For positive
+dimension, the leftmost central maximizer `k / 2` is at most `k - 1`. -/
+def massBudget (k m : Nat) : Nat :=
+  let peak := min m (k / 2)
+  peak * (k - peak)
+
+private theorem quadratic_mono_left (a b k : Nat) (hab : a ≤ b) (hb : 2 * b ≤ k) :
+    a * (k - a) ≤ b * (k - b) := by
+  obtain ⟨x, rfl⟩ := Nat.exists_eq_add_of_le hab
+  obtain ⟨y, rfl⟩ := Nat.exists_eq_add_of_le hb
+  have ha : 2 * (a + x) + y - a = a + 2 * x + y := by omega
+  have hax : 2 * (a + x) + y - (a + x) = a + x + y := by omega
+  rw [ha, hax]
+  nlinarith
+
+theorem quadratic_le_massBudget (k m r : Nat) (hrk : r ≤ k) (hrm : r ≤ m) :
+    r * (k - r) ≤ massBudget k m := by
+  let a := min r (k - r)
+  have ha : a ≤ min m (k / 2) := by dsimp [a]; omega
+  have heq : r * (k - r) = a * (k - a) := by
+    by_cases h : r ≤ k - r
+    · simp [a, Nat.min_eq_left h]
+    · rw [show a = k - r from Nat.min_eq_right (by omega), show k - (k - r) = r by omega,
+          Nat.mul_comm]
+  rw [heq]
+  exact quadratic_mono_left a (min m (k / 2)) k ha (by omega)
+
+/-- Uniform TV bound for the executable quantizer on normalized inputs. -/
 def MassErrorBound : Prop :=
   ∀ denominator scale : Nat, ∀ numerators : List Nat,
     0 < denominator → 0 < scale → 0 < numerators.length → numerators.sum = denominator →
     totalVariation denominator scale numerators ≤
-      ((numerators.length * numerators.length / 4 : Nat) : ℚ) /
+      (massBudget numerators.length scale : ℚ) /
         ((numerators.length : ℚ) * scale)
 
 /-- Number of weak compositions of `m` into `k` parts, for `k ≥ 1`. -/
