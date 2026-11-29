@@ -605,18 +605,21 @@ fn scrub_orphans(path: &Path, live: &HashSet<String>, prefix: Option<&str>) -> S
         {
             continue;
         }
-        let fd = openat(
-            &dir,
-            leaf,
-            OFlags::RDWR | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
-            Mode::empty(),
-        )
-        .map_err(std::io::Error::from)?;
-        let mut file = fs::File::from(fd);
-        if !file.metadata()?.is_file() {
-            return Err(StoreError::record("unexpected orphan file type"));
+        // Namespace GC unlinks stale names. Only an explicit scrub overwrites bytes.
+        if prefix.is_none() {
+            let fd = openat(
+                &dir,
+                leaf,
+                OFlags::RDWR | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+                Mode::empty(),
+            )
+            .map_err(std::io::Error::from)?;
+            let mut file = fs::File::from(fd);
+            if !file.metadata()?.is_file() {
+                return Err(StoreError::record("unexpected orphan file type"));
+            }
+            erase_file(&mut file)?;
         }
-        erase_file(&mut file)?;
         unlinkat(&dir, leaf, AtFlags::empty()).map_err(std::io::Error::from)?;
     }
     rustix::fs::fsync(dir).map_err(std::io::Error::from)?;
@@ -638,7 +641,9 @@ fn scrub_orphans(path: &Path, live: &HashSet<String>, prefix: Option<&str>) -> S
         if !entry.file_type()?.is_file() || !dead_index(name, live, prefix) {
             continue;
         }
-        erase_file(&mut dir.file(name, true, false)?)?;
+        if prefix.is_none() {
+            erase_file(&mut dir.file(name, true, false)?)?;
+        }
         fs::remove_file(entry.path())?;
     }
     dir.sync()?;

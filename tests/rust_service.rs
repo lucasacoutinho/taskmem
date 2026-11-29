@@ -1029,6 +1029,14 @@ fn gc_and_purge_scope_index_generations_and_fts() {
     a.note(&note("new generation")).unwrap();
     a.consolidate(1, 0, 1).unwrap();
     assert_eq!(count(), 2);
+    let arena = sidecars.join("separate.tmreg");
+    std::fs::write(&arena, b"register bytes").unwrap();
+    let prefix = taskmem::features::digest::sha256_hex(b"a");
+    let alias = sidecars.join(format!("{}.v0.{}.tmidx", &prefix[..16], "0".repeat(64)));
+    std::fs::hard_link(&arena, &alias).unwrap();
+    a.gc_sidecars("a").unwrap();
+    assert!(!alias.exists());
+    assert_eq!(std::fs::read(&arena).unwrap(), b"register bytes");
     for (owner, conversation) in [
         ("a", "shared-profile"),
         ("\0taskmem/materializer/v1", "a"),
