@@ -36,7 +36,7 @@ pub(crate) fn node(c: &Connection, ns: &str, lo: i64, hi: i64) -> StoreResult<Va
     }
     let summary = c
         .query_row(
-            "SELECT text,source_digest FROM summaries WHERE namespace=? AND lo=? AND hi=?",
+            "SELECT text,source_digest FROM summaries WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND lo=? AND hi=?",
             params![ns, lo, hi],
             |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
         )
@@ -83,7 +83,7 @@ impl Store {
         let c = self.conn.unchecked_transaction()?;
         let count = events::namespace_state(&c, &self.namespace)?.revision as i128 + 1;
         let known = c
-            .prepare("SELECT lo,hi FROM summaries WHERE namespace=?")?
+            .prepare("SELECT lo,hi FROM summaries WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?)")?
             .query_map([&self.namespace], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<Result<HashSet<(i64, i64)>, _>>()?;
         let mut tasks = vec![];
@@ -129,7 +129,7 @@ impl Store {
             ));
         }
         tx.execute(
-            "DELETE FROM summaries WHERE namespace=?1 AND lo<=?2 AND hi>=?3 AND (lo!=?2 OR hi!=?3)",
+            "DELETE FROM summaries WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?1) AND lo<=?2 AND hi>=?3 AND (lo!=?2 OR hi!=?3)",
             params![self.namespace, lo, hi],
         )?;
         events::put_summary(
@@ -164,7 +164,7 @@ impl Store {
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         interval(&tx, &self.namespace, lo, hi, true)?;
         let removed = tx.execute(
-            "DELETE FROM summaries WHERE namespace=? AND lo<=? AND hi>=?",
+            "DELETE FROM summaries WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND lo<=? AND hi>=?",
             params![self.namespace, lo, hi],
         )?;
         tx.commit()?;

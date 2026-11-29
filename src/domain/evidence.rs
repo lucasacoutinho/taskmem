@@ -2,7 +2,7 @@ use crate::domain::error::{StoreError, StoreResult};
 use serde::{Deserialize, Serialize};
 
 pub const APPLICATION_ID: i32 = 0x544D454D;
-pub const SCHEMA_VERSION: i32 = 4;
+pub const SCHEMA_VERSION: i32 = 5;
 pub const DIMENSION: usize = 128;
 pub const MAX_TEXT_CHARS: usize = 64_000;
 pub const MAX_SUMMARY_CHARS: usize = 4_000;

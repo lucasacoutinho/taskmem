@@ -30,7 +30,7 @@ fn record(row: &Row) -> rusqlite::Result<ModelRecord> {
 }
 fn catalog(c: &Connection, ns: &str, name: &str) -> StoreResult<Option<ModelRecord>> {
     Ok(c.query_row(
-        "SELECT * FROM finite_models WHERE namespace=? AND name=?",
+        "SELECT *, (SELECT name FROM namespaces WHERE id=namespace_id) AS namespace FROM finite_models WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND name=?",
         params![ns, name],
         record,
     )
@@ -65,7 +65,7 @@ pub fn list(
     limit: u32,
 ) -> StoreResult<Vec<ModelRecord>> {
     let mut stmt = c.prepare(
-        "SELECT * FROM finite_models WHERE namespace=? AND name>? ORDER BY name LIMIT ?",
+        "SELECT *, (SELECT name FROM namespaces WHERE id=namespace_id) AS namespace FROM finite_models WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND name>? ORDER BY name LIMIT ?",
     )?;
     stmt.query_map(params![ns, after, limit], record)?
         .map(|r| authoritative(r?, path))
@@ -81,7 +81,7 @@ fn eligible(mode: RegisterPromotionMode, path: Option<&Path>, row: &ModelRecord)
 /// The SQLite writer reservation survives the arena lock and publishes the synced pointer.
 fn allocate(tx: &Transaction, path: &Path, row: &mut ModelRecord) -> StoreResult<()> {
     let highest: Option<u64> = tx.query_row(
-        "SELECT MAX(slot_index) FROM finite_models WHERE namespace=?",
+        "SELECT MAX(slot_index) FROM finite_models WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?)",
         [&row.namespace],
         |r| r.get(0),
     )?;
@@ -105,7 +105,7 @@ fn allocate(tx: &Transaction, path: &Path, row: &mut ModelRecord) -> StoreResult
         highest.is_none(),
     )?;
     tx.execute(
-        "UPDATE finite_models SET slot_index=? WHERE namespace=? AND name=? AND slot_index IS NULL",
+        "UPDATE finite_models SET slot_index=? WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND name=? AND slot_index IS NULL",
         params![index, row.namespace, row.name],
     )?;
     row.slot_index = Some(index);
@@ -118,6 +118,7 @@ pub fn create(
     initial: &ModelRecord,
 ) -> StoreResult<(ModelRecord, bool)> {
     let tx = crate::storage::io::sqlite::writer(c)?;
+    super::schema::intern(&tx, &initial.namespace)?;
     if let Some(prior) = catalog(&tx, &initial.namespace, &initial.name)? {
         if prior.spec_hash != initial.spec_hash {
             return Err(StoreError::conflict(
@@ -129,8 +130,8 @@ pub fn create(
     if initial.slot_index.is_some() || initial.version != 0 || initial.last_request.is_some() {
         return Err(StoreError::invalid("invalid initial model record"));
     }
-    tx.execute("INSERT INTO finite_models(namespace, name, family, spec_hash, config, bits, payload, version)
-        VALUES(?, ?, ?, ?, ?, ?, ?, 0)",params![initial.namespace,initial.name,initial.family,initial.spec_hash,crate::features::digest::canonical_json(&initial.config)?,initial.bits,initial.payload])?;
+    tx.execute("INSERT INTO finite_models(namespace_id, name, family, spec_hash, config, bits, payload, version)
+        VALUES((SELECT id FROM namespaces WHERE name=?), ?, ?, ?, ?, ?, ?, 0)",params![initial.namespace,initial.name,initial.family,initial.spec_hash,crate::features::digest::canonical_json(&initial.config)?,initial.bits,initial.payload])?;
     let mut row = initial.clone();
     if eligible(mode, path, &row) {
         allocate(&tx, path.unwrap(), &mut row)?;
@@ -209,7 +210,7 @@ pub fn advance(
                 let next = apply(&row)?;
                 tx.execute(
                     "UPDATE finite_models SET payload=?, bits=?, version=?, last_request=?
-                    WHERE namespace=? AND name=? AND slot_index IS NULL",
+                    WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND name=? AND slot_index IS NULL",
                     params![next.payload, next.bits, version, request, ns, name],
                 )?;
                 tx.commit()?;

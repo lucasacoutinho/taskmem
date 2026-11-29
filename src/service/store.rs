@@ -1,9 +1,8 @@
 use crate::{
     domain::{
         EventKind, EventRecord, Namespace, RegisterPromotionMode, StoreError, StoreResult,
-        evidence::{DIMENSION, SCHEMA_VERSION, validate_text},
+        evidence::{SCHEMA_VERSION, validate_text},
     },
-    features::vector::{encode_vector_le, validate_vector},
     storage::{
         events::{self, Note, ReadCount},
         io::{
@@ -49,6 +48,7 @@ pub struct Store {
     pub(crate) promotion: RegisterPromotionMode,
     mode: OpenMode,
     profile_owner: String,
+    pub(crate) recall_cache: std::sync::Arc<super::recall::RecallCache>,
     pub(crate) clock: fn() -> f64,
 }
 pub(crate) fn now() -> f64 {
@@ -59,13 +59,13 @@ pub(crate) fn now() -> f64 {
 pub(crate) fn event_json(conn: &Connection, event: &EventRecord) -> StoreResult<Value> {
     let active = event.kind != "fact"
         || conn.query_row(
-            "SELECT EXISTS(SELECT 1 FROM facts WHERE namespace=? AND fact_key=? AND event_id=?)",
+            "SELECT EXISTS(SELECT 1 FROM facts WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND fact_key=? AND event_id=?)",
             params![event.namespace, event.fact_key, event.id],
             |r| r.get::<_, bool>(0),
         )?;
     Ok(project_event(event, active))
 }
-fn project_event(event: &EventRecord, active: bool) -> Value {
+pub(crate) fn project_event(event: &EventRecord, active: bool) -> Value {
     json!({
         "id":event.id,
         "seq": event.seq,
@@ -112,11 +112,13 @@ impl Store {
             mode,
             &config.namespace,
         )?;
+        let recall_cache = super::recall::RecallCache::for_database(path.as_deref())?;
         Ok(Self {
             conn,
             namespace: config.namespace,
             path,
             profile_owner: owner,
+            recall_cache,
             clock,
             mode,
             promotion: config.register_promotion,
@@ -227,8 +229,8 @@ impl Store {
                 // A tombstone cannot acquire a later successor. Its fact edit and the
                 // retained supersedes links identify whether this edit removed a pointer.
                 let was_current: bool = self.conn.query_row(
-                    "SELECT EXISTS(SELECT 1 FROM fact_edits WHERE namespace=?1 AND source_seq=?2)
-                     AND NOT EXISTS(SELECT 1 FROM events WHERE namespace=?1 AND supersedes=?3)",
+                    "SELECT EXISTS(SELECT 1 FROM fact_edits WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?1) AND source_seq=?2)
+                     AND NOT EXISTS(SELECT 1 FROM events WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?1) AND supersedes=?3)",
                     params![self.namespace, seq, e.event.id],
                     |r| r.get(0),
                 )?;
@@ -236,6 +238,7 @@ impl Store {
             }
         }
         if e.changed {
+            self.recall_cache.clear();
             result["storage_scrub"] = self.scrub()?["storage_scrub"].take();
         }
         Ok(result)
@@ -265,7 +268,7 @@ impl Store {
                 .query_map([], |r| r.get::<_, String>(0))?
                 .collect::<Result<HashSet<_>, _>>()?;
             drop(live);
-            scrub_orphans(path, &names)?;
+            scrub_orphans(path, &names, None)?;
             tx.commit()?;
             let checkpoint = |c: &Connection| -> StoreResult<()> {
                 if c.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| {
@@ -287,32 +290,59 @@ impl Store {
             "detail": result.err().map_or_else(||"Database rewritten, write-ahead log truncated, and orphaned sidecars scrubbed".into(),|e|e.message)}
         }))
     }
+    pub fn gc_sidecars(&self, ns: &str) -> StoreResult<Value> {
+        self.writable()?;
+        Namespace::parse(ns)?;
+        collect_sidecars(&self.conn, self.path(), ns)?;
+        Ok(json!({"namespace":ns,"complete":true}))
+    }
+    pub fn purge_namespace(&self, ns: &str) -> StoreResult<Value> {
+        self.writable()?;
+        Namespace::parse(ns)?;
+        let tx = rusqlite::Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)?;
+        let arena = crate::storage::arena::filename(ns);
+        let authority:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM finite_models WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND slot_index IS NOT NULL)",[ns],|r|r.get(0))?;
+        let arena_exists = if let Some(path) = self.path() {
+            match SidecarDir::open(path, false).and_then(|d| d.file(&arena, false, false)) {
+                Ok(_) => true,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+                Err(e) => return Err(e.into()),
+            }
+        } else {
+            false
+        };
+        if authority || arena_exists {
+            return Err(StoreError::conflict(
+                "namespace has an authoritative register arena",
+            ));
+        }
+        tx.execute("INSERT INTO event_fts(event_fts,rowid,text) SELECT 'delete',id,text FROM events WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND kind!='redacted'",[ns])?;
+        for table in schema::SCOPED_TABLES.iter().rev() {
+            tx.execute(&format!("DELETE FROM {table} WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?)"),[ns])?;
+        }
+        // Profile owners can span evidence namespaces. Only the materializer
+        // journal uses its conversation field as an evidence namespace.
+        tx.execute(
+            "DELETE FROM profile_turns WHERE owner=? AND conversation=?",
+            params!["\0taskmem/materializer/v1", ns],
+        )?;
+        let removed = tx.execute("DELETE FROM namespaces WHERE name=?", [ns])?;
+        tx.commit()?;
+        self.recall_cache.clear();
+        let gc = collect_sidecars(&self.conn, self.path(), ns);
+        Ok(
+            json!({"namespace":ns,"removed":removed!=0,"sidecar_gc_complete":gc.is_ok(),"sidecar_gc_error":gc.err().map(|e|e.message)}),
+        )
+    }
     pub fn compact_vectors(&mut self, vacuum: bool) -> StoreResult<Value> {
         self.writable()?;
-        let tx = self
+        let free: u64 = self
             .conn
-            .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let mut stmt =
-            tx.prepare("SELECT id,vector FROM events WHERE namespace=? AND typeof(vector)='text'")?;
-        let rows = stmt
-            .query_map([&self.namespace], |r| {
-                Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
-            })?
-            .collect::<Result<Vec<_>, _>>()?;
-        drop(stmt);
-        for (id, raw) in &rows {
-            let v: Vec<f64> = serde_json::from_str(raw)?;
-            validate_vector(&v, Some(DIMENSION))?;
-            tx.execute(
-                "UPDATE events SET vector=? WHERE id=?",
-                params![encode_vector_le(&v), id],
-            )?;
-        }
-        tx.commit()?;
-        let vacuumed = vacuum && !rows.is_empty();
-        let mut result = json!({"converted":rows.len(),"vacuumed":vacuumed});
+            .pragma_query_value(None, "freelist_count", |r| r.get(0))?;
+        let vacuumed = vacuum && free != 0;
+        let mut result = json!({"converted":0,"vacuumed":vacuumed});
         if vacuumed {
-            result["storage_scrub"] = self.scrub()?["storage_scrub"].take()
+            result["storage_scrub"] = self.scrub()?["storage_scrub"].take();
         }
         Ok(result)
     }
@@ -341,14 +371,14 @@ impl Store {
     }
     pub fn usage(&self) -> StoreResult<Value> {
         let tx = self.conn.unchecked_transaction()?;
-        let mut stmt=tx.prepare("SELECT namespace FROM events WHERE kind!='redacted' UNION SELECT namespace FROM read_counts")?;
+        let mut stmt=tx.prepare("SELECT name FROM namespaces WHERE id IN (SELECT namespace_id FROM events WHERE kind!='redacted' UNION SELECT namespace_id FROM read_counts UNION SELECT namespace_id FROM finite_models)")?;
         let mut scopes = vec![];
         for ns in stmt.query_map([], |r| r.get::<_, String>(0))? {
             let ns = ns?;
             let (count, auto, last): (u64, u64, Option<f64>) = tx.query_row(
-                "SELECT count(*),coalesce(sum(tags LIKE '%\"auto\"%'),0),max(created_at)
+                "SELECT count(*),coalesce(sum(EXISTS(SELECT 1 FROM json_each(tags) WHERE value='auto')),0),max(created_at)
                 FROM events
-                WHERE namespace=? AND kind!='redacted'",
+                WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND kind!='redacted'",
                 [&ns],
                 |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )?;
@@ -389,13 +419,13 @@ impl Store {
         let state = events::namespace_state(&c, ns)?;
         let encoder = schema::namespace_encoder(&c, ns)?;
         let counts = c
-            .prepare("SELECT kind,count(*) FROM events WHERE namespace=? GROUP BY kind")?
+            .prepare("SELECT kind,count(*) FROM events WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) GROUP BY kind")?
             .query_map([ns], |r| Ok((r.get::<_, String>(0)?, r.get::<_, u64>(1)?)))?
             .collect::<Result<BTreeMap<_, _>, _>>()?;
         let (last, auto): (Option<f64>, u64) = c.query_row(
-            "SELECT max(created_at),coalesce(sum(tags LIKE '%\"auto\"%'),0)
+            "SELECT max(created_at),coalesce(sum(EXISTS(SELECT 1 FROM json_each(tags) WHERE value='auto')),0)
             FROM events
-            WHERE namespace=?",
+            WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?)",
             [ns],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )?;
@@ -414,7 +444,7 @@ impl Store {
         );
         let snap=c.query_row("SELECT format_version,state_version,state_digest,feature_version,sidecar_relpath,coalesce(nullif(file_bytes,0),length(data),0)
             FROM snapshots
-            WHERE namespace=?",[ns],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,i64>(1)?,r.get::<_,String>(2)?,r.get::<_,String>(3)?,r.get::<_,Option<String>>(4)?,r.get::<_,u64>(5)?))).optional()?;
+            WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?)",[ns],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,i64>(1)?,r.get::<_,String>(2)?,r.get::<_,String>(3)?,r.get::<_,Option<String>>(4)?,r.get::<_,u64>(5)?))).optional()?;
         let (mut status, mut bytes, mut sidecar, mut legacy) = ("absent", 0, 0, 0);
         if let Some((format, version, digest, feature, name, n)) = snap {
             status = if format == 2
@@ -454,10 +484,10 @@ impl Store {
                 "counts_by_kind": counts,
                 "active_facts": count("SELECT count(*)
                 FROM facts
-                WHERE namespace=?")?,
+                WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?)")?,
                 "summaries": count("SELECT count(*)
                 FROM summaries
-                WHERE namespace=?")?,
+                WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?)")?,
                 "auto_sources": auto,
                 "source_revision": state.revision,
                 "state_version": state.state_version,
@@ -490,7 +520,37 @@ fn read_totals(rows: &[ReadCount]) -> Value {
     })
 }
 
-fn dead_index(name: &str, live: &HashSet<String>) -> bool {
+pub(crate) fn collect_sidecars(c: &Connection, path: Option<&Path>, ns: &str) -> StoreResult<()> {
+    let Some(path) = path else { return Ok(()) };
+    let tx = rusqlite::Transaction::new_unchecked(c, TransactionBehavior::Immediate)?;
+    let names = tx
+        .prepare("SELECT sidecar_relpath FROM snapshots WHERE sidecar_relpath IS NOT NULL")?
+        .query_map([], |r| r.get::<_, String>(0))?
+        .collect::<rusqlite::Result<HashSet<_>>>()?;
+    let prefix = format!(
+        "{}.v",
+        &crate::features::digest::sha256_hex(ns.as_bytes())[..16]
+    );
+    scrub_orphans(path, &names, Some(&prefix))?;
+    tx.commit()?;
+    Ok(())
+}
+
+fn dead_index(name: &str, live: &HashSet<String>, prefix: Option<&str>) -> bool {
+    if let Some(prefix) = prefix {
+        return !live.contains(name)
+            && name
+                .strip_prefix(prefix)
+                .and_then(|n| n.strip_suffix(".tmidx"))
+                .and_then(|n| n.split_once('.'))
+                .is_some_and(|(version, digest)| {
+                    version.parse::<u64>().is_ok()
+                        && digest.len() == 64
+                        && digest
+                            .bytes()
+                            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+                });
+    }
     !live.contains(name) && (name.ends_with(".tmidx") || name.ends_with(".tmp"))
 }
 fn erase_file(file: &mut fs::File) -> StoreResult<()> {
@@ -512,7 +572,7 @@ fn erase_file(file: &mut fs::File) -> StoreResult<()> {
     Ok(())
 }
 #[cfg(unix)]
-fn scrub_orphans(path: &Path, live: &HashSet<String>) -> StoreResult<()> {
+fn scrub_orphans(path: &Path, live: &HashSet<String>, prefix: Option<&str>) -> StoreResult<()> {
     use rustix::fs::{AtFlags, Dir, Mode, OFlags, open, openat, unlinkat};
     let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
     let base = open(
@@ -535,7 +595,7 @@ fn scrub_orphans(path: &Path, live: &HashSet<String>) -> StoreResult<()> {
     for entry in Dir::read_from(&dir).map_err(std::io::Error::from)? {
         let entry = entry.map_err(std::io::Error::from)?;
         let leaf = entry.file_name();
-        if !leaf.to_str().is_ok_and(|s| dead_index(s, live)) {
+        if !leaf.to_str().is_ok_and(|s| dead_index(s, live, prefix)) {
             continue;
         }
         let metadata = rustix::fs::statat(&dir, leaf, AtFlags::SYMLINK_NOFOLLOW)
@@ -545,25 +605,28 @@ fn scrub_orphans(path: &Path, live: &HashSet<String>) -> StoreResult<()> {
         {
             continue;
         }
-        let fd = openat(
-            &dir,
-            leaf,
-            OFlags::RDWR | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
-            Mode::empty(),
-        )
-        .map_err(std::io::Error::from)?;
-        let mut file = fs::File::from(fd);
-        if !file.metadata()?.is_file() {
-            return Err(StoreError::record("unexpected orphan file type"));
+        // Namespace GC unlinks stale names. Only an explicit scrub overwrites bytes.
+        if prefix.is_none() {
+            let fd = openat(
+                &dir,
+                leaf,
+                OFlags::RDWR | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+                Mode::empty(),
+            )
+            .map_err(std::io::Error::from)?;
+            let mut file = fs::File::from(fd);
+            if !file.metadata()?.is_file() {
+                return Err(StoreError::record("unexpected orphan file type"));
+            }
+            erase_file(&mut file)?;
         }
-        erase_file(&mut file)?;
         unlinkat(&dir, leaf, AtFlags::empty()).map_err(std::io::Error::from)?;
     }
     rustix::fs::fsync(dir).map_err(std::io::Error::from)?;
     Ok(())
 }
 #[cfg(windows)]
-fn scrub_orphans(path: &Path, live: &HashSet<String>) -> StoreResult<()> {
+fn scrub_orphans(path: &Path, live: &HashSet<String>, prefix: Option<&str>) -> StoreResult<()> {
     let dir = match SidecarDir::open(path, false) {
         Ok(d) => d,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
@@ -575,10 +638,12 @@ fn scrub_orphans(path: &Path, live: &HashSet<String>) -> StoreResult<()> {
         let entry = entry?;
         let name = entry.file_name();
         let Some(name) = name.to_str() else { continue };
-        if !entry.file_type()?.is_file() || !dead_index(name, live) {
+        if !entry.file_type()?.is_file() || !dead_index(name, live, prefix) {
             continue;
         }
-        erase_file(&mut dir.file(name, true, false)?)?;
+        if prefix.is_none() {
+            erase_file(&mut dir.file(name, true, false)?)?;
+        }
         fs::remove_file(entry.path())?;
     }
     dir.sync()?;

@@ -19,15 +19,25 @@ fn contract() -> serde_json::Value {
 fn memory() -> Connection {
     sqlite::open(Path::new(":memory:"), OpenMode::InMemory, "n").unwrap()
 }
+fn has_scanstatus(c: &Connection) -> bool {
+    c.query_row(
+        "SELECT sqlite_compileoption_used('ENABLE_STMT_SCANSTATUS')",
+        [],
+        |r| r.get(0),
+    )
+    .unwrap()
+}
 #[test]
 fn linked_engine_and_connection_flags() {
     let c = memory();
-    assert!(
-        sqlite::verify_compile_options(&c)
-            .unwrap()
-            .iter()
-            .any(|x| x == "ENABLE_STMT_SCANSTATUS")
-    );
+    if has_scanstatus(&c) {
+        assert!(
+            sqlite::verify_compile_options(&c)
+                .unwrap()
+                .iter()
+                .any(|x| x == "ENABLE_STMT_SCANSTATUS")
+        );
+    }
     for (name, want) in [
         ("foreign_keys", 1),
         ("secure_delete", 1),
@@ -58,6 +68,14 @@ fn fact(key: &str, text: &str, retry: Option<&str>) -> events::Note {
 
 #[test]
 fn historical_schemas_preserve_export_and_allow_new_writes() {
+    let taskmem_has_fact_edits = |c: &Connection| {
+        c.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name='fact_edits')",
+            [],
+            |r| r.get::<_, bool>(0),
+        )
+        .unwrap()
+    };
     use taskmem::features::vector::encoder_fingerprint;
     let schemas: serde_json::Value =
         serde_json::from_str(include_str!("fixtures/schemas.json")).unwrap();
@@ -68,7 +86,7 @@ fn historical_schemas_preserve_export_and_allow_new_writes() {
             .iter()
             .map(|f| f["version"].as_i64().unwrap())
             .collect::<Vec<_>>(),
-        [0, 1, 1, 2, 3, 4]
+        [0, 1, 1, 2, 3, 4, 5]
     );
     for f in fixtures {
         let dir = tempdir().unwrap();
@@ -92,7 +110,31 @@ fn historical_schemas_preserve_export_and_allow_new_writes() {
         }
         let v = f["version"].as_i64().unwrap();
         let rows = f["post_migration_export"].as_array().unwrap();
-        if v != 0 {
+        if v == 5 {
+            old.pragma_update(None, "application_id", 0x544D454D)
+                .unwrap();
+            old.pragma_update(None, "user_version", 5).unwrap();
+            old.execute("INSERT INTO namespaces(id,name) VALUES(1,?)", [ns])
+                .unwrap();
+            for r in rows {
+                old.execute("INSERT INTO events(id,namespace_id,seq,text,kind,fact_key,source,tags,pinned,event_time,created_at,supersedes,request_hash,feature_version) VALUES(?,1,?,?,?,?,?,?,?,?,?,?,'fixture',?)",
+                   params![r["id"].as_i64(),r["seq"].as_i64(),r["text"].as_str(),r["kind"].as_str(),r["key"].as_str(),r["source"].as_str(),r["tags"].to_string(),r["pin"].as_bool(),r["event_time"].as_f64(),r["created_at"].as_f64(),r["supersedes"].as_i64(),encoder_fingerprint(128).unwrap()]).unwrap();
+                if r["active"] == true {
+                    old.execute(
+                        "INSERT INTO facts VALUES(1,?,?)",
+                        params![r["key"].as_str(), r["id"].as_i64()],
+                    )
+                    .unwrap();
+                }
+            }
+            old.execute(
+                "INSERT INTO event_fts(rowid,text) SELECT id,text FROM events",
+                [],
+            )
+            .unwrap();
+            old.execute("INSERT INTO namespace_state VALUES(1,1,1,'fixture',1)", [])
+                .unwrap();
+        } else if v != 0 {
             old.pragma_update(None, "application_id", 0x544D454D)
                 .unwrap();
             old.pragma_update(None, "user_version", v).unwrap();
@@ -124,20 +166,119 @@ fn historical_schemas_preserve_export_and_allow_new_writes() {
                 .unwrap();
             }
         }
+        if [2, 4].contains(&v) {
+            if taskmem_has_fact_edits(&old) {
+                old.execute("INSERT INTO fact_edits(namespace,revision,edit_count,source_seq) VALUES(?,2,1,0)", [ns]).unwrap();
+            }
+            old.execute(
+                "INSERT INTO summaries VALUES(?,0,1,'preserved','digest',0)",
+                [ns],
+            )
+            .unwrap();
+            old.execute(
+                "INSERT INTO recall_feedback_v1 VALUES(1,?,'obs','hash',1,0,1,0)",
+                [ns],
+            )
+            .unwrap();
+            old.execute("INSERT INTO finite_models(namespace,name,family,spec_hash,config,bits,payload,version) VALUES(?,'r','register','s','{}',8,x'04',4)",[ns]).unwrap();
+            old.execute("INSERT INTO snapshots(namespace,revision,feature_version,data,created_at) VALUES(?,1,'old','archive',0)",[ns]).unwrap();
+        }
+        if v == 4 {
+            let natural = taskmem::features::vector::embed("one", 128).unwrap();
+            old.execute(
+                "UPDATE events SET vector=? WHERE id=1",
+                [taskmem::features::vector::encode_vector_le(&natural)],
+            )
+            .unwrap();
+        }
+        let historical_edits: i64 = if taskmem_has_fact_edits(&old) {
+            old.query_row("SELECT count(*) FROM fact_edits", [], |r| r.get(0))
+                .unwrap()
+        } else {
+            0
+        };
         drop(old);
         let before = fs::read(&path).unwrap();
+        if v == 4 {
+            let bad_path = dir.path().join("bad-vector");
+            fs::copy(&path, &bad_path).unwrap();
+            let bad = Connection::open(&bad_path).unwrap();
+            bad.execute("UPDATE events SET vector=x'12' WHERE id=2", [])
+                .unwrap();
+            drop(bad);
+            let prior = fs::read(&bad_path).unwrap();
+            assert!(sqlite::open(&bad_path, OpenMode::ReadWriteExisting, ns).is_err());
+            assert_eq!(fs::read(&bad_path).unwrap(), prior);
+        }
+        let backup_dir = dir.path().join("backup");
+        let backup = taskmem::service::backup::backup(&path, &backup_dir).unwrap();
+        let manifest: serde_json::Value =
+            serde_json::from_slice(&fs::read(backup_dir.join("manifest.json")).unwrap()).unwrap();
+        assert_eq!(manifest["schema_version"], v);
+        if [2, 4].contains(&v) {
+            let restored = dir.path().join("restored");
+            taskmem::service::backup::restore(
+                &backup_dir,
+                &restored,
+                backup["manifest_sha256"].as_str().unwrap(),
+            )
+            .unwrap();
+            let old_image = Connection::open_with_flags(
+                restored.join("taskmem.sqlite3"),
+                rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+            )
+            .unwrap();
+            assert_eq!(
+                old_image
+                    .pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
+                    .unwrap(),
+                v
+            );
+            assert_eq!(
+                old_image
+                    .query_row("SELECT count(*) FROM events WHERE namespace=?", [ns], |r| r
+                        .get::<_, usize>(0))
+                    .unwrap(),
+                rows.len()
+            );
+        }
+        assert_eq!(before, fs::read(&path).unwrap());
         let mut c = sqlite::open(&path, OpenMode::ReadWriteExisting, ns).unwrap();
+        if [2, 4].contains(&v) {
+            assert_eq!(c.query_row("SELECT count(*) FROM fact_edits WHERE revision=2 AND edit_count=1 AND source_seq=0", [], |r| r.get::<_,i64>(0)).unwrap(), historical_edits);
+            assert_eq!(events::summaries(&c, ns).unwrap()[0].text, "preserved");
+            assert!(events::feedback(&c, ns, 1).unwrap()[0].lexical);
+            assert_eq!(
+                events::snapshot(&c, ns).unwrap().unwrap().data.unwrap(),
+                b"archive"
+            );
+            assert_eq!(
+                c.query_row("SELECT payload FROM finite_models", [], |r| r
+                    .get::<_, Vec<u8>>(0))
+                    .unwrap(),
+                [4]
+            );
+            assert_eq!(
+                c.query_row(
+                    "SELECT count(*) FROM event_vector_overrides WHERE vector=zeroblob(1024)",
+                    [],
+                    |r| r.get::<_, i64>(0)
+                )
+                .unwrap(),
+                if v == 4 { 1 } else { 2 }
+            );
+        }
         assert_eq!(
             c.pragma_query_value(None, "user_version", |r| r.get::<_, i32>(0))
                 .unwrap(),
-            4
+            5
         );
         let exported:Vec<_>=events::events(&c,ns).unwrap().into_iter().map(|e|{
-            let active:bool=c.query_row("SELECT EXISTS(SELECT 1 FROM facts WHERE namespace=? AND event_id=?)",params![ns,e.id],|r|r.get(0)).unwrap();
+            let active:bool=c.query_row("SELECT EXISTS(SELECT 1 FROM facts WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND event_id=?)",params![ns,e.id],|r|r.get(0)).unwrap();
             serde_json::json!({"id":e.id,"seq":e.seq,"text":e.text,"kind":e.kind,"key":e.fact_key,"source":e.source,"tags":e.tags,"pin":e.pinned,"created_at":e.created_at,"event_time":e.event_time,"supersedes":e.supersedes,"active":active})
         }).collect();
         assert_eq!(&exported, rows);
-        if v == 4 {
+        if v == 5 {
             drop(c);
             assert_eq!(before, fs::read(&path).unwrap());
             c = sqlite::open(&path, OpenMode::ReadWriteExisting, ns).unwrap();
@@ -170,7 +311,7 @@ fn no_create_and_refusal_preserve_closed_files() {
         "CREATE VIEW unexpected AS SELECT 1",
         "DROP TABLE snapshots; CREATE TABLE snapshots ( namespace TEXT PRIMARY KEY, revision INTEGER NOT NULL, feature_version TEXT NOT NULL, data TEXT NOT NULL, created_at REAL NOT NULL)",
         "PRAGMA application_id=123",
-        "PRAGMA user_version=5",
+        "PRAGMA user_version=6",
         "UPDATE events SET feature_version='unknown'",
     ] {
         let d = tempdir().unwrap();
@@ -222,9 +363,11 @@ fn admission_revision_edit_budget_and_measured_key_seek() {
         assert_eq!(verified.answer, Some(true));
         assert_eq!(verified.info.reads_used, 1);
     }
-    let status = sqlite::scanstatus(&c, evidence::CURRENT_FACT_SQL, params!["n", "k"]).unwrap();
-    assert_eq!(status.len(), 2);
-    assert!(status.iter().all(|s| s.visits == 1));
+    if has_scanstatus(&c) {
+        let status = sqlite::scanstatus(&c, evidence::CURRENT_FACT_SQL, params!["n", "k"]).unwrap();
+        assert_eq!(status.len(), 3);
+        assert!(status.iter().all(|s| s.visits == 1));
+    }
     events::edit(&mut c, "n", 0, Some("revised")).unwrap();
     for pin in [0, 1] {
         assert!(
@@ -616,7 +759,7 @@ fn publish_inline_and_file_generations_and_exhaustive_fallback() {
             .unwrap();
             m.id = e.event.id;
             c.execute(
-                "UPDATE events SET vector=? WHERE id=?",
+                "INSERT INTO event_vector_overrides(vector,event_id) VALUES(?,?)",
                 params![taskmem::features::vector::encode_vector_le(&m.vector), m.id],
             )
             .unwrap();

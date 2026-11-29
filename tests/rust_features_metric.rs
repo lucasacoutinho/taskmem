@@ -497,7 +497,7 @@ fn serialized_radius_pruning_and_exact_store_fallback() {
             let mut full = point.clone();
             full.resize(128, 0.0);
             conn.execute(
-                "UPDATE events SET vector = ? WHERE id = ?",
+                "INSERT INTO event_vector_overrides(vector,event_id) VALUES(?,?)",
                 rusqlite::params![encode_vector_le(&full), (idx + 1) as i64],
             )
             .unwrap();
@@ -558,4 +558,56 @@ fn casefold_words_match_python_without_nfkc() {
         taskmem::features::unicode::casefold("STRASSE Straße"),
         "strasse strasse"
     );
+}
+
+#[test]
+fn guarded_tiles_match_binary64_top_k_across_tile_boundaries() {
+    use taskmem::storage::metric_index::{Identity, Member, MetricIndex, build};
+    let groups = vec![
+        (1..=200)
+            .map(|id| {
+                let x = if id % 63 == 1 { 0.0 } else { (id % 29) as f64 };
+                Member {
+                    id,
+                    seq: id - 1,
+                    created_at: 0.0,
+                    vector: vec![x, -x],
+                }
+            })
+            .collect::<Vec<_>>(),
+    ];
+    let identity = Identity {
+        revision: 199,
+        state_version: 200,
+        feature_version: "tile-fixture",
+    };
+    let data = build(2, &groups, &[], identity, 0.0).unwrap();
+    let index = MetricIndex::validate(data, Some(identity)).unwrap();
+    for query in [[0.0, 0.0], [1.0f64.next_up(), -1.0], [7.0, -8.0]] {
+        let mut expected: Vec<_> = groups[0]
+            .iter()
+            .map(|m| {
+                (
+                    euclidean_distance(&query, &m.vector).unwrap().to_bits(),
+                    m.id,
+                )
+            })
+            .collect();
+        expected.sort_unstable();
+        for limit in [1, 7, 63, 64, 65, 128, 200] {
+            let result = index.search(&query, limit).unwrap();
+            let hits: Vec<_> = result
+                .hits
+                .iter()
+                .map(|h| (h.distance.to_bits(), h.id))
+                .collect();
+            assert_eq!(hits, expected[..limit]);
+            if limit == 1
+                && query == [0.0, 0.0]
+                && filter_rows_le(&[0u8; 16], &query, 2, 0., &mut [0u64; 1]).is_some()
+            {
+                assert!(result.distance_evaluations < result.examined_records);
+            }
+        }
+    }
 }

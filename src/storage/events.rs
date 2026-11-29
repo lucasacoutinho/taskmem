@@ -1,16 +1,11 @@
 use crate::{
     domain::{
         EventKind, EventRecord, Namespace, StoreError, StoreResult,
-        evidence::{
-            DIMENSION, MAX_TEXT_CHARS, REDACTED_KIND, REDACTED_TEXT, validate_key, validate_text,
-        },
+        evidence::{MAX_TEXT_CHARS, REDACTED_KIND, REDACTED_TEXT, validate_key, validate_text},
     },
-    features::{
-        digest::json_digest,
-        vector::{embed_for_version, encode_vector_le, version_for_fingerprint},
-    },
+    features::digest::json_digest,
 };
-use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
+use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
@@ -21,8 +16,26 @@ pub struct NamespaceState {
     pub state_digest: String,
     pub active_count: i64,
 }
+pub(crate) fn source_vector(
+    row: &Row,
+    override_col: usize,
+    text_col: usize,
+    version: crate::features::unicode::UnicodeVersion,
+) -> StoreResult<Vec<f64>> {
+    use crate::{
+        domain::evidence::DIMENSION,
+        features::vector::{decode_vector_le, embed_for_version},
+    };
+    match row.get_ref(override_col)? {
+        rusqlite::types::ValueRef::Blob(b) => decode_vector_le(b, DIMENSION),
+        rusqlite::types::ValueRef::Null => {
+            embed_for_version(&row.get::<_, String>(text_col)?, DIMENSION, version)
+        }
+        _ => Err(StoreError::record("invalid vector override")),
+    }
+}
 pub fn namespace_state(c: &Connection, ns: &str) -> StoreResult<NamespaceState> {
-    Ok(c.query_row("SELECT revision,state_version,state_digest,active_count FROM namespace_state WHERE namespace=?",[ns],|r|Ok(NamespaceState{revision:r.get(0)?,state_version:r.get(1)?,state_digest:r.get(2)?,active_count:r.get(3)?})).optional()?.unwrap_or(NamespaceState{revision:-1,state_version:0,state_digest:String::new(),active_count:0}))
+    Ok(c.query_row("SELECT revision,state_version,state_digest,active_count FROM namespace_state WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?)",[ns],|r|Ok(NamespaceState{revision:r.get(0)?,state_version:r.get(1)?,state_digest:r.get(2)?,active_count:r.get(3)?})).optional()?.unwrap_or(NamespaceState{revision:-1,state_version:0,state_digest:String::new(),active_count:0}))
 }
 fn bump(tx: &Transaction, ns: &str, op: &str, seq: i64, hash: &str, delta: i64) -> StoreResult<()> {
     let prev = namespace_state(tx, ns)?;
@@ -32,9 +45,9 @@ fn bump(tx: &Transaction, ns: &str, op: &str, seq: i64, hash: &str, delta: i64) 
         .checked_add(1)
         .ok_or_else(|| StoreError::record("state version exhausted"))?;
     let digest = json_digest(&json!([prev.state_digest, op, seq, hash]))?;
-    tx.execute("INSERT INTO namespace_state(namespace, revision, state_version, state_digest, active_count)
-        VALUES(?, ?, ?, ?, ?)
-        ON CONFLICT(namespace)
+    tx.execute("INSERT INTO namespace_state(namespace_id, revision, state_version, state_digest, active_count)
+        VALUES((SELECT id FROM namespaces WHERE name=?), ?, ?, ?, ?)
+        ON CONFLICT(namespace_id)
         DO UPDATE SET revision=excluded.revision, state_version=excluded.state_version,
         state_digest=excluded.state_digest, active_count=excluded.active_count",params![ns,revision,version,digest,prev.active_count.checked_add(delta).ok_or_else(||StoreError::record("active count overflow"))?])?;
     Ok(())
@@ -57,7 +70,7 @@ pub struct Admission {
     pub duplicate: bool,
     pub merge_due: bool,
 }
-fn stored(r: &Row) -> rusqlite::Result<EventRecord> {
+pub(crate) fn stored(r: &Row) -> rusqlite::Result<EventRecord> {
     let tags_column = r.as_ref().column_index("tags")?;
     let raw: String = r.get(tags_column)?;
     let tags = serde_json::from_str(&raw).map_err(|e| {
@@ -85,20 +98,20 @@ fn stored(r: &Row) -> rusqlite::Result<EventRecord> {
 }
 pub fn event_by_id(c: &Connection, ns: &str, id: i64) -> StoreResult<EventRecord> {
     Ok(c.query_row(
-        "SELECT * FROM events WHERE namespace=? AND id=?",
+        "SELECT *, (SELECT name FROM namespaces WHERE id=namespace_id) AS namespace FROM events WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND id=?",
         params![ns, id],
         stored,
     )?)
 }
 pub fn event_at(c: &Connection, ns: &str, seq: i64) -> StoreResult<EventRecord> {
     Ok(c.query_row(
-        "SELECT * FROM events WHERE namespace=? AND seq=?",
+        "SELECT *, (SELECT name FROM namespaces WHERE id=namespace_id) AS namespace FROM events WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND seq=?",
         params![ns, seq],
         stored,
     )?)
 }
 pub fn events(c: &Connection, ns: &str) -> StoreResult<Vec<EventRecord>> {
-    let mut s = c.prepare("SELECT * FROM events WHERE namespace=? ORDER BY seq")?;
+    let mut s = c.prepare("SELECT *, (SELECT name FROM namespaces WHERE id=namespace_id) AS namespace FROM events WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) ORDER BY seq")?;
     Ok(s.query_map([ns], stored)?
         .collect::<rusqlite::Result<_>>()?)
 }
@@ -143,10 +156,11 @@ pub fn admit(conn: &mut Connection, ns: &str, note: &Note, now: f64) -> StoreRes
         &json!({"text":note.text,"kind":kind,"key":note.key,"source":note.source,"tags":tags,"pin":note.pin,"event_time":note.event_time}),
     )?;
     let tx = crate::storage::io::sqlite::writer(conn)?;
+    super::schema::intern(&tx, ns)?;
     if let Some(key) = &note.idempotency_key {
         let prior = tx
             .query_row(
-                "SELECT id,request_hash FROM events WHERE namespace=? AND idempotency_key=?",
+                "SELECT id,request_hash FROM events WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND idempotency_key=?",
                 params![ns, key],
                 |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)),
             )
@@ -169,8 +183,8 @@ pub fn admit(conn: &mut Connection, ns: &str, note: &Note, now: f64) -> StoreRes
         let prior = tx
             .query_row(
                 "SELECT e.id, e.seq, e.request_hash
-            FROM facts f JOIN events e ON e.id=f.event_id AND e.namespace=f.namespace
-            WHERE f.namespace=? AND f.fact_key=?",
+            FROM facts f JOIN events e ON e.id=f.event_id AND e.namespace_id=f.namespace_id
+            WHERE f.namespace_id=(SELECT id FROM namespaces WHERE name=?) AND f.fact_key=?",
                 params![ns, k],
                 |r| Ok((r.get(0)?, r.get::<_, i64>(1)?, r.get::<_, String>(2)?)),
             )
@@ -185,25 +199,20 @@ pub fn admit(conn: &mut Connection, ns: &str, note: &Note, now: f64) -> StoreRes
             }
             supersedes = Some(id);
             tx.execute(
-                "DELETE FROM summaries WHERE namespace=? AND lo<=?2 AND hi>=?2",
+                "DELETE FROM summaries WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND lo<=?2 AND hi>=?2",
                 params![ns, seq],
             )?;
         }
     }
     let encoder = super::schema::namespace_encoder(&tx, ns)?;
-    let vector = encode_vector_le(&embed_for_version(
-        &note.text,
-        DIMENSION,
-        version_for_fingerprint(DIMENSION, &encoder)?,
-    )?);
     let seq = namespace_state(&tx, ns)?
         .revision
         .checked_add(1)
         .ok_or_else(|| StoreError::record("namespace sequence exhausted"))?;
     tx.execute(
-        "INSERT INTO events(namespace, seq, text, kind, fact_key, source, tags, pinned, event_time,
-        created_at, supersedes, idempotency_key, request_hash, vector, feature_version)
-        VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO events(namespace_id, seq, text, kind, fact_key, source, tags, pinned, event_time,
+        created_at, supersedes, idempotency_key, request_hash, feature_version)
+        VALUES((SELECT id FROM namespaces WHERE name=?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         params![
             ns,
             seq,
@@ -218,20 +227,19 @@ pub fn admit(conn: &mut Connection, ns: &str, note: &Note, now: f64) -> StoreRes
             supersedes,
             note.idempotency_key,
             hash,
-            vector,
             encoder
         ],
     )?;
     let id = tx.last_insert_rowid();
     tx.execute(
-        "INSERT INTO event_fts(rowid,text,namespace) VALUES(?,?,?)",
-        params![id, note.text, ns],
+        "INSERT INTO event_fts(rowid,text) VALUES(?,?)",
+        params![id, note.text],
     )?;
     if let Some(key) = &note.key {
         tx.execute(
-            "INSERT INTO facts(namespace, fact_key, event_id)
-            VALUES(?, ?, ?)
-            ON CONFLICT(namespace, fact_key)
+            "INSERT INTO facts(namespace_id, fact_key, event_id)
+            VALUES((SELECT id FROM namespaces WHERE name=?), ?, ?)
+            ON CONFLICT(namespace_id, fact_key)
             DO UPDATE SET event_id=excluded.event_id",
             params![ns, key, id],
         )?;
@@ -266,11 +274,6 @@ pub fn edit(
     let text = replacement.unwrap_or(REDACTED_TEXT);
     let tx = crate::storage::io::sqlite::writer(conn)?;
     let encoder = super::schema::namespace_encoder(&tx, ns)?;
-    let vector = encode_vector_le(&embed_for_version(
-        text,
-        DIMENSION,
-        version_for_fingerprint(DIMENSION, &encoder)?,
-    )?);
     let event = event_at(&tx, ns, seq)?;
     if event.kind == REDACTED_KIND && replacement.is_some() {
         return Err(StoreError::invalid("cannot revise redacted source"));
@@ -286,7 +289,7 @@ pub fn edit(
     }
     if event.kind == "fact" {
         let count: i64 = tx.query_row(
-            "SELECT COALESCE(MAX(edit_count),0) FROM fact_edits WHERE namespace=?",
+            "SELECT COALESCE(MAX(edit_count),0) FROM fact_edits WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?)",
             [ns],
             |r| r.get(0),
         )?;
@@ -298,32 +301,39 @@ pub fn edit(
             .checked_add(count)
             .ok_or_else(|| StoreError::record("revision exhausted"))?;
         tx.execute(
-            "INSERT INTO fact_edits(namespace,revision,edit_count,source_seq) VALUES(?,?,?,?)",
+            "INSERT INTO fact_edits(namespace_id,revision,edit_count,source_seq) VALUES((SELECT id FROM namespaces WHERE name=?),?,?,?)",
             params![ns, revision, count, seq],
         )?;
     }
-    tx.execute("DELETE FROM event_fts WHERE rowid=?", [event.id])?;
+    tx.execute(
+        "INSERT INTO event_fts(event_fts,rowid,text) VALUES('delete',?,?)",
+        params![event.id, event.text],
+    )?;
+    tx.execute(
+        "DELETE FROM event_vector_overrides WHERE event_id=?",
+        [event.id],
+    )?;
     if replacement.is_some() {
         let hash =
             json_digest(&json!({"revised":text,"kind":event.kind,"key":event.fact_key,"seq":seq}))?;
         tx.execute(
-            "UPDATE events SET text=?,vector=?,request_hash=?,feature_version=? WHERE id=?",
-            params![text, vector, hash, encoder, event.id],
+            "UPDATE events SET text=?,request_hash=?,feature_version=? WHERE id=?",
+            params![text, hash, encoder, event.id],
         )?;
         tx.execute(
-            "INSERT INTO event_fts(rowid,text,namespace) VALUES(?,?,?)",
-            params![event.id, text, ns],
+            "INSERT INTO event_fts(rowid,text) VALUES(?,?)",
+            params![event.id, text],
         )?;
         bump(&tx, ns, "revise", seq, &hash, 0)?;
     } else {
         let current = tx.execute(
-            "DELETE FROM facts WHERE namespace=? AND event_id=?",
+            "DELETE FROM facts WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND event_id=?",
             params![ns, event.id],
         )? > 0;
         let hash = json_digest(&json!({"redacted":event.id}))?;
         tx.execute("UPDATE events SET text=?, kind='redacted', fact_key=NULL, source=NULL, tags='[]', pinned=0,
-            vector=?, request_hash=?, feature_version=?
-            WHERE id=?",params![text,vector,hash,encoder,event.id])?;
+            request_hash=?, feature_version=?
+            WHERE id=?",params![text,hash,encoder,event.id])?;
         bump(
             &tx,
             ns,
@@ -333,24 +343,26 @@ pub fn edit(
             -i64::from(current || event.kind != "fact"),
         )?;
     }
-    tx.execute("INSERT INTO event_fts(event_fts) VALUES('rebuild')", [])?;
     tx.execute(
-        "UPDATE recall_feedback_v1 SET target_seq=NULL WHERE namespace=? AND target_seq=?",
+        "UPDATE recall_feedback_v1 SET target_seq=NULL WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND target_seq=?",
         params![ns, seq],
     )?;
     let summaries_invalidated = tx.execute(
-        "DELETE FROM summaries WHERE namespace=? AND lo<=?2 AND hi>=?2",
+        "DELETE FROM summaries WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND lo<=?2 AND hi>=?2",
         params![ns, seq],
     )?;
     let dropped_sidecar = tx
         .query_row(
-            "SELECT sidecar_relpath FROM snapshots WHERE namespace=?",
+            "SELECT sidecar_relpath FROM snapshots WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?)",
             [ns],
             |r| r.get(0),
         )
         .optional()?
         .flatten();
-    let index_invalidated = tx.execute("DELETE FROM snapshots WHERE namespace=?", [ns])? > 0;
+    let index_invalidated = tx.execute(
+        "DELETE FROM snapshots WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?)",
+        [ns],
+    )? > 0;
     let event = event_by_id(&tx, ns, event.id)?;
     tx.commit()?;
     Ok(Edit {
@@ -393,16 +405,17 @@ stored_row!(Summary {
 pub fn summaries(c: &Connection, ns: &str) -> StoreResult<Vec<Summary>> {
     list(
         c,
-        "SELECT * FROM summaries WHERE namespace=? ORDER BY lo,hi",
+        "SELECT *, (SELECT name FROM namespaces WHERE id=namespace_id) AS namespace FROM summaries WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) ORDER BY lo,hi",
         [ns],
         Summary::row,
     )
 }
 pub fn put_summary(c: &Transaction, s: &Summary) -> StoreResult<()> {
+    super::schema::intern(c, &s.namespace)?;
     c.execute(
-        "INSERT INTO summaries(namespace, lo, hi, text, source_digest, updated_at)
-        VALUES(?, ?, ?, ?, ?, ?)
-        ON CONFLICT(namespace, lo, hi)
+        "INSERT INTO summaries(namespace_id, lo, hi, text, source_digest, updated_at)
+        VALUES((SELECT id FROM namespaces WHERE name=?), ?, ?, ?, ?, ?)
+        ON CONFLICT(namespace_id, lo, hi)
         DO UPDATE SET text=excluded.text, source_digest=excluded.source_digest,
         updated_at=excluded.updated_at",
         params![
@@ -418,7 +431,7 @@ pub fn put_summary(c: &Transaction, s: &Summary) -> StoreResult<()> {
 }
 pub fn forget_summary(c: &Connection, ns: &str, lo: i64, hi: i64) -> StoreResult<bool> {
     Ok(c.execute(
-        "DELETE FROM summaries WHERE namespace=? AND lo=? AND hi=?",
+        "DELETE FROM summaries WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND lo=? AND hi=?",
         params![ns, lo, hi],
     )? > 0)
 }
@@ -437,12 +450,13 @@ stored_row!(Snapshot {
     created_at:f64,
 });
 pub fn snapshot(c: &Connection, ns: &str) -> StoreResult<Option<Snapshot>> {
-    Ok(c.query_row("SELECT namespace, revision, state_version, state_digest, feature_version, format_version,
+    Ok(c.query_row("SELECT (SELECT name FROM namespaces WHERE id=namespace_id) AS namespace, revision, state_version, state_digest, feature_version, format_version,
         sidecar_relpath, file_bytes, file_sha256, summary_json, CAST(data AS BLOB) AS data, created_at
         FROM snapshots
-        WHERE namespace=?",[ns],Snapshot::row).optional()?)
+        WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?)",[ns],Snapshot::row).optional()?)
 }
 pub fn put_snapshot(c: &Transaction, s: &Snapshot) -> StoreResult<()> {
+    super::schema::intern(c, &s.namespace)?;
     let state = namespace_state(c, &s.namespace)?;
     if (s.revision, s.state_version, &s.state_digest)
         != (state.revision, state.state_version, &state.state_digest)
@@ -452,10 +466,10 @@ pub fn put_snapshot(c: &Transaction, s: &Snapshot) -> StoreResult<()> {
         ));
     }
     c.execute(
-        "INSERT INTO snapshots(namespace, revision, state_version, state_digest, feature_version,
+        "INSERT INTO snapshots(namespace_id, revision, state_version, state_digest, feature_version,
         format_version, sidecar_relpath, file_bytes, file_sha256, summary_json, data, created_at)
-        VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(namespace)
+        VALUES((SELECT id FROM namespaces WHERE name=?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(namespace_id)
         DO UPDATE SET revision=excluded.revision, state_version=excluded.state_version,
         state_digest=excluded.state_digest, feature_version=excluded.feature_version,
         format_version=excluded.format_version, sidecar_relpath=excluded.sidecar_relpath,
@@ -490,15 +504,16 @@ stored_row!(Feedback {
 pub fn feedback(c: &Connection, ns: &str, limit: u32) -> StoreResult<Vec<Feedback>> {
     list(
         c,
-        "SELECT * FROM recall_feedback_v1 WHERE namespace=? ORDER BY id DESC LIMIT ?",
+        "SELECT *, (SELECT name FROM namespaces WHERE id=namespace_id) AS namespace FROM recall_feedback_v1 WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) ORDER BY id DESC LIMIT ?",
         params![ns, limit],
         Feedback::row,
     )
 }
 pub fn record_feedback(c: &Transaction, f: &Feedback) -> StoreResult<bool> {
+    super::schema::intern(c, &f.namespace)?;
     let prior: Option<String> = c
         .query_row(
-            "SELECT request_hash FROM recall_feedback_v1 WHERE namespace=? AND observation_key=?",
+            "SELECT request_hash FROM recall_feedback_v1 WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND observation_key=?",
             params![f.namespace, f.observation_key],
             |r| r.get(0),
         )
@@ -509,9 +524,9 @@ pub fn record_feedback(c: &Transaction, f: &Feedback) -> StoreResult<bool> {
         }
         return Ok(false);
     }
-    c.execute("INSERT INTO recall_feedback_v1(namespace, observation_key, request_hash, target_seq, hybrid,
+    c.execute("INSERT INTO recall_feedback_v1(namespace_id, observation_key, request_hash, target_seq, hybrid,
         lexical, metric)
-        VALUES(?, ?, ?, ?, ?, ?, ?)",params![f.namespace,f.observation_key,f.request_hash,f.target_seq,f.hybrid,f.lexical,f.metric])?;
+        VALUES((SELECT id FROM namespaces WHERE name=?), ?, ?, ?, ?, ?, ?)",params![f.namespace,f.observation_key,f.request_hash,f.target_seq,f.hybrid,f.lexical,f.metric])?;
     Ok(true)
 }
 stored_row!(ProfileTurn {
@@ -568,22 +583,23 @@ pub fn attached(c: &Connection, ns: &str) -> StoreResult<Vec<AttachedThread>> {
         c,
         "SELECT thread, workspace, granularity
             FROM lcode_threads
-            LEFT JOIN lcode_retrieval USING(namespace, thread)
-            WHERE namespace=?
+            LEFT JOIN lcode_retrieval USING(namespace_id, thread)
+            WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?)
             ORDER BY thread",
         [ns],
         AttachedThread::row,
     )
 }
 pub fn attach(c: &Transaction, ns: &str, t: &AttachedThread) -> StoreResult<()> {
+    super::schema::intern(c, ns)?;
     c.execute(
-        "INSERT INTO lcode_threads(namespace, thread, workspace)
-        VALUES(?, ?, ?)
-        ON CONFLICT(namespace, thread) DO NOTHING",
+        "INSERT INTO lcode_threads(namespace_id, thread, workspace)
+        VALUES((SELECT id FROM namespaces WHERE name=?), ?, ?)
+        ON CONFLICT(namespace_id, thread) DO NOTHING",
         params![ns, t.thread, t.workspace],
     )?;
     let root: String = c.query_row(
-        "SELECT workspace FROM lcode_threads WHERE namespace=? AND thread=?",
+        "SELECT workspace FROM lcode_threads WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND thread=?",
         params![ns, t.thread],
         |r| r.get(0),
     )?;
@@ -594,9 +610,9 @@ pub fn attach(c: &Transaction, ns: &str, t: &AttachedThread) -> StoreResult<()> 
     }
     if let Some(mode) = &t.granularity {
         c.execute(
-            "INSERT INTO lcode_retrieval(namespace, thread, granularity)
-            VALUES(?, ?, ?)
-            ON CONFLICT(namespace, thread)
+            "INSERT INTO lcode_retrieval(namespace_id, thread, granularity)
+            VALUES((SELECT id FROM namespaces WHERE name=?), ?, ?)
+            ON CONFLICT(namespace_id, thread)
             DO UPDATE SET granularity=excluded.granularity",
             params![ns, t.thread, mode],
         )?;
@@ -605,7 +621,7 @@ pub fn attach(c: &Transaction, ns: &str, t: &AttachedThread) -> StoreResult<()> 
 }
 pub fn detach(c: &Connection, ns: &str, thread: &str) -> StoreResult<bool> {
     Ok(c.execute(
-        "DELETE FROM lcode_threads WHERE namespace=? AND thread=?",
+        "DELETE FROM lcode_threads WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND thread=?",
         params![ns, thread],
     )? > 0)
 }
@@ -620,16 +636,16 @@ stored_row!(TaskCheck {
 pub fn checks(c: &Connection, ns: &str, thread: &str) -> StoreResult<Vec<TaskCheck>> {
     list(
         c,
-        "SELECT * FROM lcode_checks WHERE namespace=? AND thread=? ORDER BY item",
+        "SELECT * FROM lcode_checks WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND thread=? ORDER BY item",
         params![ns, thread],
         TaskCheck::row,
     )
 }
 pub fn put_check(c: &Transaction, ns: &str, t: &TaskCheck) -> StoreResult<bool> {
     let count = c.execute(
-        "INSERT INTO lcode_checks(namespace, thread, item, digest, progress, blocker, next_check)
-        VALUES(?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(namespace, thread, item) DO NOTHING",
+        "INSERT INTO lcode_checks(namespace_id, thread, item, digest, progress, blocker, next_check)
+        VALUES((SELECT id FROM namespaces WHERE name=?), ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(namespace_id, thread, item) DO NOTHING",
         params![
             ns,
             t.thread,
@@ -642,7 +658,7 @@ pub fn put_check(c: &Transaction, ns: &str, t: &TaskCheck) -> StoreResult<bool> 
     )?;
     if count == 0
         && c.query_row(
-            "SELECT * FROM lcode_checks WHERE namespace=? AND thread=? AND item=?",
+            "SELECT * FROM lcode_checks WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND thread=? AND item=?",
             params![ns, t.thread, t.item],
             TaskCheck::row,
         )? != *t
@@ -658,20 +674,41 @@ stored_row!(ReplyTime {
 pub fn replies(c: &Connection, ns: &str) -> StoreResult<Vec<ReplyTime>> {
     list(
         c,
-        "SELECT * FROM lcode_replies WHERE namespace=? ORDER BY thread",
+        "SELECT * FROM lcode_replies WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) ORDER BY thread",
         [ns],
         ReplyTime::row,
     )
 }
+// Some storage callers already own a transaction. Standalone writes reserve one
+// so a namespace purge cannot interleave between interning and the child insert.
+fn write_in_namespace(
+    c: &Connection,
+    ns: &str,
+    sql: &str,
+    p: impl rusqlite::Params,
+) -> StoreResult<()> {
+    let tx = c
+        .is_autocommit()
+        .then(|| Transaction::new_unchecked(c, TransactionBehavior::Immediate))
+        .transpose()?;
+    super::schema::intern(c, ns)?;
+    c.execute(sql, p)?;
+    if let Some(tx) = tx {
+        tx.commit()?;
+    }
+    Ok(())
+}
+
 pub fn put_reply(c: &Connection, ns: &str, t: &ReplyTime) -> StoreResult<()> {
-    c.execute(
-        "INSERT INTO lcode_replies(namespace, thread, output_at)
-        VALUES(?, ?, ?)
-        ON CONFLICT(namespace, thread)
+    write_in_namespace(
+        c,
+        ns,
+        "INSERT INTO lcode_replies(namespace_id, thread, output_at)
+        VALUES((SELECT id FROM namespaces WHERE name=?), ?, ?)
+        ON CONFLICT(namespace_id, thread)
         DO UPDATE SET output_at=excluded.output_at",
         params![ns, t.thread, t.output_at],
-    )?;
-    Ok(())
+    )
 }
 stored_row!(ReadCount {
     day:String,
@@ -684,7 +721,7 @@ stored_row!(ReadCount {
 pub fn read_counts(c: &Connection, ns: &str) -> StoreResult<Vec<ReadCount>> {
     list(
         c,
-        "SELECT * FROM read_counts WHERE namespace=? ORDER BY day,tool",
+        "SELECT * FROM read_counts WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) ORDER BY day,tool",
         [ns],
         ReadCount::row,
     )
@@ -697,13 +734,14 @@ pub fn record_read(
     returned: u32,
     now: f64,
 ) -> StoreResult<()> {
-    c.execute(
-        "INSERT INTO read_counts(namespace, day, tool, repository, reads, hits, last_at)
-        VALUES(?1, date(?5, 'unixepoch'), ?2, ?3, 1, ?4, ?5)
-        ON CONFLICT(namespace, day, tool)
+    write_in_namespace(
+        c,
+        ns,
+        "INSERT INTO read_counts(namespace_id, day, tool, repository, reads, hits, last_at)
+        VALUES((SELECT id FROM namespaces WHERE name=?1), date(?5, 'unixepoch'), ?2, ?3, 1, ?4, ?5)
+        ON CONFLICT(namespace_id, day, tool)
         DO UPDATE SET reads=reads+1, hits=hits+excluded.hits, last_at=excluded.last_at,
         repository=COALESCE(excluded.repository, repository)",
         params![ns, tool, repository, returned > 0, now],
-    )?;
-    Ok(())
+    )
 }

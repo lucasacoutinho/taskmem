@@ -18,10 +18,20 @@
       "profile_turns",
       "CREATE TABLE profile_turns (\n                id INTEGER PRIMARY KEY, owner TEXT NOT NULL, conversation TEXT NOT NULL,\n                turn_id TEXT NOT NULL, request_hash TEXT NOT NULL, events TEXT, pending TEXT,\n                UNIQUE(owner,conversation,turn_id))"
     ],
+    "15838a722e400ce1553abd5599c7ef7561bcf814e68094d3dacc31a5dc91b0f8": [
+      "table",
+      "namespace_state",
+      "CREATE TABLE namespace_state (\n                namespace_id INTEGER PRIMARY KEY NOT NULL REFERENCES namespaces(id), revision INTEGER NOT NULL,\n                state_version INTEGER NOT NULL, state_digest TEXT NOT NULL,\n                active_count INTEGER NOT NULL)"
+    ],
     "1e1e3cf47af607ba6afce0ee6b41d8d69c777c46a9827cfe8c07bcc623dd2ee4": [
       "table",
       "recall_feedback_v1",
       "CREATE TABLE recall_feedback_v1 (\n                id INTEGER PRIMARY KEY, namespace TEXT NOT NULL, observation_key TEXT NOT NULL,\n                request_hash TEXT NOT NULL, target_seq INTEGER, hybrid INTEGER NOT NULL, lexical INTEGER NOT NULL,\n                metric INTEGER NOT NULL, UNIQUE(namespace,observation_key))"
+    ],
+    "28a1e24c89409342cdd72b087acc03e0d2315c269a23d46e94f89bee59c46567": [
+      "table",
+      "fact_edits",
+      "CREATE TABLE fact_edits (\n                namespace_id INTEGER NOT NULL REFERENCES namespaces(id), revision INTEGER NOT NULL, edit_count INTEGER NOT NULL,\n                source_seq INTEGER NOT NULL, PRIMARY KEY(namespace_id,revision))"
     ],
     "2ce8ab06405f5aa8f30761046365ac54dd2a1595c940afe1dfc3cd169b41bf46": [
       "table",
@@ -32,6 +42,11 @@
       "index",
       "profile_conversation",
       "CREATE INDEX profile_conversation\n                ON profile_turns(owner,conversation,id)"
+    ],
+    "352d4c55901e34b309035c3ae4e2ee82c06ea82d8b38a522a89f718f534e0b94": [
+      "index",
+      "events_scope_key",
+      "CREATE INDEX events_scope_key ON events(namespace_id,fact_key)"
     ],
     "35ccb9a51fc8c017a9961f8fc3315873d5b13e88fed0aef3e53b56aa1ebd49ef": [
       "table",
@@ -48,6 +63,11 @@
       "finite_models",
       "CREATE TABLE finite_models (\n                namespace TEXT NOT NULL, name TEXT NOT NULL, family TEXT NOT NULL, spec_hash TEXT NOT NULL,\n                config TEXT NOT NULL, bits INTEGER NOT NULL, payload BLOB NOT NULL,\n                version INTEGER NOT NULL, last_request TEXT, slot_index INTEGER,\n                PRIMARY KEY(namespace,name))"
     ],
+    "3bfc3a74082a9c1d08b2b458436ff6b3e16a69eee56f5a36bb4f8be89dfe87e4": [
+      "index",
+      "events_scope_time",
+      "CREATE INDEX events_scope_time ON events(namespace_id,event_time)"
+    ],
     "3c5c4469b56da57ec1084e67c438a5165b6d4f08b4c79032af64d344fb88d3c0": [
       "table",
       "read_counts",
@@ -58,15 +78,40 @@
       "event_fts_content",
       "CREATE TABLE 'event_fts_content'(id INTEGER PRIMARY KEY, c0, c1)"
     ],
+    "467b5253b465df1b2890a686665484648360d8599fd583a5ff9bdab9c803aba9": [
+      "table",
+      "namespaces",
+      "CREATE TABLE namespaces(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE)"
+    ],
     "485a0844e2caa72934ccbf929b6c50d2662124e2134728c19fb735c4848231a2": [
       "index",
       "finite_models_slot",
       "CREATE UNIQUE INDEX finite_models_slot\n                ON finite_models(namespace,slot_index) WHERE slot_index IS NOT NULL"
     ],
+    "4a3af6900b9d757c160893220248a28edc78fde62bdaa937318bd5c32a988a6b": [
+      "table",
+      "lcode_retrieval",
+      "CREATE TABLE lcode_retrieval (\n                namespace_id INTEGER NOT NULL REFERENCES namespaces(id), thread TEXT NOT NULL, granularity TEXT NOT NULL\n                CHECK(granularity IN ('messages','passages')), PRIMARY KEY(namespace_id,thread),\n                FOREIGN KEY(namespace_id,thread) REFERENCES lcode_threads(namespace_id,thread) ON DELETE CASCADE)"
+    ],
+    "5098d0dea41f334b7f9d7bfc1c7abe2eca5af1a524159bb907a71ab354ee9895": [
+      "table",
+      "lcode_replies",
+      "CREATE TABLE lcode_replies (\n                namespace_id INTEGER NOT NULL REFERENCES namespaces(id), thread TEXT NOT NULL, output_at INTEGER NOT NULL,\n                PRIMARY KEY(namespace_id,thread))"
+    ],
     "53006b8f2b53bd178162e5382f1febb7d86fcdcc7e98963bea8091a92f18c7bc": [
       "table",
       "facts",
       "CREATE TABLE facts (\n                namespace TEXT NOT NULL, fact_key TEXT NOT NULL,\n                event_id INTEGER NOT NULL REFERENCES events(id),\n                PRIMARY KEY(namespace,fact_key))"
+    ],
+    "53d3e51495e57081d67c9a18c9975eb358951932b80ff4d73edd958d569e9cbf": [
+      "table",
+      "events",
+      "CREATE TABLE events (\n                id INTEGER PRIMARY KEY AUTOINCREMENT,\n                namespace_id INTEGER NOT NULL REFERENCES namespaces(id), seq INTEGER NOT NULL,\n                text TEXT NOT NULL, kind TEXT NOT NULL, fact_key TEXT,\n                source TEXT, tags TEXT NOT NULL, pinned INTEGER NOT NULL,\n                event_time REAL NOT NULL, created_at REAL NOT NULL,\n                supersedes INTEGER REFERENCES events(id),\n                idempotency_key TEXT, request_hash TEXT NOT NULL,\n                feature_version TEXT NOT NULL,\n                UNIQUE(namespace_id,seq), UNIQUE(namespace_id,idempotency_key))"
+    ],
+    "5b58bc4f8842ccf8d1436f91cda9b4a102d93db6033a2495f59524b48bd4cc95": [
+      "index",
+      "events_priority",
+      "CREATE INDEX events_priority ON events(namespace_id,pinned DESC,seq DESC) WHERE kind='fact' OR pinned"
     ],
     "673b3e77357641ff4b14c3a0d6ffa543ad31c3b4b3b3c5d4f9fd8b4eacca9716": [
       "table",
@@ -77,6 +122,16 @@
       "table",
       "events",
       "CREATE TABLE events (\n                id INTEGER PRIMARY KEY AUTOINCREMENT,\n                namespace TEXT NOT NULL, seq INTEGER NOT NULL,\n                text TEXT NOT NULL, kind TEXT NOT NULL, fact_key TEXT,\n                source TEXT, tags TEXT NOT NULL, pinned INTEGER NOT NULL,\n                event_time REAL NOT NULL, created_at REAL NOT NULL,\n                supersedes INTEGER REFERENCES events(id),\n                idempotency_key TEXT, request_hash TEXT NOT NULL,\n                vector BLOB NOT NULL, feature_version TEXT NOT NULL,\n                UNIQUE(namespace,seq), UNIQUE(namespace,idempotency_key))"
+    ],
+    "69381c291cb0745805640e5ddcebb4172c0e12b6db4f4819d08c05ae907c5179": [
+      "table",
+      "event_vector_overrides",
+      "CREATE TABLE event_vector_overrides(event_id INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE, vector BLOB NOT NULL)"
+    ],
+    "69fddbf96fae9b88feb5b3b00134a9280c2b25bc59e29c7649fff6b0fb66a08d": [
+      "index",
+      "events_scope_key_revision",
+      "CREATE INDEX events_scope_key_revision ON events(namespace_id,fact_key,seq DESC)"
     ],
     "79fa298fff609eb0aeecc1ac97ee3a51dc39a1051997d42222641e1a550c3638": [
       "table",
@@ -103,10 +158,40 @@
       "profile_events_by_owner",
       "CREATE INDEX profile_events_by_owner\n                ON profile_turns(owner,id) WHERE events IS NOT NULL"
     ],
+    "986e58fa32c31208f63e32f0c9dd66963a4a7d0f8ae298e62a543cc36aca6040": [
+      "table",
+      "snapshots",
+      "CREATE TABLE snapshots (\n                namespace_id INTEGER PRIMARY KEY NOT NULL REFERENCES namespaces(id), revision INTEGER NOT NULL,\n                state_version INTEGER NOT NULL DEFAULT 0, state_digest TEXT NOT NULL DEFAULT '',\n                feature_version TEXT NOT NULL, format_version INTEGER NOT NULL DEFAULT 0,\n                sidecar_relpath TEXT, file_bytes INTEGER NOT NULL DEFAULT 0,\n                file_sha256 TEXT NOT NULL DEFAULT '', summary_json TEXT NOT NULL DEFAULT '{}',\n                data BLOB, created_at REAL NOT NULL)"
+    ],
+    "9ad63d6682cc75f7969d3c968de68f238aeeb925215d3f79c2ba4af9a9facd93": [
+      "table",
+      "facts",
+      "CREATE TABLE facts (\n                namespace_id INTEGER NOT NULL REFERENCES namespaces(id), fact_key TEXT NOT NULL,\n                event_id INTEGER NOT NULL REFERENCES events(id),\n                PRIMARY KEY(namespace_id,fact_key))"
+    ],
+    "9e63db6a58a32454f0b8870580d91a884ca809d74b4da49b40476647ac344d65": [
+      "table",
+      "summaries",
+      "CREATE TABLE summaries (\n                namespace_id INTEGER NOT NULL REFERENCES namespaces(id), lo INTEGER NOT NULL, hi INTEGER NOT NULL,\n                text TEXT NOT NULL, source_digest TEXT NOT NULL, updated_at REAL NOT NULL,\n                PRIMARY KEY(namespace_id,lo,hi))"
+    ],
+    "9eedf1db0cea691329660f3f66430407d71bf6a3151de95e86ca6078ce52f1f6": [
+      "index",
+      "events_successor",
+      "CREATE INDEX events_successor ON events(namespace_id,supersedes,seq)"
+    ],
     "a17c6d53a196f8a72b0f401f45b51676b02537192fba26eff55fe66d1448f062": [
       "index",
       "recall_feedback_recent",
       "CREATE INDEX recall_feedback_recent\n                ON recall_feedback_v1(namespace,id)"
+    ],
+    "ac852c653def426f177cb61327532249751fcb1b721daa3963587abeed81dc96": [
+      "table",
+      "recall_feedback_v1",
+      "CREATE TABLE recall_feedback_v1 (\n                id INTEGER PRIMARY KEY, namespace_id INTEGER NOT NULL REFERENCES namespaces(id), observation_key TEXT NOT NULL,\n                request_hash TEXT NOT NULL, target_seq INTEGER, hybrid INTEGER NOT NULL, lexical INTEGER NOT NULL,\n                metric INTEGER NOT NULL, UNIQUE(namespace_id,observation_key))"
+    ],
+    "ae239f549e61264a4fa7818f9fdcd1229c549223fa44effb7467caac8ac7b564": [
+      "index",
+      "finite_models_slot",
+      "CREATE UNIQUE INDEX finite_models_slot\n                ON finite_models(namespace_id,slot_index) WHERE slot_index IS NOT NULL"
     ],
     "af601ce869172e7cdb81625d8ff4650df1fb4842102f6faa70c4191530e378af": [
       "table",
@@ -123,10 +208,35 @@
       "events",
       "CREATE TABLE events (\n                id INTEGER PRIMARY KEY AUTOINCREMENT,\n                namespace TEXT NOT NULL, seq INTEGER NOT NULL,\n                text TEXT NOT NULL, kind TEXT NOT NULL, fact_key TEXT,\n                source TEXT, tags TEXT NOT NULL, pinned INTEGER NOT NULL,\n                event_time REAL NOT NULL, created_at REAL NOT NULL,\n                supersedes INTEGER REFERENCES events(id),\n                idempotency_key TEXT, request_hash TEXT NOT NULL,\n                vector TEXT NOT NULL, feature_version TEXT NOT NULL,\n                UNIQUE(namespace,seq), UNIQUE(namespace,idempotency_key))"
     ],
+    "bc31b811c4ab5b78a8508096c39e8b85df8bc0124c30541ac3514642bd4c745d": [
+      "index",
+      "summaries_by_end",
+      "CREATE INDEX summaries_by_end ON summaries(namespace_id,hi DESC,lo)"
+    ],
+    "bed9e2e85bf061e0e68fc0b49dd842ebe74ff49333476e61a3e5bf04f3d91e4f": [
+      "table",
+      "finite_models",
+      "CREATE TABLE finite_models (\n                namespace_id INTEGER NOT NULL REFERENCES namespaces(id), name TEXT NOT NULL, family TEXT NOT NULL, spec_hash TEXT NOT NULL,\n                config TEXT NOT NULL, bits INTEGER NOT NULL, payload BLOB NOT NULL,\n                version INTEGER NOT NULL, last_request TEXT, slot_index INTEGER,\n                PRIMARY KEY(namespace_id,name))"
+    ],
+    "c944b21749d35d87daa72d25fc8a5c163eb4f91ec26785368aef4302acae034e": [
+      "table",
+      "lcode_threads",
+      "CREATE TABLE lcode_threads (\n                namespace_id INTEGER NOT NULL REFERENCES namespaces(id), thread TEXT NOT NULL, workspace TEXT NOT NULL,\n                PRIMARY KEY(namespace_id,thread))"
+    ],
+    "cd506d65f1dea783e8ad2aa31b4ec0642fa6bfae039582caecd08e17ee1b04b2": [
+      "index",
+      "recall_feedback_recent",
+      "CREATE INDEX recall_feedback_recent\n                ON recall_feedback_v1(namespace_id,id)"
+    ],
     "cffed7366042ab902a4767f423a186ba650e81507be591471c995fa6175e174b": [
       "table",
       "event_fts_data",
       "CREATE TABLE 'event_fts_data'(id INTEGER PRIMARY KEY, block BLOB)"
+    ],
+    "d418d7b1450d67e7412d2766091ebe6b3bbaaf8ec8893969333a618073bac541": [
+      "table",
+      "read_counts",
+      "CREATE TABLE read_counts (\n                namespace_id INTEGER NOT NULL REFERENCES namespaces(id), day TEXT NOT NULL, tool TEXT NOT NULL, repository TEXT,\n                reads INTEGER NOT NULL, hits INTEGER NOT NULL, last_at REAL NOT NULL,\n                PRIMARY KEY(namespace_id,day,tool))"
     ],
     "d71f3cf6fae0ab6b1d5f64790e9414421eb70af39f92bdb4f580142fd6344f9d": [
       "table",
@@ -148,6 +258,11 @@
       "summaries",
       "CREATE TABLE summaries (\n                namespace TEXT NOT NULL, lo INTEGER NOT NULL, hi INTEGER NOT NULL,\n                text TEXT NOT NULL, source_digest TEXT NOT NULL, updated_at REAL NOT NULL,\n                PRIMARY KEY(namespace,lo,hi))"
     ],
+    "ecdee75f956ebb6003d2272722e0a57a0fc3f535504f81e93f7bd6c5ffc231c3": [
+      "table",
+      "event_fts",
+      "CREATE VIRTUAL TABLE event_fts USING fts5(text, content='events', content_rowid='id')"
+    ],
     "f581d2ddff95796b5b28cd14945b5dd9f385a13b6ce6bff681946cfcfb148a71": [
       "table",
       "lcode_replies",
@@ -157,6 +272,11 @@
       "index",
       "events_scope_key_revision",
       "CREATE INDEX events_scope_key_revision ON events(namespace,fact_key,seq DESC)"
+    ],
+    "fc1d928c77ce03c91e681006788ea1f05a22a5c64a809ed6875ed206032eed8c": [
+      "table",
+      "lcode_checks",
+      "CREATE TABLE lcode_checks (\n                namespace_id INTEGER NOT NULL REFERENCES namespaces(id), thread TEXT NOT NULL, item TEXT NOT NULL, digest TEXT NOT NULL,\n                progress TEXT NOT NULL, blocker TEXT, next_check TEXT, PRIMARY KEY(namespace_id,thread,item),\n                FOREIGN KEY(namespace_id,thread) REFERENCES lcode_threads(namespace_id,thread) ON DELETE CASCADE)"
     ],
     "fe826a0f0adb29bf2f35ac869f4cfd14c0f9fd3623b31586e56d5f5ae1de7b51": [
       "index",
@@ -439,6 +559,77 @@
         "1e1e3cf47af607ba6afce0ee6b41d8d69c777c46a9827cfe8c07bcc623dd2ee4",
         "07968d508c5955ef5fbeb07d2d024b6b8857b869abe6b51b538f4c356b7b391b",
         "e2f1c79a5d43589373e2254dfe7fd19c6652490299a4de74f31253738775bc23",
+        "b32d774b40bad1c5f3d45d7cb5be776d2a6f04f79a24794cdf3cfc9569f377ba"
+      ],
+      "before_export_sha256": "32ab61f635a60a8fd932f826ade25b3321982cabb883cc970d82f6f40cb6e431",
+      "after_export_sha256": "32ab61f635a60a8fd932f826ade25b3321982cabb883cc970d82f6f40cb6e431",
+      "post_migration_export": [
+        {
+          "active": false,
+          "created_at": 1700000000.0,
+          "event_time": 1700000000.0,
+          "id": 1,
+          "key": "k",
+          "kind": "fact",
+          "pin": false,
+          "seq": 0,
+          "source": "synthetic",
+          "supersedes": null,
+          "tags": [],
+          "text": "one"
+        },
+        {
+          "active": true,
+          "created_at": 1700000000.0,
+          "event_time": 1700000000.0,
+          "id": 2,
+          "key": "k",
+          "kind": "fact",
+          "pin": false,
+          "seq": 1,
+          "source": "synthetic",
+          "supersedes": 1,
+          "tags": [],
+          "text": "two"
+        }
+      ]
+    },
+    {
+      "version": 5,
+      "original_revision": "TaskMem 1.0.0 schema v5",
+      "ddl_sha256": "86275f5d5985860b07fc00dfe1c7513a393b366533441fbe82d0c3b9cfe39cfe",
+      "objects_in_sort_order": [
+        "5b58bc4f8842ccf8d1436f91cda9b4a102d93db6033a2495f59524b48bd4cc95",
+        "352d4c55901e34b309035c3ae4e2ee82c06ea82d8b38a522a89f718f534e0b94",
+        "69fddbf96fae9b88feb5b3b00134a9280c2b25bc59e29c7649fff6b0fb66a08d",
+        "3bfc3a74082a9c1d08b2b458436ff6b3e16a69eee56f5a36bb4f8be89dfe87e4",
+        "9eedf1db0cea691329660f3f66430407d71bf6a3151de95e86ca6078ce52f1f6",
+        "ae239f549e61264a4fa7818f9fdcd1229c549223fa44effb7467caac8ac7b564",
+        "346528469257ac318a052132b7ddd7eeb4f00f9087db712e75ef534ceb87a84b",
+        "8d010767531db0b5709c33b67723108eb49c4fd3319525eff83ab12906eb884c",
+        "cd506d65f1dea783e8ad2aa31b4ec0642fa6bfae039582caecd08e17ee1b04b2",
+        "bc31b811c4ab5b78a8508096c39e8b85df8bc0124c30541ac3514642bd4c745d",
+        "ecdee75f956ebb6003d2272722e0a57a0fc3f535504f81e93f7bd6c5ffc231c3",
+        "845c6f1d857d7e861d2b232849a1746439c5deda9fa5731497ff000e9fae4a4a",
+        "cffed7366042ab902a4767f423a186ba650e81507be591471c995fa6175e174b",
+        "35ccb9a51fc8c017a9961f8fc3315873d5b13e88fed0aef3e53b56aa1ebd49ef",
+        "2ce8ab06405f5aa8f30761046365ac54dd2a1595c940afe1dfc3cd169b41bf46",
+        "69381c291cb0745805640e5ddcebb4172c0e12b6db4f4819d08c05ae907c5179",
+        "53d3e51495e57081d67c9a18c9975eb358951932b80ff4d73edd958d569e9cbf",
+        "28a1e24c89409342cdd72b087acc03e0d2315c269a23d46e94f89bee59c46567",
+        "9ad63d6682cc75f7969d3c968de68f238aeeb925215d3f79c2ba4af9a9facd93",
+        "bed9e2e85bf061e0e68fc0b49dd842ebe74ff49333476e61a3e5bf04f3d91e4f",
+        "fc1d928c77ce03c91e681006788ea1f05a22a5c64a809ed6875ed206032eed8c",
+        "5098d0dea41f334b7f9d7bfc1c7abe2eca5af1a524159bb907a71ab354ee9895",
+        "4a3af6900b9d757c160893220248a28edc78fde62bdaa937318bd5c32a988a6b",
+        "c944b21749d35d87daa72d25fc8a5c163eb4f91ec26785368aef4302acae034e",
+        "15838a722e400ce1553abd5599c7ef7561bcf814e68094d3dacc31a5dc91b0f8",
+        "467b5253b465df1b2890a686665484648360d8599fd583a5ff9bdab9c803aba9",
+        "0e757c7a5335ed6cb4b9286174088c0afbf4fad6a981eb132a46816a089ce324",
+        "d418d7b1450d67e7412d2766091ebe6b3bbaaf8ec8893969333a618073bac541",
+        "ac852c653def426f177cb61327532249751fcb1b721daa3963587abeed81dc96",
+        "986e58fa32c31208f63e32f0c9dd66963a4a7d0f8ae298e62a543cc36aca6040",
+        "9e63db6a58a32454f0b8870580d91a884ca809d74b4da49b40476647ac344d65",
         "b32d774b40bad1c5f3d45d7cb5be776d2a6f04f79a24794cdf3cfc9569f377ba"
       ],
       "before_export_sha256": "32ab61f635a60a8fd932f826ade25b3321982cabb883cc970d82f6f40cb6e431",
