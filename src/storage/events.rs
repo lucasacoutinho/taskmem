@@ -747,7 +747,6 @@ pub fn record_read(
     )
 }
 
-#[derive(Default)]
 pub(crate) struct ReadDelta {
     pub reads: u64,
     pub hits: u64,
@@ -765,12 +764,20 @@ pub(crate) fn add_read_counts(
         c,
         ns,
         "INSERT INTO read_counts(namespace_id, day, tool, repository, reads, hits, last_at)
-        VALUES((SELECT id FROM namespaces WHERE name=?1), date(CAST(?6 AS INTEGER), 'unixepoch'), ?2, ?3, ?4, ?5, ?6)
+        VALUES((SELECT id FROM namespaces WHERE name=?1), date(?7, 'unixepoch'), ?2, ?3, ?4, ?5, ?6)
         ON CONFLICT(namespace_id, day, tool)
         DO UPDATE SET reads=reads+excluded.reads, hits=hits+excluded.hits,
         repository=CASE WHEN excluded.last_at >= last_at OR repository IS NULL
                         THEN COALESCE(excluded.repository, repository) ELSE repository END,
         last_at=MAX(last_at, excluded.last_at)",
-        params![ns, tool, repository, delta.reads, delta.hits, delta.last_at],
+        params![
+            ns,
+            tool,
+            repository,
+            delta.reads,
+            delta.hits,
+            delta.last_at,
+            delta.last_at.floor()
+        ],
     )
 }

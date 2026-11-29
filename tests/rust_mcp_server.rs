@@ -810,15 +810,19 @@ fn reads_complete_with_a_locked_writer_and_stats_timer_and_eof_flush_exact_count
         .unwrap()
     };
     conn.execute_batch("BEGIN IMMEDIATE").unwrap();
+    s.send(json!({"jsonrpc":"2.0","id":101,"method":"tools/call",
+        "params":{"name":"note","arguments":{"text":"fresh evidence","pin":true}}}));
     success(s.call("wake", json!({"repository":"repo-a"})));
     success(s.call("recall", json!({"query":"absent"})));
     assert_eq!(persisted(), 0);
     conn.execute_batch("ROLLBACK").unwrap();
+    let write = s.recv();
+    assert_eq!(write["id"], 101);
+    success(write["result"].clone());
     let counts = success(s.call("stats", json!({})))["reads"].clone();
     assert_eq!(counts["empty"], 2);
     assert_eq!(counts["by_tool"]["recall"]["total"], 1);
     assert_eq!(persisted(), 2);
-    success(s.call("note", json!({"text":"fresh evidence","pin":true})));
     success(s.call("wake", json!({"repository":"repo-b"})));
     let end = Instant::now() + Duration::from_secs(6);
     while persisted() != 3 {

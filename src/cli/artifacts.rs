@@ -33,7 +33,7 @@ fn unpack(files: bundles::Files, root: &Path) -> io::Result<()> {
     Ok(())
 }
 
-pub(super) fn resolved(path: &Path) -> StoreResult<PathBuf> {
+fn resolved(path: &Path) -> StoreResult<PathBuf> {
     let mut result = PathBuf::new();
     for c in std::path::absolute(expand_home(path)?)?.components() {
         if c == Component::ParentDir {

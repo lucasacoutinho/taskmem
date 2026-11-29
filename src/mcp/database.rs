@@ -14,7 +14,19 @@ struct Connections {
 }
 
 // The server fixes the namespace. A scoped wake can select its own repository.
-type Counts = BTreeMap<(i64, &'static str, Option<String>), ReadDelta>;
+type CountKey = (i64, &'static str, Option<String>);
+type Counts = BTreeMap<CountKey, ReadDelta>;
+
+fn accumulate(counts: &mut Counts, key: CountKey, delta: ReadDelta) {
+    counts
+        .entry(key)
+        .and_modify(|entry| {
+            entry.reads += delta.reads;
+            entry.hits += delta.hits;
+            entry.last_at = entry.last_at.max(delta.last_at);
+        })
+        .or_insert(delta);
+}
 
 pub(super) struct Database {
     config: StoreConfig,
@@ -94,16 +106,19 @@ impl Database {
     pub fn record(&self, tool: &'static str, hit: bool, repository: Option<&str>) {
         let at = now();
         let mut counts = self.counts.lock().expect("read counts");
-        let entry = counts
-            .entry((
+        accumulate(
+            &mut counts,
+            (
                 (at / 86400.).floor() as i64,
                 tool,
                 repository.map(str::to_owned),
-            ))
-            .or_default();
-        entry.reads += 1;
-        entry.hits += u64::from(hit);
-        entry.last_at = entry.last_at.max(at);
+            ),
+            ReadDelta {
+                reads: 1,
+                hits: u64::from(hit),
+                last_at: at,
+            },
+        );
     }
 
     pub fn pending(&self) -> bool {
@@ -120,7 +135,10 @@ impl Database {
             let tx = store
                 .raw_conn_mut()
                 .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-            for ((_, tool, repository), delta) in &batch {
+            // SQLite stores the most recent repository on each (day, tool) row.
+            let mut deltas: Vec<_> = batch.iter().collect();
+            deltas.sort_unstable_by(|a, b| a.1.last_at.total_cmp(&b.1.last_at));
+            for ((_, tool, repository), delta) in deltas {
                 add_read_counts(
                     &tx,
                     &self.config.namespace,
@@ -136,12 +154,75 @@ impl Database {
         if result.is_err() {
             let mut counts = self.counts.lock().expect("read counts");
             for (key, delta) in batch {
-                let entry = counts.entry(key).or_default();
-                entry.reads += delta.reads;
-                entry.hits += delta.hits;
-                entry.last_at = entry.last_at.max(delta.last_at);
+                accumulate(&mut counts, key, delta);
             }
         }
         result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io;
+
+    #[test]
+    fn batched_counts_keep_the_latest_scoped_repository_and_utc_day() {
+        let pool = Database::new(StoreConfig::new(":memory:", "project"));
+        let record = |day, repo: Option<&str>, last_at| {
+            accumulate(
+                &mut pool.counts.lock().unwrap(),
+                (day, "wake", repo.map(str::to_owned)),
+                ReadDelta {
+                    reads: 1,
+                    hits: 1,
+                    last_at,
+                },
+            );
+        };
+        record(-1, None, -0.5);
+        record(0, Some("first"), 1.);
+        pool.with_store(false, |store| pool.flush(store)).unwrap();
+        record(0, Some("second"), 2.);
+        record(0, None, 3.);
+        pool.with_store(false, |store| {
+            pool.flush(store)?;
+            let rows = crate::storage::events::read_counts(store.raw_conn(), "project")?;
+            assert_eq!(rows.len(), 2);
+            assert_eq!(rows[0].day, "1969-12-31");
+            assert_eq!(rows[0].last_at, -0.5);
+            assert_eq!(rows[1].repository.as_deref(), Some("second"));
+            assert_eq!((rows[1].reads, rows[1].hits, rows[1].last_at), (3, 3, 3.));
+            Ok(())
+        })
+        .unwrap();
+    }
+
+    #[test]
+    fn connections_are_reused_until_a_fatal_io_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let pool = Database::new(StoreConfig::new(dir.path().join("db"), "project"));
+        for reader in [false, true] {
+            let cache_size = |store: &mut Store| -> StoreResult<i32> {
+                Ok(store
+                    .raw_conn()
+                    .pragma_query_value(None, "cache_size", |row| row.get(0))?)
+            };
+            let initial = pool.with_store(reader, cache_size).unwrap();
+            pool.with_store(reader, |store| {
+                store
+                    .raw_conn()
+                    .pragma_update(None, "cache_size", initial + 1)?;
+                Ok(())
+            })
+            .unwrap();
+            assert_eq!(pool.with_store(reader, cache_size).unwrap(), initial + 1);
+
+            let failure = pool.with_store(reader, |_| {
+                Err::<(), _>(StoreError::from(io::Error::other("injected I/O failure")))
+            });
+            assert_eq!(failure.unwrap_err().class, ErrorClass::Io);
+            assert_eq!(pool.with_store(reader, cache_size).unwrap(), initial);
+        }
     }
 }
