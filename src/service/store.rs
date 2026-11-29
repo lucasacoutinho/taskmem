@@ -320,9 +320,11 @@ impl Store {
         for table in schema::SCOPED_TABLES.iter().rev() {
             tx.execute(&format!("DELETE FROM {table} WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?)"),[ns])?;
         }
+        // Profile owners can span evidence namespaces. Only the materializer
+        // journal uses its conversation field as an evidence namespace.
         tx.execute(
-            "DELETE FROM profile_turns WHERE owner=?1 OR (owner=?2 AND conversation=?1)",
-            params![ns, "\0taskmem/materializer/v1"],
+            "DELETE FROM profile_turns WHERE owner=? AND conversation=?",
+            params!["\0taskmem/materializer/v1", ns],
         )?;
         let removed = tx.execute("DELETE FROM namespaces WHERE name=?", [ns])?;
         tx.commit()?;

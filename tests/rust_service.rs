@@ -1014,7 +1014,31 @@ fn gc_and_purge_scope_index_generations_and_fts() {
     a.note(&note("new generation")).unwrap();
     a.consolidate(1, 0, 1).unwrap();
     assert_eq!(count(), 2);
+    for (owner, conversation) in [
+        ("a", "shared-profile"),
+        ("\0taskmem/materializer/v1", "a"),
+        ("\0taskmem/materializer/v1", "b"),
+    ] {
+        a.raw_conn().execute("INSERT INTO profile_turns(owner,conversation,turn_id,request_hash) VALUES(?,?,'one','digest')",[owner,conversation]).unwrap();
+    }
     assert_eq!(a.purge_namespace("a").unwrap()["sidecar_gc_complete"], true);
+    assert_eq!(
+        a.raw_conn()
+            .query_row("SELECT count(*) FROM profile_turns", [], |r| r
+                .get::<_, u32>(0))
+            .unwrap(),
+        2
+    );
+    assert_eq!(
+        a.raw_conn()
+            .query_row(
+                "SELECT count(*) FROM profile_turns WHERE owner=? AND conversation='a'",
+                ["\0taskmem/materializer/v1"],
+                |r| r.get::<_, u32>(0)
+            )
+            .unwrap(),
+        0
+    );
     assert_eq!(count(), 1);
     assert_eq!(
         b.recall("shared", 1, 1000, "bm25", false).unwrap()["matches"]
