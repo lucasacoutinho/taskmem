@@ -1132,6 +1132,30 @@ fn demotion_applies_only_to_heuristic_modes_and_preserves_metric_ties() {
 }
 
 #[test]
+fn document_cache_keeps_alternating_namespaces_and_history_views() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("shared");
+    for namespace in ["a", "b"] {
+        let mut writer = Store::open(StoreConfig::new(&path, namespace)).unwrap();
+        writer.note(&note(namespace)).unwrap();
+    }
+    for (namespace, history, hit) in [
+        ("a", false, false),
+        ("b", false, false),
+        ("a", true, false),
+        ("a", false, true),
+        ("b", false, true),
+    ] {
+        let reader = Store::open_read_only(&path, namespace).unwrap();
+        let result = reader
+            .recall(namespace, 1, 500, "lexical", history)
+            .unwrap();
+        assert_eq!(result["matches"][0]["text"], namespace);
+        assert_eq!(result["retrieval"]["document_cache_hit"], hit);
+    }
+}
+
+#[test]
 fn reopened_reader_reuses_exact_results_and_tracks_edits() {
     let dir = tempdir().unwrap();
     let db = dir.path().join("cache");

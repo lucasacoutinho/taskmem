@@ -91,9 +91,14 @@ struct CachePool {
     by_database: HashMap<DatabaseIdentity, Weak<RecallCache>>,
     recent: VecDeque<Arc<RecallCache>>,
 }
+struct CachedDocuments {
+    generation: Generation,
+    documents: Arc<Documents>,
+    bytes: usize,
+}
 #[derive(Default)]
 pub(crate) struct RecallCache {
-    docs: Mutex<Option<(Generation, Arc<Documents>)>>,
+    docs: Mutex<VecDeque<CachedDocuments>>,
     metric: metric_index::QueryCache,
 }
 
@@ -137,7 +142,7 @@ impl RecallCache {
     }
 
     pub(crate) fn clear(&self) {
-        self.docs.lock().unwrap_or_else(|e| e.into_inner()).take();
+        self.docs.lock().unwrap_or_else(|e| e.into_inner()).clear();
         self.metric.clear();
     }
 
@@ -147,7 +152,7 @@ impl RecallCache {
         ns: &str,
         encoder: &str,
         history: bool,
-    ) -> StoreResult<Arc<Documents>> {
+    ) -> StoreResult<(Arc<Documents>, bool)> {
         let state = events::namespace_state(tx, ns)?;
         let key = Generation {
             namespace: ns.into(),
@@ -160,10 +165,14 @@ impl RecallCache {
             encoder: encoder.into(),
             history,
         };
-        if let Some((prior, docs)) = &*self.docs.lock().unwrap_or_else(|e| e.into_inner())
-            && prior == &key
+        if let Some(entry) = self
+            .docs
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .find(|entry| entry.generation == key)
         {
-            return Ok(Arc::clone(docs));
+            return Ok((Arc::clone(&entry.documents), true));
         }
         let version = version_for_fingerprint(DIMENSION, encoder)?;
         let mut stmt=tx.prepare(&format!("SELECT e.id,e.seq,e.text,e.fact_key,e.event_time,e.pinned,o.vector,EXISTS(SELECT 1 FROM json_each(e.tags) WHERE value='auto') FROM events e LEFT JOIN event_vector_overrides o ON o.event_id=e.id {ELIGIBLE}"))?;
@@ -173,7 +182,8 @@ impl RecallCache {
             rows: Vec::new(),
             has_deliberate: false,
         };
-        let mut bytes = 0usize;
+        // Each generation may retain two queries of up to 16,000 Unicode characters.
+        let mut bytes = 2 * 16_000 * 4usize;
         while let Some(r) = rows.next()? {
             let body: String = r.get(2)?;
             let terms: HashSet<_> = words(&body, version).into_iter().collect();
@@ -213,9 +223,24 @@ impl RecallCache {
             });
         }
         let docs = Arc::new(docs);
-        *self.docs.lock().unwrap_or_else(|e| e.into_inner()) =
-            (bytes <= 16 * 1024 * 1024).then(|| (key, Arc::clone(&docs)));
-        Ok(docs)
+        const MAX_BYTES: usize = 16 * 1024 * 1024;
+        if bytes <= MAX_BYTES {
+            let mut cache = self.docs.lock().unwrap_or_else(|e| e.into_inner());
+            cache.retain(|entry| {
+                entry.generation.namespace != key.namespace
+                    || entry.generation.history != key.history
+            });
+            let mut retained: usize = cache.iter().map(|entry| entry.bytes).sum();
+            while cache.len() >= 16 || retained > MAX_BYTES - bytes {
+                retained -= cache.pop_front().unwrap().bytes;
+            }
+            cache.push_back(CachedDocuments {
+                generation: key,
+                documents: Arc::clone(&docs),
+                bytes,
+            });
+        }
+        Ok((docs, false))
     }
 }
 
@@ -344,7 +369,8 @@ fn rank(
             "SQLite BM25 over matching eligible sources; term statistics cover the database index."
                 .into()
     } else {
-        let docs = cache.documents(tx, ns, &encoder, history)?;
+        let (docs, cache_hit) = cache.documents(tx, ns, &encoder, history)?;
+        info["document_cache_hit"] = cache_hit.into();
         let count = docs.rows.len();
         info["source_count"] = count.into();
         // SQLite BM25 uses corpus-wide statistics. A write to another namespace can
