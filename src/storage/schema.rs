@@ -584,10 +584,17 @@ fn migrate_v4(c: &Connection) -> StoreResult<()> {
             c.execute_batch(sql)?;
         }
     }
+    let names = SCOPED_TABLES
+        .iter()
+        .map(|table| format!("SELECT namespace FROM legacy_{table}"))
+        .collect::<Vec<_>>()
+        .join(" UNION ");
+    c.execute_batch(&format!(
+        "INSERT INTO namespaces(name) {names} ORDER BY namespace"
+    ))?;
+    let mut columns = c.prepare("SELECT name FROM pragma_table_info(?) ORDER BY cid")?;
     for table in SCOPED_TABLES {
-        c.execute_batch(&format!("INSERT OR IGNORE INTO namespaces(name) SELECT DISTINCT namespace FROM legacy_{table} ORDER BY namespace"))?;
-        let mut stmt = c.prepare("SELECT name FROM pragma_table_info(?) ORDER BY cid")?;
-        let cols = stmt
+        let cols = columns
             .query_map([table], |r| r.get::<_, String>(0))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         let projection = cols
@@ -720,17 +727,13 @@ pub fn initialize(
     if !names.is_empty() {
         // Reclaim pages from the retired tables after the logical migration commits.
         // If an existing reader delays reclamation, scrub can finish it later.
-        match conn.execute_batch("VACUUM") {
-            Ok(()) => (),
-            Err(e)
-                if matches!(
-                    e.sqlite_error_code(),
-                    Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked)
-                ) =>
-            {
-                ()
-            }
-            Err(e) => return Err(StoreError::from(e).with_unknown_outcome()),
+        if let Err(e) = conn.execute_batch("VACUUM")
+            && !matches!(
+                e.sqlite_error_code(),
+                Some(rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked)
+            )
+        {
+            return Err(StoreError::from(e).with_unknown_outcome());
         }
     }
     let _: String = conn.pragma_update_and_check(None, "journal_mode", "WAL", |r| r.get(0))?;

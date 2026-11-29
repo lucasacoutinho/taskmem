@@ -1021,66 +1021,55 @@ impl Store {
                 packed.push(&v);
             }
         }
-        // Both cursors run in this same read transaction. The wider dyadic interval
-        // wins at a shared endpoint, and supersedes its enclosed leaves.
+        // Seek over whole dyadic intervals in the same pinned snapshot. Only leaves
+        // newer than the next eligible summary can appear before it.
         let mut leaves = tx.prepare(&format!(
-            "SELECT e.*,?1 AS namespace FROM events e {ELIGIBLE} ORDER BY e.seq DESC"
+            "SELECT e.*,?1 AS namespace FROM events e {ELIGIBLE} AND e.seq<=?3 AND e.seq>?4 ORDER BY e.seq DESC"
         ))?;
-        let mut leaves = leaves.query(params![ns, false])?;
-        let mut intervals=tx.prepare("SELECT lo,hi,text FROM summaries WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND hi<=? ORDER BY hi DESC,lo")?;
-        let mut intervals = intervals.query(params![ns, state.revision - 8])?;
-        let mut leaf = leaves.next()?;
-        let mut summary = intervals.next()?;
+        let mut intervals=tx.prepare("SELECT lo,hi FROM summaries WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND hi<=? ORDER BY hi DESC,lo LIMIT 1")?;
         let mut end = state.revision;
-        loop {
+        'history: while end >= 0 {
             if packed.truncated && packed.budget - packed.chars < 20 {
                 break;
             }
-            while let Some(r) = leaf
-                && r.get::<_, i64>("seq")? > end
-            {
-                leaf = leaves.next()?;
-            }
-            while let Some(r) = summary
-                && r.get::<_, i64>(1)? > end
-            {
-                summary = intervals.next()?;
-            }
-            let seq = leaf.map(|r| r.get::<_, i64>("seq")).transpose()?;
-            let hi = summary.map(|r| r.get::<_, i64>(1)).transpose()?;
-            let interval = if let Some(hi) = hi
-                && Some(hi) >= seq
-            {
-                let r = summary.unwrap();
-                let lo: i64 = r.get(0)?;
-                end = lo - 1;
-                Some((r, lo, hi))
-            } else if let Some(seq) = seq {
-                let r = leaf.unwrap();
-                end = seq - 1;
-                if !used.insert(r.get("id")?) {
+            let summary = intervals
+                .query_row(params![ns, end.min(state.revision - 8)], |r| {
+                    Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))
+                })
+                .optional()?;
+            let hi = summary.map_or(-1, |(_, hi)| hi);
+            let mut rows = leaves.query(params![ns, false, end, hi])?;
+            while let Some(row) = rows.next()? {
+                if !used.insert(row.get("id")?) {
                     continue;
                 }
-                None
-            } else {
-                break;
-            };
+                if packed.budget - packed.chars < 20 {
+                    packed.truncated = true;
+                    break 'history;
+                }
+                let event = events::stored(row)?;
+                let mut item = project_event(&event, true);
+                item["lo"] = event.seq.into();
+                item["hi"] = event.seq.into();
+                item["type"] = "source".into();
+                packed.push(&item);
+                if packed.truncated && packed.budget - packed.chars < 20 {
+                    break 'history;
+                }
+            }
+            let Some((lo, hi)) = summary else { break };
+            if !(0..=hi).contains(&lo) {
+                return Err(StoreError::record("invalid summary interval"));
+            }
             if packed.budget - packed.chars < 20 {
-                // Every source and summary prefix alone takes more than 20 characters.
                 packed.truncated = true;
                 break;
             }
-            let item = if let Some((r, lo, hi)) = interval {
-                json!({"type":"summary","lo":lo,"hi":hi,"text":r.get::<_,String>(2)?,"approximate":true})
-            } else {
-                let seq = seq.unwrap();
-                let mut item = project_event(&events::stored(leaf.unwrap())?, true);
-                item["lo"] = seq.into();
-                item["hi"] = seq.into();
-                item["type"] = "source".into();
-                item
-            };
-            packed.push(&item);
+            let text: String = tx.query_row(
+                "SELECT text FROM summaries WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND lo=? AND hi=?",
+                params![ns,lo,hi],|r|r.get(0))?;
+            packed.push(&json!({"type":"summary","lo":lo,"hi":hi,"text":text,"approximate":true}));
+            end = lo - 1;
         }
         let mut out = packed.finish();
         if state.active_count > 0 && out["items"].as_array().is_some_and(Vec::is_empty) {

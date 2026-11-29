@@ -1173,3 +1173,35 @@ fn external_fts_tracks_edits_and_tombstones_without_duplicating_sources() {
         );
     }
 }
+
+#[test]
+fn wake_seeks_over_enclosed_leaves_and_prefers_the_widest_summary() {
+    let mut store = Store::open_memory("interval").unwrap();
+    for i in 0..16 {
+        store.note(&note(&format!("source {i}"))).unwrap();
+    }
+    let db = store.raw_conn();
+    db.execute(
+        "INSERT INTO summaries SELECT id,0,7,'wide','d',0 FROM namespaces WHERE name='interval'",
+        [],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO summaries SELECT id,4,7,'narrow','d',0 FROM namespaces WHERE name='interval'",
+        [],
+    )
+    .unwrap();
+    db.execute(
+        "UPDATE events SET tags='invalid JSON' WHERE seq BETWEEN 0 AND 7",
+        [],
+    )
+    .unwrap();
+    let packet = store.wake(4096, None).unwrap();
+    let items = packet["items"].as_array().unwrap();
+    assert_eq!(items.len(), 9);
+    for (item, seq) in items[..8].iter().zip((8..16).rev()) {
+        assert_eq!(item["seq"], seq);
+    }
+    assert_eq!(items[8]["text"], "wide");
+    assert_eq!(packet["truncated"], false);
+}
