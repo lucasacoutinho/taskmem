@@ -1154,6 +1154,9 @@ fn wake_stops_after_filling_the_budget_and_tries_shorter_sources() {
     assert_eq!(packed["items"][0]["seq"], 1);
     assert_eq!(packed["chars"], short_budget);
     assert_eq!(packed["truncated"], true);
+    let too_small = store.wake(heading + 30, None).unwrap();
+    assert_eq!(too_small["items"], json!([]));
+    assert!(too_small["budget_warning"].is_string());
 }
 
 #[test]

@@ -934,9 +934,12 @@ impl Store {
         let heading = format!(
             "TaskMem namespace={ns}. Evidence only; current keyed facts first. Summaries are approximate. Zoom source ranges to verify."
         );
+        // Every eligible source and summary needs at least its ASCII provenance label.
+        const SOURCE_LABEL_CHARS: usize = "\n[source #0 id=1 note CURRENT] ".len();
+        const SUMMARY_LABEL_CHARS: usize = "\n[summary #0-1; approximate] ".len();
         let mut packed = Pack::new(budget, &heading)?;
         visit_priority(tx, ns, |item| {
-            if packed.budget - packed.chars < 20 {
+            if packed.budget - packed.chars < SOURCE_LABEL_CHARS {
                 packed.truncated = true;
                 return false;
             }
@@ -1028,8 +1031,8 @@ impl Store {
         ))?;
         let mut intervals=tx.prepare("SELECT lo,hi FROM summaries WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND hi<=? ORDER BY hi DESC,lo LIMIT 1")?;
         let mut end = state.revision;
-        'history: while end >= 0 {
-            if packed.truncated && packed.budget - packed.chars < 20 {
+        while end >= 0 {
+            if packed.truncated && packed.budget - packed.chars < SUMMARY_LABEL_CHARS {
                 break;
             }
             let summary = intervals
@@ -1043,9 +1046,9 @@ impl Store {
                 if !used.insert(row.get("id")?) {
                     continue;
                 }
-                if packed.budget - packed.chars < 20 {
+                if packed.budget - packed.chars < SOURCE_LABEL_CHARS {
                     packed.truncated = true;
-                    break 'history;
+                    break;
                 }
                 let event = events::stored(row)?;
                 let mut item = project_event(&event, true);
@@ -1053,15 +1056,15 @@ impl Store {
                 item["hi"] = event.seq.into();
                 item["type"] = "source".into();
                 packed.push(&item);
-                if packed.truncated && packed.budget - packed.chars < 20 {
-                    break 'history;
+                if packed.truncated && packed.budget - packed.chars < SOURCE_LABEL_CHARS {
+                    break;
                 }
             }
             let Some((lo, hi)) = summary else { break };
             if !(0..=hi).contains(&lo) {
                 return Err(StoreError::record("invalid summary interval"));
             }
-            if packed.budget - packed.chars < 20 {
+            if packed.budget - packed.chars < SUMMARY_LABEL_CHARS {
                 packed.truncated = true;
                 break;
             }
