@@ -156,7 +156,7 @@ pub struct Mcp {
 }
 impl Mcp {
     pub fn open(root: &Path) -> Self {
-        let mut c = command(root, &["mcp"])
+        let mut c = command(root, &["mcp", "--tools", "full"])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()

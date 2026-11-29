@@ -56,7 +56,7 @@ fn error_message(scope: &str, message: &str) -> Option<String> {
     let usage = help(scope)?
         .split("\n\n")
         .next()?
-        .replace(",skills,backup,restore}", "}");
+        .replace(",skills,backup,restore,namespace,archive,gc}", "}");
     let prog = match scope {
         "taskmem" => scope.to_owned(),
         name => format!("taskmem {name}"),
@@ -264,7 +264,12 @@ fn diagnostic(err: &clap::Error, command: &str, argv: &[OsString]) -> Option<Str
         K::InvalidSubcommand => {
             let choices = Cli::command()
                 .get_subcommands()
-                .filter(|s| !matches!(s.get_name(), "skills" | "backup" | "restore"))
+                .filter(|s| {
+                    !matches!(
+                        s.get_name(),
+                        "skills" | "backup" | "restore" | "namespace" | "archive" | "gc"
+                    )
+                })
                 .map(|s| format!("'{}'", s.get_name()))
                 .collect::<Vec<_>>()
                 .join(", ");
@@ -295,7 +300,10 @@ pub(super) fn parse(argv: impl IntoIterator<Item = OsString>) -> Result<Cli, Exi
     let argv: Vec<_> = argv.into_iter().collect();
     let index = command_index(&argv);
     let name = index.and_then(|i| argv[i].to_str()).unwrap_or("taskmem");
-    let native = matches!(name, "skills" | "mcp" | "backup" | "restore");
+    let native = matches!(
+        name,
+        "skills" | "mcp" | "backup" | "restore" | "archive" | "namespace" | "gc"
+    );
     let mut accepted = Vec::new();
     let mut extras = Vec::new();
     if native || argv.is_empty() {

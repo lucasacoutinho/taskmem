@@ -8,13 +8,16 @@ mod syntax;
 use crate::{
     domain::{ErrorClass, EventKind, StoreError, StoreResult},
     harness::{
-        attached::{self, ReaderConfig, RetrieveRequest},
+        attached::{self, ReaderConfig},
         profile,
     },
     math::theory,
     service::{Note, OpenMode, Store, StoreConfig},
 };
-use args::{Cli, Command, DemandOptions, RankingOptions, SkillAction, WriteOptions};
+use args::{
+    ArchiveAction, Cli, Command, DemandOptions, NamespaceAction, RankingOptions, SkillAction,
+    WriteOptions,
+};
 use serde_json::{Value, json};
 use std::{
     ffi::OsString,
@@ -64,43 +67,17 @@ fn recall(
     demand: DemandOptions,
     thread: Option<&str>,
 ) -> StoreResult<Value> {
-    let original = matches!(mode, "messages" | "passages" | "timeline");
-    let default_demand = demand.demand_decay == "1"
-        && demand.demand_context == "unconditional"
-        && !ranking.include_superseded;
-    if thread.is_some()
-        || original
-        || (mode == "auto"
-            && default_demand
-            && !attached::bindings(store.raw_conn(), store.namespace())?.is_empty())
-    {
-        if !default_demand || !(original || mode == "auto") {
-            return Err(StoreError::invalid(
-                "Thread recall uses current sources and the default demand options",
-            ));
-        }
-        let mut req = RetrieveRequest::new(
+    let mut result = store.recall_scoped(
+        crate::service::recall::Ranking {
             query,
-            ranking.limit as i64,
-            ranking.budget_chars as i64,
-            thread,
-        );
-        req.granularity = original.then_some(mode);
-        return attached::retrieve(
-            store.raw_conn(),
-            store.namespace(),
-            &req,
-            &ReaderConfig::from_env(),
-        );
-    }
-    let mut result = store.recall_with_demand(
-        query,
-        ranking.limit,
+            limit: ranking.limit,
+            mode,
+            history: ranking.include_superseded,
+        },
         ranking.budget_chars,
-        mode,
-        ranking.include_superseded,
         &demand.demand_decay,
         &demand.demand_context,
+        thread,
     )?;
     if let Some(info) = result["retrieval"].as_object_mut() {
         match info["method"].as_str() {
@@ -130,7 +107,10 @@ fn run(command: Command, config: StoreConfig) -> StoreResult<Value> {
     // Payload errors for writes, recall and verify precede even opening the store.
     let open = || {
         let mut config = config.clone();
-        config.path = artifacts::resolved(&config.path)?;
+        config.path = input::expand_home(&config.path)?;
+        if config.path != std::path::Path::new(":memory:") {
+            config.path = std::path::absolute(config.path)?;
+        }
         let path = config.path.clone();
         Store::open(config).map_err(|e| match e.class {
             ErrorClass::NotFound if no_create => StoreError::not_found(format!(
@@ -149,6 +129,9 @@ fn run(command: Command, config: StoreConfig) -> StoreResult<Value> {
     };
     use Command::*;
     match command {
+        Backup { directory } if config.path == std::path::Path::new(":memory:") => {
+            crate::service::backup::backup_memory(&mut open()?, &directory)
+        }
         Backup { directory } => {
             crate::service::backup::backup(&input::expand_home(&config.path)?, &directory)
         }
@@ -490,6 +473,22 @@ fn run(command: Command, config: StoreConfig) -> StoreResult<Value> {
             open()?.revise(seq.source("seq")?, &text)
         }
         Redact { seq } => open()?.redact(seq.source("seq")?),
+        Namespace {
+            action: NamespaceAction::Purge { namespace },
+        } => {
+            let store = open()?;
+            store.purge_namespace(namespace.as_deref().unwrap_or(store.namespace()))
+        }
+        Archive {
+            action: ArchiveAction::Export { file },
+        } => open()?.export_archive(&file),
+        Archive {
+            action: ArchiveAction::Import { file },
+        } => open()?.import_archive(&file),
+        Gc => {
+            let store = open()?;
+            store.gc_sidecars(store.namespace())
+        }
         Scrub => open()?.scrub(),
         Stats => open()?.stats(),
         Usage => open()?.usage(),
@@ -538,7 +537,11 @@ fn dispatch(args: Cli) -> StoreResult<()> {
     config.profile_owner = args
         .profile_owner
         .or_else(|| std::env::var("TASKMEM_PROFILE_OWNER").ok());
+    if args.no_create {
+        config.mode = OpenMode::ReadWriteExisting;
+    }
     if let Command::Mcp {
+        tools,
         register_promotion,
         max_frame_bytes,
     } = args.command
@@ -550,6 +553,7 @@ fn dispatch(args: Cli) -> StoreResult<()> {
         let result = runtime.block_on(crate::mcp::serve(
             config,
             crate::mcp::ServeOptions {
+                tools,
                 max_frame_bytes,
                 ..Default::default()
             },
@@ -559,9 +563,6 @@ fn dispatch(args: Cli) -> StoreResult<()> {
     }
     if matches!(args.command, Command::CodexBlock) {
         return stdout(include_bytes!("../AGENTS.md"));
-    }
-    if args.no_create {
-        config.mode = OpenMode::ReadWriteExisting;
     }
     let text_only = matches!(
         args.command,

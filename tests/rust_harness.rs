@@ -807,10 +807,10 @@ fn remember_prompts_for_scope_and_saves_preference() {
 }
 
 /// Start `taskmem-harness mcp` in `cwd`, send each request in turn and collect the replies.
-fn mcp_session(w: &World, cwd: &Path, requests: &[Value]) -> Vec<Value> {
+fn mcp_session(w: &World, cwd: &Path, args: &[&str], requests: &[Value]) -> Vec<Value> {
     use std::io::{BufRead, BufReader, Write};
     let mut command = Command::new(HARNESS);
-    command.arg("mcp").current_dir(cwd);
+    command.arg("mcp").args(args).current_dir(cwd);
     w.env(&mut command);
     let mut child = command
         .stdin(Stdio::piped())
@@ -852,6 +852,7 @@ fn mcp_outside_a_checkout_serves_only_profile() {
     let replies = mcp_session(
         &w,
         &w.outside,
+        &["--tools", "full"],
         &[
             json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}),
             call,
@@ -884,10 +885,11 @@ fn mcp_in_a_checkout_binds_its_repository() {
     let aliases = json!({w.repo.to_str().unwrap(): "synthetic/project"}).to_string();
     w.write_home(".taskmem/repositories.json", &aliases);
     let call = json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
-        "params": {"name": "profile", "arguments": {}}});
+        "params": {"name": "wake", "arguments": {}}});
     let replies = mcp_session(
         &w,
         &w.repo,
+        &[],
         &[
             json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}),
             call,
@@ -901,13 +903,20 @@ fn mcp_in_a_checkout_binds_its_repository() {
     );
     assert!(instructions.contains("Memory holds only"), "{instructions}");
     let names = tool_names(&replies[1]);
-    assert_eq!(names.len(), 24, "{names:?}");
+    assert_eq!(names.len(), 8, "{names:?}");
     assert_eq!(replies[2]["result"]["isError"], false, "{}", replies[2]);
     assert_eq!(
-        replies[2]["result"]["structuredContent"]["repository"], "synthetic/project",
+        replies[2]["result"]["structuredContent"]["profile"]["repository"], "synthetic/project",
         "{}",
         replies[2]
     );
+    let full = mcp_session(
+        &w,
+        &w.repo,
+        &["--tools", "full"],
+        &[json!({"jsonrpc":"2.0","id":1,"method":"tools/list"})],
+    );
+    assert_eq!(tool_names(&full[1]).len(), 24);
 }
 
 // ---------------------------------------------------------------------------------------------

@@ -1,13 +1,13 @@
 @@ taskmem
 usage: taskmem [-h] [--db PATH] [--namespace NAMESPACE]
                [--profile-owner PROFILE_OWNER] [--no-create] [--version]
-               {read-fact,theory,export-theory,model-list,model-create,model-advance,model-advance-batch,model-read,build-register,build-metric,build-profile,profile,interpret,note,fact,lookup,verify,recall,read-task-source,task-status,learn-recall,wake,nap,merge,zoom,consolidate,stats,usage,export,init,codex-block,mcp,revise,redact,scrub,forget-summary,skills,backup,restore}
+               {read-fact,theory,export-theory,model-list,model-create,model-advance,model-advance-batch,model-read,build-register,build-metric,build-profile,profile,interpret,note,fact,lookup,verify,recall,read-task-source,task-status,learn-recall,wake,nap,merge,zoom,consolidate,stats,usage,export,init,codex-block,mcp,revise,redact,scrub,forget-summary,skills,backup,restore,namespace,archive,gc}
                ...
 
 Local source-preserving memory. Options --db/--namespace precede the command.
 
 positional arguments:
-  {read-fact,theory,export-theory,model-list,model-create,model-advance,model-advance-batch,model-read,build-register,build-metric,build-profile,profile,interpret,note,fact,lookup,verify,recall,read-task-source,task-status,learn-recall,wake,nap,merge,zoom,consolidate,stats,usage,export,init,codex-block,mcp,revise,redact,scrub,forget-summary,skills,backup,restore}
+  {read-fact,theory,export-theory,model-list,model-create,model-advance,model-advance-batch,model-read,build-register,build-metric,build-profile,profile,interpret,note,fact,lookup,verify,recall,read-task-source,task-status,learn-recall,wake,nap,merge,zoom,consolidate,stats,usage,export,init,codex-block,mcp,revise,redact,scrub,forget-summary,skills,backup,restore,namespace,archive,gc}
     read-fact           Check one exact current fact key in the selected
                         namespace
     theory              Evaluate finite instances of the v0.8 memory theory
@@ -54,7 +54,7 @@ positional arguments:
     init                Initialize the selected local database and namespace
     codex-block         Print the optional AGENTS.md integration text; changes
                         no files
-    mcp                 Run the MCP stdio server
+    mcp                 Run the MCP stdio server (--tools core|full, default core)
     revise              Replace one source event's text in place; the previous
                         text is not kept
     redact              Overwrite one source event with a tombstone and drop
@@ -66,6 +66,9 @@ positional arguments:
     skills              Install or remove the bundled TaskMem skill
     backup              Capture an existing store and its arenas
     restore             Verify and restore a capture into a new directory
+    namespace           Purge data for one namespace
+    archive             Export or import a checksummed logical archive
+    gc                  Collect obsolete sidecar files for the selected namespace
 
 options:
   -h, --help            show this help message and exit

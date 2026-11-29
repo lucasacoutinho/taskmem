@@ -98,6 +98,10 @@ impl Store {
         Namespace::parse(&owner)?;
         let path = if mode == OpenMode::InMemory {
             None
+        } else if config.path == Path::new(":memory:") {
+            return Err(StoreError::invalid(
+                "file open mode requires a database path",
+            ));
         } else {
             let path = match config.path.strip_prefix("~") {
                 Ok(relative) => std::env::home_dir()

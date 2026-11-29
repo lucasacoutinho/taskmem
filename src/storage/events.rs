@@ -734,14 +734,43 @@ pub fn record_read(
     returned: u32,
     now: f64,
 ) -> StoreResult<()> {
+    add_read_counts(
+        c,
+        ns,
+        tool,
+        repository,
+        &ReadDelta {
+            reads: 1,
+            hits: u64::from(returned > 0),
+            last_at: now,
+        },
+    )
+}
+
+#[derive(Default)]
+pub(crate) struct ReadDelta {
+    pub reads: u64,
+    pub hits: u64,
+    pub last_at: f64,
+}
+
+pub(crate) fn add_read_counts(
+    c: &Connection,
+    ns: &str,
+    tool: &str,
+    repository: Option<&str>,
+    delta: &ReadDelta,
+) -> StoreResult<()> {
     write_in_namespace(
         c,
         ns,
         "INSERT INTO read_counts(namespace_id, day, tool, repository, reads, hits, last_at)
-        VALUES((SELECT id FROM namespaces WHERE name=?1), date(?5, 'unixepoch'), ?2, ?3, 1, ?4, ?5)
+        VALUES((SELECT id FROM namespaces WHERE name=?1), date(CAST(?6 AS INTEGER), 'unixepoch'), ?2, ?3, ?4, ?5, ?6)
         ON CONFLICT(namespace_id, day, tool)
-        DO UPDATE SET reads=reads+1, hits=hits+excluded.hits, last_at=excluded.last_at,
-        repository=COALESCE(excluded.repository, repository)",
-        params![ns, tool, repository, returned > 0, now],
+        DO UPDATE SET reads=reads+excluded.reads, hits=hits+excluded.hits,
+        repository=CASE WHEN excluded.last_at >= last_at OR repository IS NULL
+                        THEN COALESCE(excluded.repository, repository) ELSE repository END,
+        last_at=MAX(last_at, excluded.last_at)",
+        params![ns, tool, repository, delta.reads, delta.hits, delta.last_at],
     )
 }

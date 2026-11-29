@@ -14,19 +14,23 @@ use tempfile::tempdir;
 const VERSION: &str = "2025-11-25";
 const BINARY: &str = env!("CARGO_BIN_EXE_taskmem");
 
-fn command(program: &str, db: &Path, extra: &[&str]) -> Command {
+fn base_command(program: &str, db: &Path) -> Command {
     let mut cmd = Command::new(program);
     cmd.arg("--db")
         .arg(db)
         .arg("--namespace")
         .arg("synthetic")
-        .arg("mcp")
-        .args(extra)
         .env_remove("TASKMEM_PROFILE_OWNER")
         .env_remove("TASKMEM_ATTACHED_MAX_BYTES")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit());
+    cmd
+}
+
+fn command(program: &str, db: &Path, extra: &[&str]) -> Command {
+    let mut cmd = base_command(program, db);
+    cmd.arg("mcp").args(extra);
     cmd
 }
 
@@ -40,7 +44,11 @@ struct Client {
 
 impl Client {
     fn start(program: &str, db: &Path, extra: &[&str]) -> Self {
-        let mut child = command(program, db, extra).spawn().unwrap();
+        Self::launch(command(program, db, extra))
+    }
+
+    fn launch(mut command: Command) -> Self {
+        let mut child = command.spawn().unwrap();
         let input = child.stdin.take();
         let stdout = child.stdout.take().unwrap();
         let (tx, replies) = mpsc::channel();
@@ -125,13 +133,23 @@ fn error(value: Value) -> String {
     value["content"][0]["text"].as_str().unwrap().to_owned()
 }
 
-fn assert_inventory(list: &Value) {
+fn assert_inventory(list: &Value, full: bool) {
     let manifest: Value = serde_json::from_str(include_str!("../assets/mcp-catalog.json")).unwrap();
     let schemas = manifest["mcp"]["full"].as_object().unwrap();
     let tools = list["tools"].as_array().unwrap();
     let names: BTreeSet<_> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(tools.len(), schemas.len());
-    assert_eq!(names, schemas.keys().map(String::as_str).collect());
+    let expected: BTreeSet<_> = if full {
+        assert_eq!(schemas.len(), 24);
+        schemas.keys().map(String::as_str).collect()
+    } else {
+        [
+            "wake", "recall", "note", "fact", "lookup", "verify", "zoom", "stats",
+        ]
+        .into_iter()
+        .collect()
+    };
+    assert_eq!(tools.len(), expected.len());
+    assert_eq!(names, expected);
     for tool in tools {
         let name = tool["name"].as_str().unwrap();
         assert!(!tool["description"].as_str().unwrap().is_empty());
@@ -151,7 +169,22 @@ fn initialize_inventory_and_protocol_errors() {
     assert_eq!(s.info["protocolVersion"], VERSION);
     assert_eq!(s.info["serverInfo"]["name"], "TaskMem");
     assert_eq!(s.info["capabilities"], json!({"tools":{}}));
-    assert_inventory(&s.rpc("tools/list", json!({}))["result"]);
+    assert_inventory(&s.rpc("tools/list", json!({}))["result"], false);
+    assert!(
+        s.info["instructions"]
+            .as_str()
+            .unwrap()
+            .contains("--tools full")
+    );
+    for name in ["missing", "nap", "profile"] {
+        assert_eq!(
+            s.rpc("tools/call", json!({"name":name,"arguments":{}}))["error"]["code"],
+            -32602
+        );
+    }
+    s.close();
+    let mut s = Client::start(BINARY, &db, &["--tools", "full"]);
+    assert_inventory(&s.rpc("tools/list", json!({}))["result"], true);
     success(s.call("theory_catalog", json!({})));
     assert!(
         !db.exists(),
@@ -179,7 +212,7 @@ fn initialize_inventory_and_protocol_errors() {
 #[test]
 fn tool_results_validation_and_replay() {
     let dir = tempdir().unwrap();
-    let mut s = Client::start(BINARY, &dir.path().join("s.db"), &[]);
+    let mut s = Client::start(BINARY, &dir.path().join("s.db"), &["--tools", "full"]);
     let args =
         json!({"key":"sample","text":"Synthetic value","idempotency_key":"receipt","event_time":1});
     assert_eq!(success(s.call("fact", args.clone()))["seq"], 0);
@@ -215,7 +248,10 @@ fn tool_results_validation_and_replay() {
     ] {
         assert!(error(s.call(name, args)).starts_with(&format!("Error executing tool {name}:")));
     }
-    assert_eq!(error(s.call("missing", json!({}))), "Unknown tool: missing");
+    assert_eq!(
+        s.rpc("tools/call", json!({"name":"missing"}))["error"]["code"],
+        -32602
+    );
     let wake = success(s.call("wake", json!({"repository":"example"})));
     assert_eq!(wake["profile"]["repository"], "example");
     assert_eq!(wake["items"][0]["key"], "sample");
@@ -231,7 +267,11 @@ fn register_promotion_modes_survive_restart() {
     let dir = tempdir().unwrap();
     for mode in ["auto", "off"] {
         let db = dir.path().join(mode);
-        let mut s = Client::start(BINARY, &db, &["--register-promotion", mode]);
+        let mut s = Client::start(
+            BINARY,
+            &db,
+            &["--tools", "full", "--register-promotion", mode],
+        );
         success(s.call("model_create", model()));
         success(s.call(
             "model_advance",
@@ -251,7 +291,11 @@ fn register_promotion_modes_survive_restart() {
             mode == "auto" && taskmem::platform::locks::arena_supported()
         );
         drop(conn);
-        let mut s = Client::start(BINARY, &db, &["--register-promotion", "off"]);
+        let mut s = Client::start(
+            BINARY,
+            &db,
+            &["--tools", "full", "--register-promotion", "off"],
+        );
         assert_eq!(
             success(s.call("model_read", json!({"name":"sample"})))["version"],
             1
@@ -272,7 +316,7 @@ fn queued_and_active_cancellation_overload_and_ping_while_writer_blocked() {
     let dir = tempdir().unwrap();
     let db = dir.path().join("s.db");
     let mut s = Client::start(BINARY, &db, &[]);
-    success(s.call("nap", json!({})));
+    success(s.call("lookup", json!({"keys":["k"]})));
     let conn = rusqlite::Connection::open(&db).unwrap();
     conn.execute_batch("BEGIN IMMEDIATE").unwrap();
     for id in 2..=33 {
@@ -327,7 +371,7 @@ fn concurrent_large_replies_keep_their_ids_and_contents() {
     for _ in 2..=9 {
         let r = s.recv();
         assert!(replies.insert(r["id"].as_u64().unwrap()));
-        assert_inventory(&r["result"]);
+        assert_inventory(&r["result"], false);
     }
     assert_eq!(replies, (2..=9).collect());
     s.close();
@@ -416,7 +460,7 @@ fn paused_reader_receives_complete_frames_and_broken_pipe_closes_session() {
             .expect("resumed pipe makes progress");
         let reply: Value = serde_json::from_str(&line).unwrap();
         assert!(ids.insert(reply["id"].as_u64().unwrap()));
-        assert_inventory(&reply["result"]);
+        assert_inventory(&reply["result"], false);
     }
     assert_eq!(ids, (2..=17).collect());
     reader.join().unwrap(); // Closes the only read end while the server's stdin remains open.
@@ -434,7 +478,7 @@ fn expired_write_cannot_commit_after_the_lock_is_released() {
     let dir = tempdir().unwrap();
     let db = dir.path().join("s.db");
     let mut server = Client::start(BINARY, &db, &[]);
-    success(server.call("nap", json!({})));
+    success(server.call("lookup", json!({"keys":["k"]})));
     let lock = rusqlite::Connection::open(&db).unwrap();
     lock.execute_batch("BEGIN IMMEDIATE").unwrap();
     let reply = server.rpc("tools/call",json!({"name":"note","arguments":{"text":"expired"},"_meta":{"taskmem.local/timeoutMs":75}}));
@@ -452,14 +496,22 @@ fn expired_write_cannot_commit_after_the_lock_is_released() {
 fn four_readers_and_one_writer_can_hold_connections() {
     let dir = tempdir().unwrap();
     let db = dir.path().join("s.db");
-    let mut server = Client::start(BINARY, &db, &[]);
-    success(server.call("nap", json!({})));
-    let lock = rusqlite::Connection::open(&db).unwrap();
-    lock.execute_batch("PRAGMA locking_mode=EXCLUSIVE; BEGIN EXCLUSIVE")
+    // Idle WAL handles prevent promotion to exclusive locking mode. A rollback
+    // journal lets this external writer block every reader at the same point.
+    let store = taskmem::service::Store::open(taskmem::service::StoreConfig::new(&db, "synthetic"))
         .unwrap();
+    store
+        .raw_conn()
+        .execute_batch("PRAGMA journal_mode=DELETE")
+        .unwrap();
+    store.close().unwrap();
+    let mut server = Client::start(BINARY, &db, &[]);
+    success(server.call("lookup", json!({"keys":["k"]})));
+    let lock = rusqlite::Connection::open(&db).unwrap();
+    lock.execute_batch("BEGIN EXCLUSIVE").unwrap();
     for id in 10..20 {
         let (name, args) = if id % 2 == 0 {
-            ("nap", json!({}))
+            ("recall", json!({"query":"note"}))
         } else {
             ("note", json!({"text":format!("test {id}")}))
         };
@@ -658,4 +710,207 @@ fn largest_legal_verify_fits_the_default_cap() {
     let result = success(reply["result"].clone());
     assert_eq!(result["answer"], false, "{result}");
     s.close();
+}
+
+#[test]
+fn no_create_first_operation_is_lazy_and_retryable() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("missing.db");
+    let mut command = base_command(BINARY, &db);
+    command.args(["--no-create", "mcp"]);
+    let mut server = Client::launch(command);
+    assert_inventory(&server.rpc("tools/list", json!({}))["result"], false);
+    assert!(error(server.call("wake", json!({}))).contains("No TaskMem database at"));
+    assert!(std::fs::read_dir(dir.path()).unwrap().next().is_none());
+    drop(
+        taskmem::service::Store::open(taskmem::service::StoreConfig::new(&db, "synthetic"))
+            .unwrap(),
+    );
+    success(server.call("wake", json!({})));
+    server.close();
+}
+
+#[test]
+fn memory_server_reuses_one_database_for_reads_and_writes() {
+    let dir = tempdir().unwrap();
+    let mut cmd = command(BINARY, Path::new(":memory:"), &[]);
+    cmd.current_dir(dir.path());
+    let mut s = Client::launch(cmd);
+    success(s.call("note", json!({"text":"pinned evidence", "pin":true})));
+    assert_eq!(
+        success(s.call("wake", json!({})))["items"][0]["text"],
+        "pinned evidence"
+    );
+    assert_eq!(success(s.call("stats", json!({})))["reads"]["total"], 1);
+    s.close();
+    assert!(std::fs::read_dir(dir.path()).unwrap().next().is_none());
+}
+
+#[test]
+fn missing_thread_falls_back_to_local_evidence_only_for_ordinary_reads() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("store.db");
+    let mut s = Client::start(BINARY, &db, &["--tools", "full"]);
+    success(s.call(
+        "note",
+        json!({"text":"evidence from this namespace", "pin":true}),
+    ));
+    // A different binding must never become the implicit target of the fallback.
+    let conn = rusqlite::Connection::open(&db).unwrap();
+    conn.execute("INSERT INTO lcode_threads(namespace_id,thread,workspace) SELECT id,'another-thread','/unused' FROM namespaces WHERE name='synthetic'", []).unwrap();
+    for (name, field) in [("wake", "items"), ("recall", "matches")] {
+        let result = success(s.call(name, json!({"thread_id":"unattached","query":"evidence"})));
+        assert_eq!(result[field][0]["text"], "evidence from this namespace");
+        assert!(
+            result["thread_warning"]
+                .as_str()
+                .unwrap()
+                .contains("Omit thread_id")
+        );
+    }
+    for mode in ["messages", "passages", "timeline"] {
+        assert!(
+            error(s.call(
+                "recall",
+                json!({"query":"evidence","thread_id":"unattached","mode":mode})
+            ))
+            .contains("not attached")
+        );
+    }
+    for (name, args) in [
+        (
+            "task_status",
+            json!({"thread_id":"unattached","query":"status"}),
+        ),
+        (
+            "read_task_source",
+            json!({"thread_id":"unattached","item_id":"abc"}),
+        ),
+        (
+            "record_task_check",
+            json!({"thread_id":"unattached","item_id":"abc","progress":"ready"}),
+        ),
+    ] {
+        assert!(error(s.call(name, args)).contains("not attached"));
+    }
+    s.close();
+}
+
+#[test]
+fn reads_complete_with_a_locked_writer_and_stats_timer_and_eof_flush_exact_counts() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("s.db");
+    let mut s = Client::start(BINARY, &db, &[]);
+    success(s.call("stats", json!({})));
+    let conn = rusqlite::Connection::open(&db).unwrap();
+    let persisted = || {
+        conn.query_row("SELECT coalesce(sum(reads),0) FROM read_counts", [], |r| {
+            r.get::<_, u64>(0)
+        })
+        .unwrap()
+    };
+    conn.execute_batch("BEGIN IMMEDIATE").unwrap();
+    success(s.call("wake", json!({"repository":"repo-a"})));
+    success(s.call("recall", json!({"query":"absent"})));
+    assert_eq!(persisted(), 0);
+    conn.execute_batch("ROLLBACK").unwrap();
+    let counts = success(s.call("stats", json!({})))["reads"].clone();
+    assert_eq!(counts["empty"], 2);
+    assert_eq!(counts["by_tool"]["recall"]["total"], 1);
+    assert_eq!(persisted(), 2);
+    success(s.call("note", json!({"text":"fresh evidence","pin":true})));
+    success(s.call("wake", json!({"repository":"repo-b"})));
+    let end = Instant::now() + Duration::from_secs(6);
+    while persisted() != 3 {
+        assert!(
+            Instant::now() < end,
+            "periodic flush did not persist the read"
+        );
+        thread::sleep(Duration::from_millis(20));
+    }
+    success(s.call("recall", json!({"query":"fresh evidence"})));
+    s.close();
+    assert_eq!(persisted(), 4);
+    assert_eq!(
+        conn.query_row(
+            "SELECT repository FROM read_counts WHERE tool='wake'",
+            [],
+            |r| r.get::<_, String>(0)
+        )
+        .unwrap(),
+        "repo-b"
+    );
+    let usage = Command::new(BINARY)
+        .arg("--db")
+        .arg(&db)
+        .arg("usage")
+        .output()
+        .unwrap();
+    assert!(usage.status.success());
+    let scopes: Value = serde_json::from_slice(&usage.stdout).unwrap();
+    assert_eq!(scopes["namespaces"][0]["reads"]["total"], 4);
+    assert_eq!(
+        conn.query_row("SELECT sum(hits) FROM read_counts", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        2
+    );
+}
+
+#[test]
+fn failed_stats_flush_preserves_the_batch_for_retry() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("s.db");
+    let mut s = Client::start(BINARY, &db, &[]);
+    success(s.call("lookup", json!({"keys":["absent"]})));
+    let conn = rusqlite::Connection::open(&db).unwrap();
+    conn.execute_batch("CREATE TRIGGER fail_counts BEFORE INSERT ON read_counts BEGIN SELECT raise(ABORT,'flush failure'); END").unwrap();
+    success(s.call("wake", json!({})));
+    assert!(error(s.call("stats", json!({}))).contains("flush failure"));
+    success(s.call("recall", json!({"query":"missing"})));
+    conn.execute_batch("DROP TRIGGER fail_counts").unwrap();
+    assert_eq!(success(s.call("stats", json!({})))["reads"]["total"], 2);
+    s.close();
+}
+
+#[cfg(unix)]
+#[test]
+fn partial_stdout_frame_releases_the_read_snapshot() {
+    use taskmem::service::{Store, StoreConfig};
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("s.db");
+    let mut writer = Store::open(StoreConfig::new(&db, "synthetic")).unwrap();
+    writer
+        .fact("large", &"evidence ".repeat(7000), None)
+        .unwrap();
+    let (mut child, mut stdin, mut stdout) = pipe_session(&db);
+    writeln!(
+        stdin,
+        "{}",
+        json!({"jsonrpc":"2.0","id":2,"method":"tools/call",
+        "params":{"name":"wake","arguments":{"budget_chars":80000}}})
+    )
+    .unwrap();
+    assert!(stdout.fill_buf().unwrap().starts_with(b"{"));
+    writer.fact("next", "new revision", None).unwrap();
+    writer
+        .raw_conn()
+        .busy_timeout(Duration::from_millis(500))
+        .unwrap();
+    let busy: u32 = writer
+        .raw_conn()
+        .query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(
+        busy, 0,
+        "partially delivered reply kept a read snapshot alive"
+    );
+    let mut frame = String::new();
+    stdout.read_line(&mut frame).unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&frame).unwrap()["result"]["isError"],
+        false
+    );
+    drop(stdin);
+    assert!(child.wait().unwrap().success());
 }

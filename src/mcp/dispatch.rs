@@ -1,7 +1,7 @@
 use crate::{
     domain::{Claim, EventKind, StoreError, StoreResult},
     harness::{
-        attached::{self, ReaderConfig, RetrieveRequest},
+        attached::{self, ReaderConfig},
         profile,
     },
     math::theory,
@@ -12,7 +12,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 #[derive(Deserialize)]
-struct WriteNote {
+pub(super) struct WriteNote {
     text: String,
     kind: EventKind,
     key: Option<String>,
@@ -25,7 +25,7 @@ struct WriteNote {
 
 #[derive(Deserialize)]
 #[serde(tag = "name", content = "arguments", rename_all = "snake_case")]
-enum Call {
+pub(super) enum Call {
     Profile {
         repository: Option<String>,
     },
@@ -249,8 +249,7 @@ fn claim(value: Value) -> StoreResult<Claim> {
 pub(super) fn execute(
     tool: &Tool,
     supplied: JsonObject,
-    active: Option<&str>,
-    open: impl FnOnce() -> StoreResult<Store>,
+    run: impl FnOnce(Call) -> StoreResult<Value>,
 ) -> StoreResult<Value> {
     let name = tool.name.as_ref();
     let arguments = arguments(tool, supplied)?;
@@ -270,9 +269,12 @@ pub(super) fn execute(
     }
     let call: Call = serde_json::from_value(json!({"name":name, "arguments":arguments}))
         .map_err(|err| StoreError::invalid(err.to_string()))?;
-    let mut store = open()?;
+    run(call)
+}
+
+pub(super) fn run(call: Call, store: &mut Store, active: Option<&str>) -> StoreResult<Value> {
     let reader = ReaderConfig::from_env();
-    let result = match call {
+    match call {
         Call::Profile { repository } => profile::profile(
             store.raw_conn(),
             store.profile_owner(),
@@ -351,45 +353,18 @@ pub(super) fn execute(
             demand_decay,
             demand_context,
             thread_id,
-        } => {
-            let original = matches!(mode.as_str(), "messages" | "passages" | "timeline");
-            let current =
-                !include_superseded && demand_decay == "1" && demand_context == "unconditional";
-            if thread_id.is_some()
-                || original
-                || (current
-                    && mode == "auto"
-                    && !attached::bindings(store.raw_conn(), store.namespace())?.is_empty())
-            {
-                if !current || (!original && mode != "auto") {
-                    return Err(StoreError::invalid(
-                        "Thread recall uses current sources and the default demand options",
-                    ));
-                }
-                let mut req = RetrieveRequest::new(
-                    &query,
-                    limit
-                        .try_into()
-                        .map_err(|_| StoreError::invalid("limit too large"))?,
-                    budget_chars
-                        .try_into()
-                        .map_err(|_| StoreError::invalid("budget too large"))?,
-                    thread_id.as_deref(),
-                );
-                req.granularity = original.then_some(&mode);
-                attached::retrieve(store.raw_conn(), store.namespace(), &req, &reader)
-            } else {
-                store.recall_with_demand(
-                    &query,
-                    limit,
-                    budget_chars,
-                    &mode,
-                    include_superseded,
-                    &demand_decay,
-                    &demand_context,
-                )
-            }
-        }
+        } => store.recall_scoped(
+            crate::service::recall::Ranking {
+                query: &query,
+                limit,
+                mode: &mode,
+                history: include_superseded,
+            },
+            budget_chars,
+            &demand_decay,
+            &demand_context,
+            thread_id.as_deref(),
+        ),
         Call::TaskStatus {
             thread_id,
             query,
@@ -481,14 +456,5 @@ pub(super) fn execute(
         Call::Zoom { lo, hi } => store.zoom(lo, hi),
         Call::Consolidate { k, seed, epochs } => store.consolidate(k, seed, epochs),
         Call::Stats {} => store.stats(),
-    }?;
-    if matches!(name, "wake" | "recall") {
-        let count = result
-            .get("items")
-            .or_else(|| result.get("matches"))
-            .and_then(Value::as_array)
-            .map_or(0, Vec::len);
-        let _ = store.record_read(name, count as u32, active);
     }
-    Ok(result)
 }

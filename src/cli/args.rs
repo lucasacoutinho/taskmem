@@ -402,8 +402,23 @@ pub(super) enum Command {
     Init,
     /// Print the optional AGENTS.md integration text; changes no files
     CodexBlock,
-    /// Run the optional MCP stdio server (requires the [mcp] extra)
+    /// Remove data for a namespace.
+    Namespace {
+        #[command(subcommand)]
+        action: NamespaceAction,
+    },
+    /// Export or import a checksummed logical archive.
+    Archive {
+        #[command(subcommand)]
+        action: ArchiveAction,
+    },
+    /// Collect obsolete sidecar files for the selected namespace.
+    Gc,
+    /// Run the MCP stdio server.
     Mcp {
+        /// Tools to advertise and accept.
+        #[arg(long, value_enum, default_value = "core")]
+        tools: crate::mcp::ToolMode,
         #[arg(long, default_value="auto",value_parser=RegisterPromotionMode::parse)]
         register_promotion: RegisterPromotionMode,
         /// Largest accepted request, in bytes before the newline.
@@ -456,4 +471,18 @@ pub(super) struct SkillOptions {
     pub scope: String,
     #[arg(long)]
     pub dry_run: bool,
+}
+
+#[derive(Subcommand)]
+pub(super) enum NamespaceAction {
+    /// Purge the named namespace, defaulting to the selected namespace.
+    Purge { namespace: Option<String> },
+}
+
+#[derive(Subcommand)]
+pub(super) enum ArchiveAction {
+    /// Write a new logical archive.
+    Export { file: PathBuf },
+    /// Restore a logical archive into an empty store.
+    Import { file: PathBuf },
 }

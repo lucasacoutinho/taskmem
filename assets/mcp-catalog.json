@@ -1278,6 +1278,17 @@
             "--help"
           ],
           "nargs": 0
+        },
+        "tools": {
+          "kind": "Store",
+          "options": [
+            "--tools"
+          ],
+          "default": "core",
+          "choices": [
+            "core",
+            "full"
+          ]
         }
       }
     },
@@ -1373,6 +1384,74 @@
           "kind": "Store",
           "required": true,
           "type": "_sequence_number"
+        }
+      }
+    },
+    "gc": {
+      "args": {
+        "help": {
+          "kind": "Help",
+          "options": [
+            "-h",
+            "--help"
+          ],
+          "nargs": 0
+        }
+      }
+    },
+    "namespace": {
+      "subcommands": {
+        "purge": {
+          "args": {
+            "help": {
+              "kind": "Help",
+              "options": [
+                "-h",
+                "--help"
+              ],
+              "nargs": 0
+            },
+            "namespace": {
+              "kind": "Store",
+              "nargs": "?"
+            }
+          }
+        }
+      }
+    },
+    "archive": {
+      "subcommands": {
+        "export": {
+          "args": {
+            "help": {
+              "kind": "Help",
+              "options": [
+                "-h",
+                "--help"
+              ],
+              "nargs": 0
+            },
+            "file": {
+              "kind": "Store",
+              "required": true
+            }
+          }
+        },
+        "import": {
+          "args": {
+            "help": {
+              "kind": "Help",
+              "options": [
+                "-h",
+                "--help"
+              ],
+              "nargs": 0
+            },
+            "file": {
+              "kind": "Store",
+              "required": true
+            }
+          }
         }
       }
     }
@@ -2512,6 +2591,16 @@
     },
     "profile_only": [
       "profile"
+    ],
+    "core": [
+      "wake",
+      "recall",
+      "note",
+      "fact",
+      "lookup",
+      "verify",
+      "zoom",
+      "stats"
     ]
   },
   "harness": {

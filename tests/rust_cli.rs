@@ -860,3 +860,70 @@ fn backup_and_restore_round_trip() {
     );
     assert_eq!(fact["text"], "blue");
 }
+
+#[test]
+fn memory_database_is_process_local() {
+    let h = Harness::new();
+    assert_eq!(h.json(&["--db", ":memory:", "note", "first"], "")["seq"], 0);
+    assert_eq!(
+        h.json(&["--db", ":memory:", "note", "second"], "")["seq"],
+        0
+    );
+    assert!(!h.dir().join(":memory:").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn db_symlink_is_rejected_before_open() {
+    let h = Harness::new();
+    h.json(&["note", "original"], "");
+    std::os::unix::fs::symlink("memory.db", h.dir().join("link.db")).unwrap();
+    let err = h.expect(&["--db", "link.db", "note", "unexpected"], "", 2);
+    assert!(String::from_utf8_lossy(&err.stderr).contains("unexpected database path type"));
+    assert_eq!(h.json(&["export"], "").as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn archive_namespace_purge_and_gc_receipts() {
+    let h = Harness::new();
+    h.json(&["note", "preserved"], "");
+    h.json(&["--namespace", "other", "note", "removed"], "");
+    let receipt = h.json(&["archive", "export", "snapshot.gz"], "");
+    assert_eq!(receipt["schema_version"], 5);
+    let mut archive: Value = serde_json::from_reader(flate2::read::GzDecoder::new(
+        fs::File::open(h.dir().join("snapshot.gz")).unwrap(),
+    ))
+    .unwrap();
+    archive["sha256"] = "0".repeat(64).into();
+    let file = fs::File::create(h.dir().join("bad.gz")).unwrap();
+    let mut gzip = flate2::write::GzEncoder::new(file, flate2::Compression::fast());
+    serde_json::to_writer(&mut gzip, &archive).unwrap();
+    gzip.finish().unwrap();
+    let bad = h.expect(
+        &["--db", "restore.db", "archive", "import", "bad.gz"],
+        "",
+        2,
+    );
+    assert!(String::from_utf8_lossy(&bad.stderr).contains("checksum mismatch"));
+    let imported = h.json(
+        &["--db", "restore.db", "archive", "import", "snapshot.gz"],
+        "",
+    );
+    assert_eq!(imported["sha256"], receipt["sha256"]);
+    assert_eq!(
+        h.json(&["--db", "restore.db", "export"], "")[0]["text"],
+        "preserved"
+    );
+    let nonempty = h.expect(&["archive", "import", "snapshot.gz"], "", 2);
+    assert!(String::from_utf8_lossy(&nonempty.stderr).contains("empty destination"));
+    assert_eq!(
+        h.json(&["namespace", "purge", "other"], "")["removed"],
+        true
+    );
+    assert_eq!(h.json(&["export"], "")[0]["text"], "preserved");
+    assert_eq!(
+        h.json(&["namespace", "purge"], "")["namespace"],
+        "synthetic"
+    );
+    assert_eq!(h.json(&["gc"], "")["complete"], true);
+}

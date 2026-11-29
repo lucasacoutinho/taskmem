@@ -1,5 +1,7 @@
 //! TaskMem's stdio MCP adapter. rmcp owns framing, negotiation and JSON-RPC dispatch.
 mod catalog;
+mod database;
+use database::Database;
 mod dispatch;
 mod input;
 mod output;
@@ -8,7 +10,7 @@ pub use input::DEFAULT_MAX_FRAME_BYTES;
 
 use crate::{
     domain::{StoreError, StoreResult},
-    service::{OpenMode, Store, StoreConfig},
+    service::StoreConfig,
 };
 use rmcp::{
     ErrorData, RoleServer, ServerHandler, ServiceExt,
@@ -18,48 +20,20 @@ use rmcp::{
     },
     service::{QuitReason, RequestContext},
 };
-use std::{
-    sync::{Arc, Mutex},
-    time::Duration,
-};
+use std::{sync::Arc, time::Duration};
 use tokio::sync::Semaphore;
 
-struct Database {
-    config: StoreConfig,
-    initialized: Mutex<bool>,
-}
-
-impl Database {
-    fn open(&self, read_only: bool) -> StoreResult<Store> {
-        // Only the first store operation may need to initialize or migrate. It
-        // finishes before any other connection opens, including read-only ones.
-        let mut ready = self
-            .initialized
-            .lock()
-            .map_err(|_| StoreError::internal("database initialization interrupted"))?;
-        if !*ready {
-            let store = Store::open(self.config.clone())?;
-            if !read_only {
-                *ready = true;
-                return Ok(store);
-            }
-            store.close()?;
-            *ready = true;
-        }
-        drop(ready);
-        let mut config = self.config.clone();
-        config.mode = if read_only {
-            OpenMode::ReadOnlyExisting
-        } else {
-            OpenMode::ReadWriteExisting
-        };
-        Store::open(config)
-    }
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum ToolMode {
+    #[default]
+    Core,
+    Full,
 }
 
 /// Startup options for the stdio server.
 #[derive(Debug, Clone)]
 pub struct ServeOptions {
+    pub tools: ToolMode,
     /// Largest accepted request, in bytes before the newline.
     pub max_frame_bytes: u64,
     /// Canonical repository the server is bound to; profile, wake and read counts default to it.
@@ -71,6 +45,7 @@ pub struct ServeOptions {
 impl Default for ServeOptions {
     fn default() -> Self {
         Self {
+            tools: ToolMode::Core,
             max_frame_bytes: DEFAULT_MAX_FRAME_BYTES,
             repository: None,
             profile_only: false,
@@ -78,13 +53,14 @@ impl Default for ServeOptions {
     }
 }
 
+const MAX_ADMITTED: u32 = 32;
+
 struct Server {
     database: Arc<Database>,
     tools: Vec<Tool>,
     repository: Option<Arc<str>>,
     instructions: String,
     admitted: Arc<Semaphore>,
-    active: Arc<Semaphore>,
     readers: Arc<Semaphore>,
     writer: Arc<Semaphore>,
 }
@@ -92,18 +68,15 @@ struct Server {
 impl Server {
     fn new(config: StoreConfig, options: &ServeOptions) -> Self {
         Self {
-            database: Arc::new(Database {
-                config,
-                initialized: Mutex::new(false),
-            }),
-            tools: catalog::tools(options.profile_only),
+            database: Arc::new(Database::new(config)),
+            tools: catalog::tools(options.tools, options.profile_only),
             repository: options.repository.as_deref().map(Arc::from),
             instructions: catalog::instructions(
                 options.repository.as_deref(),
+                options.tools,
                 options.profile_only,
             ),
-            admitted: Arc::new(Semaphore::new(32)),
-            active: Arc::new(Semaphore::new(16)),
+            admitted: Arc::new(Semaphore::new(MAX_ADMITTED as usize)),
             readers: Arc::new(Semaphore::new(4)),
             writer: Arc::new(Semaphore::new(1)),
         }
@@ -120,15 +93,9 @@ impl Server {
             .clone()
             .try_acquire_owned()
             .map_err(|_| StoreError::busy("store queue is full"))?;
-        let active = self
-            .active
-            .clone()
-            .acquire_owned()
-            .await
-            .expect("open semaphore");
-        // wake and recall also publish best-effort read counts.
         let read = tool.annotations.as_ref().and_then(|a| a.read_only_hint) == Some(true)
-            && !matches!(tool.name.as_ref(), "wake" | "recall");
+            && tool.name != "stats"
+            && !self.database.in_memory();
         let lane = if read { &self.readers } else { &self.writer };
         let connection = lane.clone().acquire_owned().await.expect("open semaphore");
         let database = self.database.clone();
@@ -136,22 +103,51 @@ impl Server {
         let cancel = ctx.ct.child_token();
         let guard = cancel.clone().drop_guard();
         let value = tokio::task::spawn_blocking(move || {
-            // Keep the permits until SQLite has closed, even if the awaiting future was cancelled.
-            let _permits = (admitted, active, connection);
+            // Keep the permits through rollback and hook removal if the caller cancels.
+            let _permits = (admitted, connection);
             if cancel.is_cancelled() {
                 return Err(StoreError::deadline_exceeded("request cancelled"));
             }
             let arguments = request.arguments.unwrap_or_default();
-            dispatch::execute(&tool, arguments, repository.as_deref(), || {
-                let mut store = database.open(read)?;
-                let progress = cancel.clone();
-                store
-                    .raw_conn_mut()
-                    .progress_handler(256, Some(move || progress.is_cancelled()))?;
-                store
-                    .raw_conn_mut()
-                    .commit_hook(Some(move || cancel.is_cancelled()))?;
-                Ok(store)
+            dispatch::execute(&tool, arguments, |call| {
+                database.with_store(read, |store| {
+                    let progress = cancel.clone();
+                    let commit = cancel.clone();
+                    let result = (|| {
+                        store
+                            .raw_conn_mut()
+                            .progress_handler(256, Some(move || progress.is_cancelled()))?;
+                        store
+                            .raw_conn_mut()
+                            .commit_hook(Some(move || commit.is_cancelled()))?;
+                        if tool.name == "stats" {
+                            database.flush(store)?;
+                        }
+                        dispatch::run(call, store, repository.as_deref())
+                    })();
+                    store
+                        .raw_conn_mut()
+                        .progress_handler(0, None::<fn() -> bool>)?;
+                    store.raw_conn_mut().commit_hook(None::<fn() -> bool>)?;
+                    let value = result?;
+                    let counted = match tool.name.as_ref() {
+                        "wake" => Some(("wake", "items")),
+                        "recall" => Some(("recall", "matches")),
+                        _ => None,
+                    };
+                    if let Some((name, field)) = counted {
+                        database.record(
+                            name,
+                            value[field]
+                                .as_array()
+                                .is_some_and(|items| !items.is_empty()),
+                            value["profile"]["repository"]
+                                .as_str()
+                                .or(repository.as_deref()),
+                        );
+                    }
+                    Ok(value)
+                })
             })
         })
         .await
@@ -195,10 +191,10 @@ impl ServerHandler for Server {
         let name = request.name.clone();
         let deadline = timeout(&name, &context)?;
         let Some(tool) = self.tools.iter().find(|t| t.name == name) else {
-            return Ok(CallToolResult::error(vec![ContentBlock::text(format!(
-                "Unknown tool: {name}"
-            ))])
-            .into());
+            return Err(ErrorData::invalid_params(
+                format!("Unknown tool: {name}"),
+                None,
+            ));
         };
         let value = tokio::select! {
             _ = context.ct.cancelled() => Err(StoreError::deadline_exceeded("request cancelled")),
@@ -222,31 +218,65 @@ impl ServerHandler for Server {
 }
 
 pub async fn serve(
-    mut config: StoreConfig,
+    config: StoreConfig,
     options: ServeOptions,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let max_frame_bytes = options.max_frame_bytes;
-    if config.path == std::path::Path::new(":memory:") {
-        // The stdio oracle resolves --db as a filename, including this literal.
-        config.path = std::path::absolute(config.path)?;
-    }
     let (stdin, stdout) = rmcp::transport::stdio();
     let (input, rejected) = input::Input::new(stdin, max_frame_bytes);
     let (output, failure) = output::Output::new(stdout);
+    let server = Server::new(config, &options);
+    let admitted = server.admitted.clone();
+    let writer = server.writer.clone();
+    let database = server.database.clone();
+    let flush = || async {
+        let permit = writer
+            .clone()
+            .acquire_owned()
+            .await
+            .expect("open semaphore");
+        if database.pending() {
+            let database = database.clone();
+            tokio::task::spawn_blocking(move || {
+                let _permit = permit;
+                database.with_store(false, |store| database.flush(store))
+            })
+            .await
+            .map_err(|e| StoreError::internal(e.to_string()))??;
+        }
+        Ok::<(), StoreError>(())
+    };
+    let maintenance = async {
+        loop {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            if database.pending()
+                && let Err(e) = flush().await
+            {
+                eprintln!("TaskMem read count flush failed: {e}");
+            }
+        }
+    };
     let session = async move {
-        let service = Server::new(config, &options).serve((input, output)).await?;
+        let service = server.serve((input, output)).await?;
         if let QuitReason::JoinError(error) = service.waiting().await? {
             return Err(error.into());
         }
         Ok(())
     };
-    let result = tokio::select! {
-        // Dropping the SDK transport normally also drops the sender.
+    let result: Result<(), Box<dyn std::error::Error>> = tokio::select! {
         Ok(kind) = failure => Err(std::io::Error::from(kind).into()),
         result = session => result,
+        _ = maintenance => unreachable!(),
     };
     if let Some(rejection) = rejected.get() {
         return Err(rejection.to_string().into());
     }
-    result
+    result?;
+    // EOF can race a blocking request or a timer flush whose future was dropped.
+    let _drained = admitted
+        .acquire_many(MAX_ADMITTED)
+        .await
+        .expect("open semaphore");
+    flush().await?;
+    Ok(())
 }
