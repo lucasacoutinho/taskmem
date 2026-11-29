@@ -927,8 +927,22 @@ fn logical_archive_preserves_history_feedback_and_authoritative_models() {
     let src = dir.path().join("source");
     let archive = dir.path().join("cold.gz");
     let mut s = Store::open(StoreConfig::new(&src, "first")).unwrap();
-    s.fact("key", "old", Some("a")).unwrap();
+    let old_id = s.fact("key", "old", Some("a")).unwrap()["id"]
+        .as_i64()
+        .unwrap();
     s.fact("key", "new", Some("b")).unwrap();
+    let mut custom = vec![0.0; 128];
+    custom[0] = -0.0;
+    custom[1] = f64::from_bits(1);
+    custom[2] = 0.25;
+    let custom_bytes = taskmem::features::vector::encode_vector_le(&custom);
+    s.raw_conn()
+        .execute(
+            "INSERT INTO event_vector_overrides(event_id,vector) VALUES(?,?)",
+            rusqlite::params![old_id, custom_bytes],
+        )
+        .unwrap();
+    let history = s.recall("old", 2, 2000, "metric", true).unwrap()["matches"].clone();
     s.learn_recall("new", 1, "observation", 1, 1000, false)
         .unwrap();
     s.record_read("wake", 1, None).unwrap();
@@ -965,6 +979,19 @@ fn logical_archive_preserves_history_feedback_and_authoritative_models() {
     assert_eq!(r.import_archive(&archive).unwrap()["sha256"], digest);
     assert!(r.import_archive(&archive).is_err());
     assert_eq!(r.export().unwrap(), expected);
+    let restored_override: Vec<u8> = r
+        .raw_conn()
+        .query_row(
+            "SELECT vector FROM event_vector_overrides WHERE event_id=?",
+            [old_id],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(restored_override, custom_bytes);
+    assert_eq!(
+        r.recall("old", 2, 2000, "metric", true).unwrap()["matches"],
+        history
+    );
     assert_eq!(r.stats().unwrap()["index_status"], "absent");
     assert!(
         r.learn_recall("new", 1, "observation", 1, 1000, false)
