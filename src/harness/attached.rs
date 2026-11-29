@@ -1090,8 +1090,8 @@ fn current_notes(
 ) -> StoreResult<Vec<(i64, String, String)>> {
     let mut stmt = conn.prepare(
         "SELECT seq,kind,text FROM events e
-         WHERE namespace=?1 AND kind!='redacted' AND (kind!='fact' OR EXISTS (
-            SELECT 1 FROM facts f WHERE f.namespace=e.namespace AND f.event_id=e.id))
+         WHERE e.namespace_id=(SELECT id FROM namespaces WHERE name=?1) AND e.kind!='redacted' AND (e.kind!='fact' OR EXISTS (
+            SELECT 1 FROM facts f WHERE f.namespace_id=e.namespace_id AND f.event_id=e.id))
          ORDER BY seq",
     )?;
     let rows = stmt

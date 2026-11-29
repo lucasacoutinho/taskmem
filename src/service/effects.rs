@@ -6,12 +6,9 @@ use super::Store;
 use crate::{
     domain::{
         RegisterPromotionMode, StoreError, StoreResult,
-        evidence::{DIMENSION, MAX_TEXT_CHARS, REDACTED_TEXT, validate_key, validate_text},
+        evidence::{MAX_TEXT_CHARS, REDACTED_TEXT, validate_key, validate_text},
     },
-    features::{
-        digest::{canonical_json, json_digest, sha256_hex},
-        vector::{embed_for_version, encode_vector_le, version_for_fingerprint},
-    },
+    features::digest::{canonical_json, json_digest, sha256_hex},
     math::theory::{self, ModelState},
     platform::locks::{ExclusiveFile, arena_supported},
     storage::{
@@ -143,23 +140,19 @@ fn get(c: &Connection, ns: &str, key: &str) -> StoreResult<Option<Value>> {
 fn blob(text: &str) -> StoreResult<Vec<u8>> {
     hex::decode(text).map_err(|_| StoreError::invalid("invalid payload hex"))
 }
-fn features(c: &Connection, ns: &str, text: &str) -> StoreResult<(String, Vec<u8>)> {
-    let enc = schema::namespace_encoder(c, ns)?;
-    let v = embed_for_version(text, DIMENSION, version_for_fingerprint(DIMENSION, &enc)?)?;
-    Ok((enc, encode_vector_le(&v)))
-}
 fn bump(c: &Connection, ns: &str, op: &str, seq: i64, hash: &str, delta: i64) -> StoreResult<()> {
+    schema::intern(c, ns)?;
     let prior = events::namespace_state(c, ns)?;
     let digest = json_digest(&json!([prior.state_digest, op, seq, hash]))?;
-    c.execute("INSERT INTO namespace_state(namespace,revision,state_version,state_digest,active_count)
-        VALUES(?,?,?,?,?)
-        ON CONFLICT(namespace)
+    c.execute("INSERT INTO namespace_state(namespace_id,revision,state_version,state_digest,active_count)
+        VALUES((SELECT id FROM namespaces WHERE name=?),?,?,?,?)
+        ON CONFLICT(namespace_id)
         DO UPDATE SET revision=excluded.revision,state_version=excluded.state_version,state_digest=excluded.state_digest,active_count=excluded.active_count",params![ns,if op=="note"{seq}else{prior.revision},prior.state_version.checked_add(1).ok_or_else(conflict)?,digest,prior.active_count.checked_add(delta).ok_or_else(conflict)?])?;
     Ok(())
 }
 fn evidence_revision(c: &Connection, ns: &str) -> StoreResult<i64> {
     let edits: i64 = c.query_row(
-        "SELECT coalesce(max(edit_count),0) FROM fact_edits WHERE namespace=?",
+        "SELECT coalesce(max(edit_count),0) FROM fact_edits WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?)",
         [ns],
         |r| r.get(0),
     )?;
@@ -178,9 +171,10 @@ fn insert_fact(
 ) -> StoreResult<()> {
     validate_key(&s.key)?;
     validate_text(&s.text, "text", MAX_TEXT_CHARS)?;
+    schema::intern(c, ns)?;
     let actual: Option<i64> = c
         .query_row(
-            "SELECT event_id FROM facts WHERE namespace=? AND fact_key=?",
+            "SELECT event_id FROM facts WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND fact_key=?",
             params![ns, s.key],
             |r| r.get(0),
         )
@@ -197,24 +191,24 @@ fn insert_fact(
     {
         return Err(conflict());
     }
-    let (enc, v) = features(c, ns, &s.text)?;
-    c.execute("INSERT INTO events(id,namespace,seq,text,kind,fact_key,source,tags,pinned,event_time,created_at,supersedes,idempotency_key,request_hash,vector,feature_version)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",params![s.id,ns,s.seq,s.text,s.kind,s.key,s.source,serde_json::to_string(&s.tags)?,s.pin,s.event_time,s.created_at,s.supersedes,op,request,v,enc])?;
+    let enc = schema::namespace_encoder(c, ns)?;
+    c.execute("INSERT INTO events(id,namespace_id,seq,text,kind,fact_key,source,tags,pinned,event_time,created_at,supersedes,idempotency_key,request_hash,feature_version)
+        VALUES(?,(SELECT id FROM namespaces WHERE name=?),?,?,?,?,?,?,?,?,?,?,?,?,?)",params![s.id,ns,s.seq,s.text,s.kind,s.key,s.source,serde_json::to_string(&s.tags)?,s.pin,s.event_time,s.created_at,s.supersedes,op,request,enc])?;
     c.execute(
-        "INSERT INTO event_fts(rowid,text,namespace) VALUES(?,?,?)",
-        params![s.id, s.text, ns],
+        "INSERT INTO event_fts(rowid,text) VALUES(?,?)",
+        params![s.id, s.text],
     )?;
     c.execute(
-        "INSERT INTO facts(namespace,fact_key,event_id)
-        VALUES(?,?,?)
-        ON CONFLICT(namespace,fact_key)
+        "INSERT INTO facts(namespace_id,fact_key,event_id)
+        VALUES((SELECT id FROM namespaces WHERE name=?),?,?)
+        ON CONFLICT(namespace_id,fact_key)
         DO UPDATE SET event_id=excluded.event_id",
         params![ns, s.key, s.id],
     )?;
     if let Some(id) = actual {
         let p = events::event_by_id(c, ns, id)?;
         c.execute(
-            "DELETE FROM summaries WHERE namespace=?1 AND lo<=?2 AND hi>=?2",
+            "DELETE FROM summaries WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?1) AND lo<=?2 AND hi>=?2",
             params![ns, p.seq],
         )?;
     }
@@ -260,40 +254,47 @@ fn edit(
     let rev = evidence_revision(c, ns)?
         .checked_add(1)
         .ok_or_else(conflict)?;
-    c.execute("INSERT INTO fact_edits(namespace,revision,edit_count,source_seq) SELECT ?1,?2,coalesce(max(edit_count),0)+1,?3
+    c.execute("INSERT INTO fact_edits(namespace_id,revision,edit_count,source_seq) SELECT (SELECT id FROM namespaces WHERE name=?1),?2,coalesce(max(edit_count),0)+1,?3
         FROM fact_edits
-        WHERE namespace=?1",params![ns,rev,seq])?;
-    let (enc, v) = features(c, ns, text)?;
-    c.execute("DELETE FROM event_fts WHERE rowid=?", [id])?;
+        WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?1)",params![ns,rev,seq])?;
+    let enc = schema::namespace_encoder(c, ns)?;
+    c.execute(
+        "INSERT INTO event_fts(event_fts,rowid,text) VALUES('delete',?,?)",
+        params![id, event.text],
+    )?;
+    c.execute("DELETE FROM event_vector_overrides WHERE event_id=?", [id])?;
     if replacement.is_some() {
         let hash =
             json_digest(&json!({"revised":text,"kind":event.kind,"key":event.fact_key,"seq":seq}))?;
         c.execute(
-            "UPDATE events SET text=?,request_hash=?,vector=?,feature_version=? WHERE id=?",
-            params![text, hash, v, enc, id],
+            "UPDATE events SET text=?,request_hash=?,feature_version=? WHERE id=?",
+            params![text, hash, enc, id],
         )?;
         c.execute(
-            "INSERT INTO event_fts(rowid,text,namespace) VALUES(?,?,?)",
-            params![id, text, ns],
+            "INSERT INTO event_fts(rowid,text) VALUES(?,?)",
+            params![id, text],
         )?;
         bump(c, ns, "revise", seq, &hash, 0)?;
     } else {
         let hash = json_digest(&json!({"redacted":id}))?;
         let active = c.execute(
-            "DELETE FROM facts WHERE namespace=? AND event_id=?",
+            "DELETE FROM facts WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND event_id=?",
             params![ns, id],
         )?;
-        c.execute("UPDATE events SET text=?,kind='redacted',fact_key=NULL,source=NULL,tags='[]',pinned=0,request_hash=?,vector=?,feature_version=?
-            WHERE id=?",params![text,hash,v,enc,id])?;
+        c.execute("UPDATE events SET text=?,kind='redacted',fact_key=NULL,source=NULL,tags='[]',pinned=0,request_hash=?,feature_version=?
+            WHERE id=?",params![text,hash,enc,id])?;
         bump(c, ns, "redact", seq, &hash, -(active as i64))?;
     }
     c.execute(
-        "DELETE FROM summaries WHERE namespace=?1 AND lo<=?2 AND hi>=?2",
+        "DELETE FROM summaries WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?1) AND lo<=?2 AND hi>=?2",
         params![ns, seq],
     )?;
-    c.execute("DELETE FROM snapshots WHERE namespace=?", [ns])?;
     c.execute(
-        "UPDATE recall_feedback_v1 SET target_seq=NULL WHERE namespace=? AND target_seq=?",
+        "DELETE FROM snapshots WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?)",
+        [ns],
+    )?;
+    c.execute(
+        "UPDATE recall_feedback_v1 SET target_seq=NULL WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND target_seq=?",
         params![ns, seq],
     )?;
     c.execute("INSERT INTO event_fts(event_fts) VALUES('rebuild')", [])?;
@@ -320,17 +321,18 @@ fn write_model(
 ) -> StoreResult<()> {
     let payload = blob(&m.payload_hex)?;
     let receipt = arena::receipt(m.last_request.as_deref())?;
+    schema::intern(c, ns)?;
     let (config, bits, old, slot): (Value, u32, u64, Option<u64>) = if prior.is_none() {
         let spec = m.specification.as_ref().ok_or_else(conflict)?;
         let initial = theory::create_model_state("register", spec)?;
-        c.execute("INSERT INTO finite_models(namespace,name,family,spec_hash,config,bits,payload,version,last_request)
-            VALUES(?,?,'register',?,?,?,?,?,?)",params![ns,m.name,json_digest(&json!(["register",spec]))?,canonical_json(&initial.config)?,m.bits,payload,m.version,m.last_request])?;
+        c.execute("INSERT INTO finite_models(namespace_id,name,family,spec_hash,config,bits,payload,version,last_request)
+            VALUES((SELECT id FROM namespaces WHERE name=?),?,'register',?,?,?,?,?,?)",params![ns,m.name,json_digest(&json!(["register",spec]))?,canonical_json(&initial.config)?,m.bits,payload,m.version,m.last_request])?;
         (initial.config, initial.bits, m.version, None)
     } else {
         let (cfg, bits, v, slot): (String, u32, u64, Option<u64>) = c.query_row(
             "SELECT config,bits,version,slot_index
             FROM finite_models
-            WHERE namespace=? AND name=? AND family='register'",
+            WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND name=? AND family='register'",
             params![ns, m.name],
             |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )?;
@@ -349,7 +351,7 @@ fn write_model(
         arena::ensure_supported()?;
         let path = path.ok_or_else(conflict)?;
         let high: Option<u64> = c.query_row(
-            "SELECT max(slot_index) FROM finite_models WHERE namespace=?",
+            "SELECT max(slot_index) FROM finite_models WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?)",
             [ns],
             |r| r.get(0),
         )?;
@@ -394,13 +396,13 @@ fn write_model(
     };
     if let Some(index) = next_slot {
         c.execute(
-            "UPDATE finite_models SET slot_index=? WHERE namespace=? AND name=?",
+            "UPDATE finite_models SET slot_index=? WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND name=?",
             params![index, ns, m.name],
         )?;
     } else {
         c.execute(
             "UPDATE finite_models SET version=?,payload=?,last_request=?
-            WHERE namespace=? AND name=?",
+            WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND name=?",
             params![m.version, payload, m.last_request, ns, m.name],
         )?;
     }

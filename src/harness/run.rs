@@ -345,7 +345,7 @@ fn lcode_replies_off(paths: &Paths) -> Outcome {
     };
     let store = paths.open(&namespace(&root), Some(OWNER))?;
     store.raw_conn().execute(
-        "DELETE FROM lcode_replies WHERE namespace=?",
+        "DELETE FROM lcode_replies WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?)",
         [store.namespace()],
     )?;
     println!("{{\"lcode_replies\": \"off\"}}");

@@ -704,7 +704,12 @@ fn attached_conversation_commands() {
     let thread = "synthetic-thread";
     let db = rusqlite::Connection::open(h.dir().join("memory.db")).unwrap();
     db.execute(
-        "INSERT INTO lcode_threads VALUES(?,?,?)",
+        "INSERT OR IGNORE INTO namespaces(name) VALUES(?)",
+        ["synthetic"],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO lcode_threads VALUES((SELECT id FROM namespaces WHERE name=?),?,?)",
         ["synthetic", thread, repo.to_str().unwrap()],
     )
     .unwrap();

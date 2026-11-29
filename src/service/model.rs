@@ -37,7 +37,7 @@ pub(crate) fn list(
     let next = if rows.len() == limit as usize {
         let last = &rows[rows.len() - 1].name;
         c.query_row(
-            "SELECT EXISTS(SELECT 1 FROM finite_models WHERE namespace=? AND name>?)",
+            "SELECT EXISTS(SELECT 1 FROM finite_models WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND name>?)",
             rusqlite::params![ns, last],
             |r| r.get::<_, bool>(0),
         )?

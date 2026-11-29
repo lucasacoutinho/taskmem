@@ -174,8 +174,8 @@ impl World {
         let conn = rusqlite::Connection::open(db).unwrap();
         let mut stmt = conn
             .prepare(
-                "SELECT namespace, seq, kind, text, source, tags, idempotency_key
-                 FROM events ORDER BY id",
+                "SELECT n.name, e.seq, e.kind, e.text, e.source, e.tags, e.idempotency_key
+                 FROM events e JOIN namespaces n ON n.id = e.namespace_id ORDER BY e.id",
             )
             .unwrap();
         stmt.query_map([], |r| {
