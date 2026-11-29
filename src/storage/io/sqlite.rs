@@ -55,10 +55,11 @@ fn check_database_paths(path: &Path) -> StoreResult<()> {
                 ));
             }
         }
-        let valid = if suffix == ".sidecars" {
-            metadata.is_dir()
-        } else {
-            metadata.is_file()
+        let valid = match suffix {
+            // Leave an ordinary directory to the existing mode-specific open error.
+            "" => metadata.is_file() || metadata.is_dir(),
+            ".sidecars" => metadata.is_dir(),
+            _ => metadata.is_file(),
         };
         if !valid {
             return Err(StoreError::invalid(format!(
