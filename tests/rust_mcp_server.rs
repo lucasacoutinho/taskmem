@@ -1065,8 +1065,10 @@ fn resident_servers_share_one_refreshed_snapshot() {
     success(second.call("wake", json!({})));
     wait_for_fresh(&mut second);
     assert_eq!(index_status(&mut first), "fresh");
-    let files = sidecars(&db);
-    assert_eq!(files.len(), 1, "{files:?}");
+    // Both servers may rebuild the same state. Shutdown joins every rebuild, and the
+    // last publisher collects the other generation.
     first.close();
     second.close();
+    let files = sidecars(&db);
+    assert_eq!(files.len(), 1, "{files:?}");
 }
