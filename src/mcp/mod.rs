@@ -5,6 +5,8 @@ use database::Database;
 mod dispatch;
 mod input;
 mod output;
+mod refresh;
+use refresh::Refresher;
 
 pub use input::DEFAULT_MAX_FRAME_BYTES;
 
@@ -57,6 +59,7 @@ const MAX_ADMITTED: u32 = 32;
 
 struct Server {
     database: Arc<Database>,
+    refresher: Arc<Refresher>,
     tools: Vec<Tool>,
     repository: Option<Arc<str>>,
     instructions: String,
@@ -67,8 +70,10 @@ struct Server {
 
 impl Server {
     fn new(config: StoreConfig, options: &ServeOptions) -> Self {
+        let database = Database::new(config, !options.profile_only);
         Self {
-            database: Arc::new(Database::new(config, !options.profile_only)),
+            refresher: Arc::new(Refresher::new(&database, !options.profile_only)),
+            database: Arc::new(database),
             tools: catalog::tools(options.tools, options.profile_only),
             repository: options.repository.as_deref().map(Arc::from),
             instructions: catalog::instructions(
@@ -207,6 +212,7 @@ impl ServerHandler for Server {
                 None,
             ));
         };
+        self.refresher.touch();
         let value = tokio::select! {
             _ = context.ct.cancelled() => Err(StoreError::deadline_exceeded("request cancelled")),
             value = tokio::time::timeout(deadline, self.execute(tool.clone(),request,&context)) =>
@@ -240,6 +246,8 @@ pub async fn serve(
     let admitted = server.admitted.clone();
     let writer = server.writer.clone();
     let database = server.database.clone();
+    let readers = server.readers.clone();
+    let refresher = server.refresher.clone();
     let flush = || async {
         let permit = writer
             .clone()
@@ -263,6 +271,7 @@ pub async fn serve(
             if let Err(e) = flush().await {
                 eprintln!("TaskMem read count flush failed: {e}");
             }
+            refresher.tick(&database, &readers);
         }
     };
     let session = async move {
@@ -277,6 +286,9 @@ pub async fn serve(
         result = session => result,
         _ = maintenance => unreachable!(),
     };
+    // Join any snapshot rebuild on every exit path; `serve` callers drop the runtime
+    // without waiting for blocking tasks.
+    refresher.stop().await;
     if let Some(rejection) = rejected.get() {
         return Err(rejection.to_string().into());
     }

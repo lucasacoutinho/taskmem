@@ -2,6 +2,7 @@
 
 ## 1.0.0
 
+- A resident MCP server now rebuilds its namespace's metric snapshot in the background. Before, a snapshot was published only by an explicit `consolidate`, so long-running namespaces drifted `stale` or stayed `absent`. A rebuild is due after 32 source-state changes, or 10 minutes after the first unindexed change. It runs on a separate connection, yields to other writers, and is cancelled and joined at shutdown. Library callers use `Store::metric_refresh_due` and `Store::refresh_metric_snapshot`.
 - Schema v5 assigns an integer ID to each namespace. The external-content FTS5 index reads source text from the event table. The store computes feature vectors on demand and writes consolidated vectors to metric sidecars. Consolidation collects unreferenced `.tmidx` generations for the namespace.
 - Startup reads stream evidence into the character budget. Repeated metric queries reuse validation of the current `.tmidx` generation. A change of generation requires fresh validation.
 - MCP keeps database connections open across requests. It records daily read counts outside the request path. The default catalog exposes eight tools for ordinary project memory. Start `taskmem mcp --tools full` for summary, theory, model and attached-conversation operations.

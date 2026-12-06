@@ -1280,6 +1280,17 @@ impl Store {
         Ok(out)
     }
     pub fn consolidate(&mut self, k: usize, seed: i64, epochs: usize) -> StoreResult<Value> {
+        self.consolidate_until(k, seed, epochs, &|| false)
+    }
+    /// Consolidate, polling `cancelled` between training batches and before publication.
+    /// A cancelled build returns `deadline_exceeded` and publishes nothing.
+    pub(crate) fn consolidate_until(
+        &mut self,
+        k: usize,
+        seed: i64,
+        epochs: usize,
+        cancelled: &dyn Fn() -> bool,
+    ) -> StoreResult<Value> {
         self.writable()?;
         if !(1..=256).contains(&k) || !(1..=100).contains(&epochs) || seed < 0 {
             return Err(StoreError::invalid("invalid consolidation parameters"));
@@ -1312,7 +1323,7 @@ impl Store {
             .max_by(f64::total_cmp)
             .unwrap_or(clock);
         let count = members.len();
-        let groups = train(members, k, seed, epochs)?;
+        let groups = train(members, k, seed, epochs, cancelled)?;
         let views = [Some(86400.), Some(2592000.), None].map(|d| View {
             decay_seconds: d,
             weight_scale_log: d.map_or(0., |d| -(clock - latest) / d),
@@ -1366,6 +1377,9 @@ impl Store {
             data: None,
             created_at: clock,
         };
+        if cancelled() {
+            return Err(cancellation());
+        }
         match metric_index::publish(&mut self.conn, self.path.as_deref(), snapshot, bytes) {
             Ok(()) => out["published"] = true.into(),
             Err(e) if e.class == crate::domain::ErrorClass::StaleRevision => {
@@ -1442,11 +1456,15 @@ fn view_summary(
     }
     Ok(json!(views))
 }
+fn cancellation() -> StoreError {
+    StoreError::deadline_exceeded("consolidation cancelled")
+}
 fn train(
     members: Vec<Member>,
     k: usize,
     seed: i64,
     epochs: usize,
+    cancelled: &dyn Fn() -> bool,
 ) -> StoreResult<Vec<Vec<Member>>> {
     if members.is_empty() {
         return Ok(vec![]);
@@ -1496,6 +1514,9 @@ fn train(
         let mut order = (0..members.len()).collect::<Vec<_>>();
         rng.shuffle(&mut order);
         for batch in order.chunks(64) {
+            if cancelled() {
+                return Err(cancellation());
+            }
             let mut groups = vec![vec![]; k];
             for &i in batch {
                 groups[assign(&members[i], &centers)?].push(i)

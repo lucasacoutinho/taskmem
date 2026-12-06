@@ -961,3 +961,112 @@ fn live_usage_and_simultaneous_stats_flush_all_resident_servers() {
             .starts_with(".taskmem-reads-")
     }));
 }
+
+fn index_status(s: &mut Client) -> String {
+    success(s.call("stats", json!({})))["index_status"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+fn wait_for_fresh(s: &mut Client) {
+    let end = Instant::now() + Duration::from_secs(30);
+    while index_status(s) != "fresh" {
+        assert!(Instant::now() < end, "metric snapshot was not refreshed");
+        thread::sleep(Duration::from_millis(200));
+    }
+}
+
+fn sidecars(db: &Path) -> Vec<String> {
+    let mut dir = db.as_os_str().to_owned();
+    dir.push(".sidecars");
+    std::fs::read_dir(dir).map_or_else(
+        |_| vec![],
+        |entries| {
+            entries
+                .map(|e| e.unwrap().file_name().into_string().unwrap())
+                .collect()
+        },
+    )
+}
+
+fn notes(s: &mut Client, from: usize, to: usize) {
+    for i in from..to {
+        success(s.call(
+            "note",
+            json!({"text":format!("synthetic refresh note {i}")}),
+        ));
+    }
+}
+
+#[test]
+fn metric_snapshot_refreshes_in_the_background_and_throttles() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("store.db");
+    let mut s = Client::start(BINARY, &db, &[]);
+    notes(&mut s, 0, 31);
+    // Below the change threshold a new namespace waits; maintenance ticks every two seconds.
+    thread::sleep(Duration::from_millis(4500));
+    assert_eq!(index_status(&mut s), "absent");
+    notes(&mut s, 31, 32);
+    wait_for_fresh(&mut s);
+    let metric = success(s.call(
+        "recall",
+        json!({"query":"synthetic refresh","mode":"metric"}),
+    ));
+    assert_eq!(metric["retrieval"]["index_status"], "fresh");
+    // A single write leaves the snapshot stale instead of rebuilding it.
+    notes(&mut s, 32, 33);
+    thread::sleep(Duration::from_millis(4500));
+    assert_eq!(index_status(&mut s), "stale");
+    let files = sidecars(&db);
+    assert_eq!(files.len(), 1, "{files:?}");
+    assert!(files[0].ends_with(".tmidx"));
+    s.close();
+}
+
+#[test]
+fn shutdown_joins_a_background_refresh_and_leaves_a_valid_store() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("store.db");
+    let mut cmd = command(BINARY, &db, &[]);
+    cmd.stderr(Stdio::piped());
+    let mut s = Client::launch(cmd);
+    notes(&mut s, 0, 96);
+    let mut stderr = s.child.stderr.take().unwrap();
+    s.close();
+    let mut log = String::new();
+    std::io::Read::read_to_string(&mut stderr, &mut log).unwrap();
+    assert!(log.is_empty(), "{log}");
+    for name in sidecars(&db) {
+        assert!(name.ends_with(".tmidx"), "leftover {name}");
+    }
+    let store = taskmem::service::Store::open(taskmem::service::StoreConfig::new(&db, "synthetic"))
+        .unwrap();
+    let stats = store.stats().unwrap();
+    assert_eq!(stats["source_count"], 96);
+    if stats["index_status"] != "absent" {
+        assert_eq!(stats["sidecar_bytes"], stats["index_bytes"], "{stats}");
+    }
+    let metric = store
+        .recall("synthetic refresh", 4, 6000, "metric", false)
+        .unwrap();
+    assert_eq!(metric["matches"].as_array().unwrap().len(), 4);
+}
+
+#[test]
+fn resident_servers_share_one_refreshed_snapshot() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("store.db");
+    let mut first = Client::start(BINARY, &db, &[]);
+    let mut second = Client::start(BINARY, &db, &[]);
+    success(second.call("wake", json!({})));
+    notes(&mut first, 0, 32);
+    success(second.call("wake", json!({})));
+    wait_for_fresh(&mut second);
+    assert_eq!(index_status(&mut first), "fresh");
+    let files = sidecars(&db);
+    assert_eq!(files.len(), 1, "{files:?}");
+    first.close();
+    second.close();
+}
