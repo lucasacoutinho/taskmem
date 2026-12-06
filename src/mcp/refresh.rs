@@ -214,6 +214,19 @@ mod tests {
             .unwrap();
     }
 
+    fn sidecars_of(db: &std::path::Path) -> Vec<String> {
+        let mut dir = db.as_os_str().to_owned();
+        dir.push(".sidecars");
+        std::fs::read_dir(dir).map_or_else(
+            |_| vec![],
+            |entries| {
+                entries
+                    .map(|e| e.unwrap().file_name().into_string().unwrap())
+                    .collect()
+            },
+        )
+    }
+
     // Run one tick and wait for the check it started, like a later `stop` would.
     async fn settle(refresher: &Refresher, database: &Arc<Database>, readers: &Arc<Semaphore>) {
         refresher.tick(database, readers);
@@ -267,10 +280,7 @@ mod tests {
             assert_eq!(status(&database), "stale");
             refresher.stop().await;
         });
-        let sidecars: Vec<_> = std::fs::read_dir(dir.path().join("store.db.sidecars"))
-            .unwrap()
-            .map(|e| e.unwrap().file_name().into_string().unwrap())
-            .collect();
+        let sidecars = sidecars_of(&dir.path().join("store.db"));
         assert_eq!(sidecars.len(), 1, "{sidecars:?}");
         assert!(sidecars[0].ends_with(".tmidx"));
     }
@@ -300,34 +310,54 @@ mod tests {
     }
 
     #[test]
-    fn stop_cancels_and_later_ticks_do_nothing() {
+    fn stop_joins_a_running_check_and_skips_the_rebuild() {
         let dir = tempfile::tempdir().unwrap();
-        let database = Arc::new(Database::new(
-            StoreConfig::new(dir.path().join("store.db"), "synthetic"),
-            true,
-        ));
+        let db = dir.path().join("store.db");
+        // A rollback journal lets an external lock stall the pooled reader's check.
+        let mut store = Store::open(StoreConfig::new(&db, "synthetic")).unwrap();
+        for i in 0..64 {
+            store
+                .note(&note(format!("synthetic refresh note {i}")))
+                .unwrap();
+        }
+        store
+            .raw_conn()
+            .execute_batch("PRAGMA journal_mode=DELETE")
+            .unwrap();
+        store.close().unwrap();
+        let database = Arc::new(Database::new(StoreConfig::new(&db, "synthetic"), true));
+        database.with_store(false, |_| Ok(())).unwrap();
+        database.with_store(true, |_| Ok(())).unwrap();
         let readers = Arc::new(Semaphore::new(4));
         let refresher =
             Refresher::with_policy(&database, true, RefreshPolicy::default(), Duration::ZERO);
-        write(&database, 0, 64);
+        let lock = rusqlite::Connection::open(&db).unwrap();
+        lock.execute_batch("BEGIN EXCLUSIVE").unwrap();
+        let released = Arc::new(AtomicBool::new(false));
         runtime().block_on(async {
             refresher.touch();
             refresher.tick(&database, &readers);
+            assert!(refresher.schedule.lock().unwrap().task.is_some());
+            let release = std::thread::spawn({
+                let released = released.clone();
+                move || {
+                    std::thread::sleep(Duration::from_millis(300));
+                    released.store(true, Ordering::Release);
+                    lock.execute_batch("ROLLBACK").unwrap();
+                }
+            });
+            // The check cannot finish while the lock is held, so returning proves the join.
             refresher.stop().await;
+            assert!(released.load(Ordering::Acquire));
+            release.join().unwrap();
             assert!(refresher.schedule.lock().unwrap().task.is_none());
             refresher.touch();
             refresher.tick(&database, &readers);
             assert!(refresher.schedule.lock().unwrap().task.is_none());
         });
-        // A rebuild that raced the stop either published whole or not at all.
-        let status = status(&database);
-        assert!(status == "fresh" || status == "absent", "{status}");
-        if let Ok(entries) = std::fs::read_dir(dir.path().join("store.db.sidecars")) {
-            for entry in entries.flatten() {
-                let name = entry.file_name().into_string().unwrap();
-                assert!(name.ends_with(".tmidx"), "leftover {name}");
-            }
-        }
+        // The check found the snapshot due, but a stopping server starts no rebuild.
+        assert_eq!(status(&database), "absent");
+        assert!(sidecars_of(&db).is_empty());
     }
 
     #[test]

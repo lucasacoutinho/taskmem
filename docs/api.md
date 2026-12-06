@@ -122,8 +122,8 @@ An event ID identifies a row in the database. A sequence number identifies an ad
 - `metric_refresh_due(policy)` and `refresh_metric_snapshot(policy, cancelled)`: decide
   from the committed snapshot row whether `consolidate` with the defaults is due, and
   run it. The default `RefreshPolicy` makes a snapshot due after 32 source-state
-  changes, or 600 seconds after the first change it lacks. A namespace without a
-  snapshot counts from its first source. A resident MCP server checks after request
+  changes, or once it is 600 seconds old and at least one change behind. A namespace
+  without a snapshot counts its age from its first source. A resident MCP server checks after request
   activity, at most every 10 seconds, and rebuilds on its own connection without
   holding the writer lane. Read-only, in-memory and profile-only servers never rebuild.
   A rebuild that loses a race to a newer write publishes nothing and is retried.

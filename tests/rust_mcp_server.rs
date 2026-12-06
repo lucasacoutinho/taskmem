@@ -1032,7 +1032,10 @@ fn shutdown_joins_a_background_refresh_and_leaves_a_valid_store() {
     let mut cmd = command(BINARY, &db, &[]);
     cmd.stderr(Stdio::piped());
     let mut s = Client::launch(cmd);
-    notes(&mut s, 0, 96);
+    notes(&mut s, 0, 32);
+    wait_for_fresh(&mut s);
+    // A burst past the threshold makes the next tick rebuild; EOF may arrive first.
+    notes(&mut s, 32, 96);
     let mut stderr = s.child.stderr.take().unwrap();
     s.close();
     let mut log = String::new();
@@ -1045,9 +1048,8 @@ fn shutdown_joins_a_background_refresh_and_leaves_a_valid_store() {
         .unwrap();
     let stats = store.stats().unwrap();
     assert_eq!(stats["source_count"], 96);
-    if stats["index_status"] != "absent" {
-        assert_eq!(stats["sidecar_bytes"], stats["index_bytes"], "{stats}");
-    }
+    assert_ne!(stats["index_status"], "absent");
+    assert_eq!(stats["sidecar_bytes"], stats["index_bytes"], "{stats}");
     let metric = store
         .recall("synthetic refresh", 4, 6000, "metric", false)
         .unwrap();
@@ -1065,10 +1067,16 @@ fn resident_servers_share_one_refreshed_snapshot() {
     success(second.call("wake", json!({})));
     wait_for_fresh(&mut second);
     assert_eq!(index_status(&mut first), "fresh");
-    // Both servers may rebuild the same state. Shutdown joins every rebuild, and the
-    // last publisher collects the other generation.
+    // Both servers may rebuild the same state. Each publish replaces the one snapshot
+    // row; a generation left by a busy collection goes at the next publish.
     first.close();
     second.close();
-    let files = sidecars(&db);
-    assert_eq!(files.len(), 1, "{files:?}");
+    for name in sidecars(&db) {
+        assert!(name.ends_with(".tmidx"), "leftover {name}");
+    }
+    let store = taskmem::service::Store::open(taskmem::service::StoreConfig::new(&db, "synthetic"))
+        .unwrap();
+    let stats = store.stats().unwrap();
+    assert_eq!(stats["index_status"], "fresh");
+    assert_eq!(stats["sidecar_bytes"], stats["index_bytes"], "{stats}");
 }

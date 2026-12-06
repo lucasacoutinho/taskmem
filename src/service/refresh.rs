@@ -19,8 +19,8 @@ const BUILD: (usize, i64, usize) = (8, 0, 3);
 pub struct RefreshPolicy {
     /// Source-state changes since the snapshot that make it due at once.
     pub max_pending_changes: u64,
-    /// Seconds a changed namespace may wait before its snapshot is due. A namespace
-    /// without a snapshot counts from its first source.
+    /// Seconds after a snapshot was built at which any later change makes it due. A
+    /// namespace without a snapshot counts from its first source.
     pub max_dirty_seconds: f64,
 }
 
