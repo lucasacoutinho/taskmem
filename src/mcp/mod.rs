@@ -10,7 +10,7 @@ pub use input::DEFAULT_MAX_FRAME_BYTES;
 
 use crate::{
     domain::{StoreError, StoreResult},
-    service::StoreConfig,
+    service::{StoreConfig, passive::RecallTrace},
 };
 use rmcp::{
     ErrorData, RoleServer, ServerHandler, ServiceExt,
@@ -63,6 +63,7 @@ struct Server {
     admitted: Arc<Semaphore>,
     readers: Arc<Semaphore>,
     writer: Arc<Semaphore>,
+    trace: Arc<RecallTrace>,
 }
 
 impl Server {
@@ -79,6 +80,7 @@ impl Server {
             admitted: Arc::new(Semaphore::new(MAX_ADMITTED as usize)),
             readers: Arc::new(Semaphore::new(4)),
             writer: Arc::new(Semaphore::new(1)),
+            trace: Arc::new(RecallTrace::default()),
         }
     }
 
@@ -94,6 +96,7 @@ impl Server {
             .try_acquire_owned()
             .map_err(|_| StoreError::busy("store queue is full"))?;
         let cancel = ctx.ct.child_token();
+        let passive_cancel = cancel.clone();
         let guard = cancel.clone().drop_guard();
         if tool.name == "stats" {
             // Peer servers must be free to take their own writer permits while
@@ -113,7 +116,8 @@ impl Server {
         let connection = lane.clone().acquire_owned().await.expect("open semaphore");
         let database = self.database.clone();
         let repository = self.repository.clone();
-        let value = tokio::task::spawn_blocking(move || {
+        let trace = Arc::clone(&self.trace);
+        let outcome = tokio::task::spawn_blocking(move || {
             // Keep the permits through rollback and hook removal if the caller cancels.
             let _permits = (admitted, connection);
             if cancel.is_cancelled() {
@@ -134,13 +138,13 @@ impl Server {
                         if tool.name == "stats" {
                             database.flush(store)?;
                         }
-                        dispatch::run(call, store, repository.as_deref())
+                        dispatch::run(call, store, repository.as_deref(), &trace)
                     })();
                     store
                         .raw_conn_mut()
                         .progress_handler(0, None::<fn() -> bool>)?;
                     store.raw_conn_mut().commit_hook(None::<fn() -> bool>)?;
-                    let value = result?;
+                    let outcome = result?;
                     let counted = match tool.name.as_ref() {
                         "wake" => Some(("wake", "items")),
                         "recall" => Some(("recall", "matches")),
@@ -149,22 +153,55 @@ impl Server {
                     if let Some((name, field)) = counted {
                         database.record(
                             name,
-                            value[field]
+                            outcome.value[field]
                                 .as_array()
                                 .is_some_and(|items| !items.is_empty()),
-                            value["profile"]["repository"]
+                            outcome.value["profile"]["repository"]
                                 .as_str()
                                 .or(repository.as_deref()),
                         );
                     }
-                    Ok(value)
+                    Ok(outcome)
                 })
             })
         })
         .await
         .map_err(|err| StoreError::internal(err.to_string()))?;
         guard.disarm();
-        value
+        let outcome = outcome?;
+        self.write_passive(outcome.passive, move || passive_cancel.is_cancelled())
+            .await;
+        Ok(outcome.value)
+    }
+
+    async fn write_passive(
+        &self,
+        passive: Vec<crate::service::passive::PassiveLabel>,
+        cancelled: impl Fn() -> bool + Clone + Send + 'static,
+    ) {
+        if passive.is_empty() || self.database.read_only() {
+            return;
+        }
+        let Ok(permit) = self.writer.clone().try_acquire_owned() else {
+            return;
+        };
+        let database = Arc::clone(&self.database);
+        let _ = tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            if cancelled() {
+                return;
+            }
+            let _ = database.with_store(false, |store| {
+                let progress = cancelled.clone();
+                store.raw_conn_mut().progress_handler(256, Some(progress))?;
+                store.record_passive_labels(&passive);
+                store
+                    .raw_conn_mut()
+                    .progress_handler(0, None::<fn() -> bool>)?;
+                Ok(())
+            });
+        })
+        .await;
     }
 }
 
