@@ -258,6 +258,84 @@ fn tool_results_validation_and_replay() {
     s.close();
 }
 
+#[test]
+fn zoom_and_verify_record_passive_recall_feedback() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("s.db");
+    let mut s = Client::start(BINARY, &db, &[]);
+    success(s.call("note", json!({"text":"alpha signal one"})));
+    success(s.call("note", json!({"text":"beta unrelated"})));
+    success(s.call("fact", json!({"key":"marker","text":"alpha signal two"})));
+    success(s.call("note", json!({"text":"gamma beacon"})));
+    let recalled = success(s.call("recall", json!({"query":"alpha signal"})));
+    assert_eq!(recalled["retrieval"]["selection"]["backend"], "cold_start");
+    let matched: Vec<i64> = recalled["matches"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["seq"].as_i64().unwrap())
+        .collect();
+    assert!(matched.contains(&0) && matched.contains(&2), "{matched:?}");
+    assert!(!matched.contains(&1), "{matched:?}");
+
+    assert!(error(s.call("zoom", json!({"lo":-1}))).starts_with("Error executing tool zoom"));
+    let range = success(s.call("zoom", json!({"lo":0,"hi":3})));
+    assert_eq!(range["leaf"], false);
+    assert!(
+        range["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|item| item["type"] != "source")
+    );
+    let unrelated = success(s.call("zoom", json!({"lo":1})));
+    assert_eq!(unrelated["leaf"], true);
+    assert_eq!(
+        success(s.call("recall", json!({"query":"alpha signal"})))["retrieval"]["selection"]["backend"],
+        "cold_start"
+    );
+
+    let zoomed = success(s.call("zoom", json!({"lo":0})));
+    assert_eq!(zoomed["leaf"], true);
+    assert_eq!(
+        zoomed
+            .as_object()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect::<BTreeSet<_>>(),
+        ["hi", "items", "leaf", "lo"]
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
+    );
+    assert_eq!(
+        success(s.call("recall", json!({"query":"alpha signal"})))["retrieval"]["selection"]["backend"],
+        "rust"
+    );
+    success(s.call("zoom", json!({"lo":0})));
+    let verified = success(s.call(
+        "verify",
+        json!({"claims":[{"key":"marker","equals":"alpha signal two"}]}),
+    ));
+    assert_eq!(verified["answer"], true);
+    assert!(verified.get("selection").is_none());
+    success(s.call("wake", json!({"query":"gamma beacon"})));
+    success(s.call("zoom", json!({"lo":3})));
+    s.close();
+
+    let conn = rusqlite::Connection::open(&db).unwrap();
+    let mut stmt = conn
+        .prepare("SELECT target_seq, COUNT(*) FROM recall_feedback_v1 GROUP BY target_seq ORDER BY target_seq")
+        .unwrap();
+    let rows: Vec<(i64, i64)> = stmt
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .map(|row| row.unwrap())
+        .collect();
+    assert_eq!(rows, vec![(0, 1), (2, 1), (3, 1)]);
+}
+
 fn model() -> Value {
     json!({"name":"sample","family":"register","specification":{"family":"full","rho":"1/4","epsilon":"13/32","horizon":8}})
 }

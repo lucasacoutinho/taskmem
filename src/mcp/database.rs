@@ -70,6 +70,10 @@ impl Database {
         self.config.mode == OpenMode::InMemory || self.config.path == Path::new(":memory:")
     }
 
+    pub fn read_only(&self) -> bool {
+        self.config.mode == OpenMode::ReadOnlyExisting
+    }
+
     // The caller holds the appropriate lane permit until the lease is returned.
     pub fn with_store<T>(
         &self,

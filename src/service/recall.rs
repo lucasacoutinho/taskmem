@@ -36,6 +36,8 @@ use std::{
 };
 
 const MODES: [&str; 3] = ["hybrid", "lexical", "metric"];
+/// `wake` ranks a focused query with this limit, then the session trace replays it.
+pub(crate) const WAKE_RANK_LIMIT: usize = 16;
 const THREAD_WARNING: &str = "The supplied thread_id is not attached to this namespace. Omit thread_id for ordinary project memory.";
 const ELIGIBLE: &str = " LEFT JOIN facts f ON f.namespace_id=e.namespace_id AND f.fact_key=e.fact_key WHERE e.namespace_id=(SELECT id FROM namespaces WHERE name=?1) AND e.kind!='redacted' AND (?2 OR e.kind!='fact' OR f.event_id=e.id)";
 const HEADING: &str =
@@ -734,6 +736,11 @@ fn visit_priority(
     }
     Ok(())
 }
+pub(crate) struct WakeRead {
+    pub value: Value,
+    pub query_seqs: Vec<i64>,
+}
+
 impl Store {
     pub fn recall(
         &self,
@@ -1010,7 +1017,7 @@ impl Store {
         context: &str,
     ) -> StoreResult<Value> {
         let tx = self.conn.unchecked_transaction()?;
-        self.wake_in(&tx, budget, query, decay, context)
+        Ok(self.wake_in(&tx, budget, query, decay, context)?.0)
     }
 
     fn wake_in(
@@ -1020,7 +1027,7 @@ impl Store {
         query: Option<&str>,
         decay: &str,
         context: &str,
-    ) -> StoreResult<Value> {
+    ) -> StoreResult<(Value, Vec<i64>)> {
         let ns = &self.namespace;
         let state = events::namespace_state(tx, ns)?;
         let mut used = HashSet::new();
@@ -1050,7 +1057,7 @@ impl Store {
                 ns,
                 Ranking {
                     query: q,
-                    limit: 16,
+                    limit: WAKE_RANK_LIMIT,
                     mode: selection["mode"].as_str().unwrap(),
                     history: false,
                 },
@@ -1060,6 +1067,10 @@ impl Store {
         } else {
             vec![]
         };
+        let ranked_seqs: Vec<i64> = ranked
+            .iter()
+            .filter_map(|item| item["seq"].as_i64())
+            .collect();
         let mut allocation = None;
         if !demand.rows.is_empty() {
             let mut mass = BTreeMap::<i64, BigRational>::new();
@@ -1186,7 +1197,17 @@ impl Store {
         if !models["models"].as_array().unwrap().is_empty() {
             out["available_models"] = models
         }
-        Ok(out)
+        let shown: HashSet<i64> = out["items"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|item| item["seq"].as_i64())
+            .collect();
+        let query_seqs = ranked_seqs
+            .into_iter()
+            .filter(|seq| shown.contains(seq))
+            .collect();
+        Ok((out, query_seqs))
     }
 
     pub(crate) fn wake_scoped(
@@ -1197,7 +1218,7 @@ impl Store {
         decay: &str,
         context: &str,
         thread: Option<&str>,
-    ) -> StoreResult<Value> {
+    ) -> StoreResult<WakeRead> {
         use crate::harness::{attached, profile};
         let tx = self.conn.unchecked_transaction()?;
         let ns = self.namespace();
@@ -1211,7 +1232,7 @@ impl Store {
                 "Thread wake uses the default demand options",
             ));
         }
-        let mut out = if let Some(query) = query
+        let (mut out, query_seqs) = if let Some(query) = query
             .filter(|q| !unattached && !q.is_empty() && default_selection && !threads.is_empty())
         {
             let mut priority = Pack::new(budget, "")?;
@@ -1263,13 +1284,13 @@ impl Store {
             if !models["models"].as_array().unwrap().is_empty() {
                 result["available_models"] = models;
             }
-            result
+            (result, Vec::new())
         } else {
-            let mut result = self.wake_in(&tx, budget, query, decay, context)?;
+            let (mut result, query_seqs) = self.wake_in(&tx, budget, query, decay, context)?;
             if !threads.is_empty() {
                 result["available_threads"] = json!(threads);
             }
-            result
+            (result, query_seqs)
         };
         if unattached {
             out["thread_warning"] = THREAD_WARNING.into();
@@ -1277,7 +1298,10 @@ impl Store {
         if let Some(repo) = repository.filter(|repo| !repo.is_empty()) {
             out["profile"] = profile::profile(&tx, self.profile_owner(), repo)?;
         }
-        Ok(out)
+        Ok(WakeRead {
+            value: out,
+            query_seqs,
+        })
     }
     pub fn consolidate(&mut self, k: usize, seed: i64, epochs: usize) -> StoreResult<Value> {
         self.writable()?;

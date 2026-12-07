@@ -293,14 +293,16 @@ fn run(command: Command, config: StoreConfig) -> StoreResult<Value> {
                     "The repository profile is structured. Use JSON output with --repository.",
                 ));
             }
-            open()?.wake_scoped(
-                budget_chars,
-                query.as_deref(),
-                repository.as_deref(),
-                &demand.demand_decay,
-                &demand.demand_context,
-                thread_id.as_deref(),
-            )
+            open()?
+                .wake_scoped(
+                    budget_chars,
+                    query.as_deref(),
+                    repository.as_deref(),
+                    &demand.demand_decay,
+                    &demand.demand_context,
+                    thread_id.as_deref(),
+                )
+                .map(|wake| wake.value)
         }
         Recall {
             query,

@@ -5,7 +5,14 @@ use crate::{
         profile,
     },
     math::theory,
-    service::{Note, Store},
+    service::{
+        Note, Store,
+        passive::{
+            self, PassiveLabel, QuerySpec, RecallTrace, evidence_seqs, leaf_seqs,
+            project_match_seqs,
+        },
+        recall::WAKE_RANK_LIMIT,
+    },
 };
 use rmcp::model::{JsonObject, Tool};
 use serde::Deserialize;
@@ -246,15 +253,27 @@ fn claim(value: Value) -> StoreResult<Claim> {
     serde_json::from_value(value).map_err(|err| StoreError::invalid(err.to_string()))
 }
 
+pub(super) struct ToolResult {
+    pub value: Value,
+    pub passive: Vec<PassiveLabel>,
+}
+
+fn plain(result: StoreResult<Value>) -> StoreResult<ToolResult> {
+    result.map(|value| ToolResult {
+        value,
+        passive: Vec::new(),
+    })
+}
+
 pub(super) fn execute(
     tool: &Tool,
     supplied: JsonObject,
-    run: impl FnOnce(Call) -> StoreResult<Value>,
-) -> StoreResult<Value> {
+    run: impl FnOnce(Call) -> StoreResult<ToolResult>,
+) -> StoreResult<ToolResult> {
     let name = tool.name.as_ref();
     let arguments = arguments(tool, supplied)?;
     if name == "theory_catalog" {
-        return Ok(theory::catalog());
+        return plain(Ok(theory::catalog()));
     }
     if name == "theory_run" {
         #[derive(Deserialize)]
@@ -265,17 +284,26 @@ pub(super) fn execute(
         }
         let request: TheoryRun = serde_json::from_value(Value::Object(arguments))
             .map_err(|err| StoreError::invalid(err.to_string()))?;
-        return theory::run(&request.family, &request.operation, &request.arguments);
+        return plain(theory::run(
+            &request.family,
+            &request.operation,
+            &request.arguments,
+        ));
     }
     let call: Call = serde_json::from_value(json!({"name":name, "arguments":arguments}))
         .map_err(|err| StoreError::invalid(err.to_string()))?;
     run(call)
 }
 
-pub(super) fn run(call: Call, store: &mut Store, active: Option<&str>) -> StoreResult<Value> {
+pub(super) fn run(
+    call: Call,
+    store: &mut Store,
+    active: Option<&str>,
+    trace: &RecallTrace,
+) -> StoreResult<ToolResult> {
     let reader = ReaderConfig::from_env();
     match call {
-        Call::Profile { repository } => profile::profile(
+        Call::Profile { repository } => plain(profile::profile(
             store.raw_conn(),
             store.profile_owner(),
             repository
@@ -285,15 +313,17 @@ pub(super) fn run(call: Call, store: &mut Store, active: Option<&str>) -> StoreR
                 .ok_or_else(|| {
                     StoreError::invalid("Supply the canonical repository ID for this workspace.")
                 })?,
-        ),
-        Call::ReadFact { key, budget_chars } => store.read_fact(&key, budget_chars),
-        Call::ModelList { limit, after } => store.model_list(limit, &after),
+        )),
+        Call::ReadFact { key, budget_chars } => plain(store.read_fact(&key, budget_chars)),
+        Call::ModelList { limit, after } => plain(store.model_list(limit, &after)),
         Call::ModelCreate {
             name,
             family,
             specification,
-        } => store.model_create(&name, &family, &specification),
-        Call::ModelRead { name, query } => store.model_read(&name, query.map(Value::from).as_ref()),
+        } => plain(store.model_create(&name, &family, &specification)),
+        Call::ModelRead { name, query } => {
+            plain(store.model_read(&name, query.map(Value::from).as_ref()))
+        }
         Call::ModelAdvance {
             name,
             expected_version,
@@ -304,7 +334,7 @@ pub(super) fn run(call: Call, store: &mut Store, active: Option<&str>) -> StoreR
                     "event must be an integer or string accepted by the stored model",
                 ));
             }
-            store.model_advance(&name, expected_version, &input)
+            plain(store.model_advance(&name, expected_version, &input))
         }
         Call::ModelAdvanceBatch {
             name,
@@ -316,9 +346,9 @@ pub(super) fn run(call: Call, store: &mut Store, active: Option<&str>) -> StoreR
                     "events must contain 1 to 100000 integer or string events",
                 ));
             }
-            store.model_advance_batch(&name, expected_version, &events)
+            plain(store.model_advance_batch(&name, expected_version, &events))
         }
-        Call::Note(n) | Call::Fact(n) => store.note(&Note {
+        Call::Note(n) | Call::Fact(n) => plain(store.note(&Note {
             text: n.text,
             kind: n.kind,
             key: n.key,
@@ -327,12 +357,12 @@ pub(super) fn run(call: Call, store: &mut Store, active: Option<&str>) -> StoreR
             pin: n.pin,
             event_time: n.event_time,
             idempotency_key: n.idempotency_key,
-        }),
+        })),
         Call::Lookup {
             keys,
             max_reads,
             revision,
-        } => store.lookup(&keys, max_reads, revision),
+        } => plain(store.lookup(&keys, max_reads, revision)),
         Call::Verify {
             claims,
             max_reads,
@@ -342,7 +372,9 @@ pub(super) fn run(call: Call, store: &mut Store, active: Option<&str>) -> StoreR
                 .into_iter()
                 .map(claim)
                 .collect::<StoreResult<Vec<_>>>()?;
-            store.verify(&claims, max_reads, revision)
+            let value = store.verify(&claims, max_reads, revision)?;
+            let passive = passive::follow_up(store, trace, &evidence_seqs(&value));
+            Ok(ToolResult { value, passive })
         }
         Call::Recall {
             query,
@@ -353,24 +385,42 @@ pub(super) fn run(call: Call, store: &mut Store, active: Option<&str>) -> StoreR
             demand_decay,
             demand_context,
             thread_id,
-        } => store.recall_scoped(
-            crate::service::recall::Ranking {
-                query: &query,
-                limit,
-                mode: &mode,
-                history: include_superseded,
-            },
-            budget_chars,
-            &demand_decay,
-            &demand_context,
-            thread_id.as_deref(),
-        ),
+        } => {
+            let value = store.recall_scoped(
+                crate::service::recall::Ranking {
+                    query: &query,
+                    limit,
+                    mode: &mode,
+                    history: include_superseded,
+                },
+                budget_chars,
+                &demand_decay,
+                &demand_context,
+                thread_id.as_deref(),
+            )?;
+            trace.remember(
+                store,
+                QuerySpec {
+                    query,
+                    limit,
+                    budget_chars,
+                    history: include_superseded,
+                    demand_decay,
+                    demand_context,
+                    seqs: project_match_seqs(&value["matches"]),
+                },
+            );
+            Ok(ToolResult {
+                value,
+                passive: Vec::new(),
+            })
+        }
         Call::TaskStatus {
             thread_id,
             query,
             limit,
             budget_chars,
-        } => attached::task_status(
+        } => plain(attached::task_status(
             store.raw_conn(),
             store.namespace(),
             &thread_id,
@@ -378,13 +428,13 @@ pub(super) fn run(call: Call, store: &mut Store, active: Option<&str>) -> StoreR
             limit,
             budget_chars,
             &reader,
-        ),
+        )),
         Call::ReadTaskSource {
             thread_id,
             item_id,
             offset,
             budget_chars,
-        } => attached::read_task_source(
+        } => plain(attached::read_task_source(
             store.raw_conn(),
             store.namespace(),
             &thread_id,
@@ -392,7 +442,7 @@ pub(super) fn run(call: Call, store: &mut Store, active: Option<&str>) -> StoreR
             offset,
             budget_chars,
             &reader,
-        ),
+        )),
         Call::RecordTaskCheck {
             thread_id,
             item_id,
@@ -401,7 +451,7 @@ pub(super) fn run(call: Call, store: &mut Store, active: Option<&str>) -> StoreR
             next_check,
         } => {
             let ns = store.namespace().to_string();
-            attached::record_task_check(
+            plain(attached::record_task_check(
                 store.raw_conn_mut(),
                 &ns,
                 &thread_id,
@@ -410,7 +460,7 @@ pub(super) fn run(call: Call, store: &mut Store, active: Option<&str>) -> StoreR
                 blocker.as_deref(),
                 next_check.as_deref(),
                 &reader,
-            )
+            ))
         }
         Call::LearnRecall {
             query,
@@ -421,7 +471,7 @@ pub(super) fn run(call: Call, store: &mut Store, active: Option<&str>) -> StoreR
             include_superseded,
             demand_decay,
             demand_context,
-        } => store.learn_recall_with_demand(
+        } => plain(store.learn_recall_with_demand(
             &query,
             relevant_seq,
             &observation_id,
@@ -430,7 +480,7 @@ pub(super) fn run(call: Call, store: &mut Store, active: Option<&str>) -> StoreR
             include_superseded,
             &demand_decay,
             &demand_context,
-        ),
+        )),
         Call::Wake {
             budget_chars,
             query,
@@ -438,23 +488,48 @@ pub(super) fn run(call: Call, store: &mut Store, active: Option<&str>) -> StoreR
             demand_decay,
             demand_context,
             thread_id,
-        } => store.wake_scoped(
-            budget_chars,
-            query.as_deref(),
-            repository.as_deref().filter(|s| !s.is_empty()).or(active),
-            &demand_decay,
-            &demand_context,
-            thread_id.as_deref(),
-        ),
-        Call::Nap { limit } => store.nap(limit),
+        } => {
+            let supplied = query.clone();
+            let wake = store.wake_scoped(
+                budget_chars,
+                query.as_deref(),
+                repository.as_deref().filter(|s| !s.is_empty()).or(active),
+                &demand_decay,
+                &demand_context,
+                thread_id.as_deref(),
+            )?;
+            if let Some(query) = supplied.filter(|text| !text.trim().is_empty()) {
+                trace.remember(
+                    store,
+                    QuerySpec {
+                        query,
+                        limit: WAKE_RANK_LIMIT,
+                        budget_chars,
+                        history: false,
+                        demand_decay,
+                        demand_context,
+                        seqs: wake.query_seqs,
+                    },
+                );
+            }
+            Ok(ToolResult {
+                value: wake.value,
+                passive: Vec::new(),
+            })
+        }
+        Call::Nap { limit } => plain(store.nap(limit)),
         Call::Merge {
             lo,
             hi,
             summary,
             expected_digest,
-        } => store.merge(lo, hi, &summary, expected_digest.as_deref()),
-        Call::Zoom { lo, hi } => store.zoom(lo, hi),
-        Call::Consolidate { k, seed, epochs } => store.consolidate(k, seed, epochs),
-        Call::Stats {} => store.committed_stats(),
+        } => plain(store.merge(lo, hi, &summary, expected_digest.as_deref())),
+        Call::Zoom { lo, hi } => {
+            let value = store.zoom(lo, hi)?;
+            let passive = passive::follow_up(store, trace, &leaf_seqs(&value));
+            Ok(ToolResult { value, passive })
+        }
+        Call::Consolidate { k, seed, epochs } => plain(store.consolidate(k, seed, epochs)),
+        Call::Stats {} => plain(store.committed_stats()),
     }
 }
