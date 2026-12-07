@@ -119,6 +119,14 @@ An event ID identifies a row in the database. A sequence number identifies an ad
   `scrub` after it closes. Copies outside this database file are out of reach.
 - `consolidate(k=8,seed=0,epochs=3)`: trains a prototype index from an active source
   snapshot and returns stats/certificates. Publication uses a source-revision check.
+- `metric_refresh_due(policy)` and `refresh_metric_snapshot(policy, cancelled)`: decide
+  from the committed snapshot row whether `consolidate` with the defaults is due, and
+  run it. The default `RefreshPolicy` makes a snapshot due after 32 source-state
+  changes, or once it is 600 seconds old and at least one change behind. A namespace
+  without a snapshot counts its age from its first source. A resident MCP server checks after request
+  activity, at most every 10 seconds, and rebuilds on its own connection without
+  holding the writer lane. Read-only, in-memory and profile-only servers never rebuild.
+  A rebuild that loses a race to a newer write publishes nothing and is retried.
 - `stats()`: counts, feature fingerprint, storage/index status and explicit limits.
   `last_write_at` is the creation time of the newest source. `auto_sources` counts
   sources tagged `auto`, which the harness saved without an agent's call. `reads` holds

@@ -66,6 +66,18 @@ impl Database {
         }
     }
 
+    /// Whether a request has opened the database. Background work never creates it.
+    pub fn initialized(&self) -> bool {
+        self.connections
+            .lock()
+            .expect("connection pool")
+            .initialized
+    }
+
+    pub fn config(&self) -> &StoreConfig {
+        &self.config
+    }
+
     pub fn in_memory(&self) -> bool {
         self.config.mode == OpenMode::InMemory || self.config.path == Path::new(":memory:")
     }

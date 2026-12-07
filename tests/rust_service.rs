@@ -1282,3 +1282,137 @@ fn wake_seeks_over_enclosed_leaves_and_prefers_the_widest_summary() {
     assert_eq!(items[8]["text"], "wide");
     assert_eq!(packet["truncated"], false);
 }
+
+mod metric_refresh {
+    use super::*;
+    use std::cell::{Cell, RefCell};
+    use taskmem::service::{
+        OpenMode,
+        refresh::{RefreshOutcome, RefreshPolicy},
+    };
+
+    thread_local!(static NOW: Cell<f64> = const { Cell::new(1_000_000.) });
+    fn clock() -> f64 {
+        NOW.with(Cell::get)
+    }
+    fn advance(seconds: f64) {
+        NOW.with(|now| now.set(now.get() + seconds));
+    }
+    fn open(db: &std::path::Path) -> Store {
+        Store::open_with_clock(StoreConfig::new(db, "synthetic"), clock).unwrap()
+    }
+    fn write(s: &mut Store, n: usize) {
+        for _ in 0..n {
+            advance(1.);
+            s.note(&note("synthetic refresh evidence")).unwrap();
+        }
+    }
+    const POLICY: RefreshPolicy = RefreshPolicy {
+        max_pending_changes: 32,
+        max_dirty_seconds: 600.,
+    };
+    fn never() -> bool {
+        false
+    }
+
+    #[test]
+    fn change_threshold_and_dirty_age_govern_rebuilds() {
+        let dir = tempdir().unwrap();
+        let mut s = open(&dir.path().join("store.db"));
+        assert!(!s.metric_refresh_due(&POLICY).unwrap(), "empty namespace");
+        assert_eq!(
+            s.refresh_metric_snapshot(&POLICY, &never).unwrap(),
+            RefreshOutcome::NotDue
+        );
+        // A missing snapshot obeys the same thresholds as a stale one.
+        write(&mut s, 31);
+        assert!(!s.metric_refresh_due(&POLICY).unwrap());
+        write(&mut s, 1);
+        assert!(s.metric_refresh_due(&POLICY).unwrap());
+        assert_eq!(
+            s.refresh_metric_snapshot(&POLICY, &never).unwrap(),
+            RefreshOutcome::Published {
+                source_revision: 31
+            }
+        );
+        assert_eq!(s.stats().unwrap()["index_status"], "fresh");
+        let metric = s
+            .recall("synthetic evidence", 4, 6000, "metric", false)
+            .unwrap();
+        assert_eq!(metric["retrieval"]["index_status"], "fresh");
+        assert!(!s.metric_refresh_due(&POLICY).unwrap(), "fresh snapshot");
+
+        // One more change waits for the dirty age, measured from the snapshot.
+        write(&mut s, 1);
+        assert_eq!(s.stats().unwrap()["index_status"], "stale");
+        advance(598.);
+        assert!(!s.metric_refresh_due(&POLICY).unwrap());
+        advance(1.);
+        assert!(s.metric_refresh_due(&POLICY).unwrap());
+        assert_eq!(
+            s.refresh_metric_snapshot(&POLICY, &never).unwrap(),
+            RefreshOutcome::Published {
+                source_revision: 32
+            }
+        );
+        // Without new changes the snapshot never ages into a rebuild.
+        advance(86_400.);
+        assert!(!s.metric_refresh_due(&POLICY).unwrap());
+    }
+
+    #[test]
+    fn a_small_namespace_without_snapshot_is_built_once_it_ages() {
+        let dir = tempdir().unwrap();
+        let mut s = open(&dir.path().join("store.db"));
+        write(&mut s, 3);
+        advance(597.);
+        assert!(!s.metric_refresh_due(&POLICY).unwrap());
+        advance(1.);
+        assert!(s.metric_refresh_due(&POLICY).unwrap());
+        s.refresh_metric_snapshot(&POLICY, &never).unwrap();
+        assert_eq!(s.stats().unwrap()["index_status"], "fresh");
+    }
+
+    #[test]
+    fn read_only_cancelled_and_superseded_builds_publish_nothing() {
+        let dir = tempdir().unwrap();
+        let db = dir.path().join("store.db");
+        let mut s = open(&db);
+        write(&mut s, 40);
+
+        let mut config = StoreConfig::new(&db, "synthetic");
+        config.mode = OpenMode::ReadOnlyExisting;
+        let mut reader = Store::open_with_clock(config, clock).unwrap();
+        assert!(reader.metric_refresh_due(&POLICY).unwrap());
+        assert_eq!(
+            reader.refresh_metric_snapshot(&POLICY, &never).unwrap(),
+            RefreshOutcome::ReadOnly
+        );
+
+        let cancelled = s.refresh_metric_snapshot(&POLICY, &|| true).unwrap_err();
+        assert_eq!(cancelled.class, ErrorClass::DeadlineExceeded);
+        assert_eq!(s.stats().unwrap()["index_status"], "absent");
+
+        // Another writer commits while the build trains without a transaction.
+        let other = RefCell::new(open(&db));
+        let concurrent = || {
+            if other.borrow().stats().unwrap()["source_count"] == 40 {
+                other
+                    .borrow_mut()
+                    .note(&note("synthetic concurrent write"))
+                    .unwrap();
+            }
+            false
+        };
+        assert_eq!(
+            s.refresh_metric_snapshot(&POLICY, &concurrent).unwrap(),
+            RefreshOutcome::Superseded
+        );
+        assert_eq!(s.stats().unwrap()["index_status"], "absent");
+        assert!(s.metric_refresh_due(&POLICY).unwrap());
+        assert!(matches!(
+            s.refresh_metric_snapshot(&POLICY, &never).unwrap(),
+            RefreshOutcome::Published { .. }
+        ));
+    }
+}
