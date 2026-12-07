@@ -1139,6 +1139,9 @@ fn document_cache_keeps_alternating_namespaces_and_history_views() {
         let mut writer = Store::open(StoreConfig::new(&path, namespace)).unwrap();
         writer.note(&note(namespace)).unwrap();
     }
+    // Keep this database's RecallCache alive across reopen checks so parallel tests
+    // opening other temp databases cannot evict it from the process-wide 4-slot pool.
+    let _keep_alive = Store::open_read_only(&path, "a").unwrap();
     for (namespace, history, hit) in [
         ("a", false, false),
         ("b", false, false),
