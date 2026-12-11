@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "pins": [
+    {
+      "id": "evidence-revise-redacted-rejected",
+      "kind": "property",
+      "file": "crates/taskmem-tear-host/Cargo.toml",
+      "test": "evidence_lifecycle",
+      "token": "tpbt1_VFBCVAEBsxiADk5zZUMDAAAFAAMAAgAABAAABAACAAADAwABAAAGBwABAAEAAQAAAQAABQcAAgABAAAEAAEAAAIAjF3Bdw",
+      "title": "revising a redacted keyed fact fails closed without resurrecting the source"
+    },
+    {
+      "id": "evidence-fact-dedup-without-idempotency-key",
+      "kind": "property",
+      "file": "crates/taskmem-tear-host/Cargo.toml",
+      "test": "evidence_lifecycle",
+      "token": "tpbt1_VFBCVAEBsxiADk5zZUMCAAAFAAMAAgAABAAABAACAAADAwABAAAABwADAAIAAAQAAAQAAgAAAwMAAQDxnEc_",
+      "title": "admitting an identical current keyed fact without an idempotency key deduplicates"
+    },
+    {
+      "id": "metric-index-revise-drops-snapshot",
+      "kind": "property",
+      "file": "crates/taskmem-tear-host/Cargo.toml",
+      "test": "metric_index_lifecycle",
+      "token": "tpbt1_VFBCVAEBsxiADk5zZUMEAAACAAEBBgABAAABAAAEBQACAAQAAAgAAQAAAgAAAgYAAgABAAAGAAEAAAIAAAEFAAIABgAABAABAAACAAfuLIM",
+      "title": "revising a source drops the TMIDX001 snapshot and falls back to exact metric scan"
+    },
+    {
+      "id": "wake-demand-superseded-feedback-rejected",
+      "kind": "property",
+      "file": "crates/taskmem-tear-host/Cargo.toml",
+      "test": "wake_demand_lifecycle",
+      "token": "tpbt1_VFBCVAEBsxiADk5zZUMDAAAEAAIABAAAAgABAAACAAAABQACAAQAAQIAAQAAAgAABAUAAgAEAAACAAEAAAIAPtTD2A",
+      "title": "learn_recall rejects a superseded fact target when include_superseded is false"
+    }
+  ]
+}

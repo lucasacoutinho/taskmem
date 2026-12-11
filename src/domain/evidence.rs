@@ -67,7 +67,7 @@ pub struct ReadBudget(pub usize);
 
 impl ReadBudget {
     pub fn new(max_reads: usize) -> StoreResult<Self> {
-        if max_reads > MAX_READS {
+        if !taskmem_scalar::read_budget_allowed(max_reads as u64) {
             return Err(StoreError::invalid(format!(
                 "max_reads must be an integer between 0 and {MAX_READS}"
             )));

@@ -50,15 +50,18 @@ pub fn receipt(request: Option<&str>) -> StoreResult<[u8; 12]> {
     Ok(bytes)
 }
 fn width(bits: u32) -> StoreResult<usize> {
-    if bits > 256 {
+    let bytes = taskmem_scalar::arena_payload_bytes(bits);
+    if bytes == taskmem_scalar::ARENA_INVALID_WIDTH {
         return Err(StoreError::invalid("arena payload exceeds 256 bits"));
     }
-    Ok(bits.div_ceil(8) as usize)
+    Ok(usize::from(bytes))
 }
 fn valid_payload(bits: u32, payload: &[u8]) -> bool {
-    bits <= 256
-        && payload.len() == bits.div_ceil(8) as usize
-        && (bits.is_multiple_of(8) || payload[0] >> (bits % 8) == 0)
+    taskmem_scalar::arena_payload_shape_valid(
+        bits,
+        payload.len() as u64,
+        payload.first().copied().unwrap_or(0),
+    )
 }
 pub fn encode(bits: u32, slot: &Slot) -> StoreResult<[u8; HALF_SIZE]> {
     if !valid_payload(bits, &slot.payload) {
@@ -66,64 +69,88 @@ pub fn encode(bits: u32, slot: &Slot) -> StoreResult<[u8; HALF_SIZE]> {
             "arena payload does not match its width",
         ));
     }
+    let body =
+        taskmem_core::arena::encode_slot_body(bits, slot.generation, &slot.payload, &slot.receipt)
+            .ok_or_else(|| StoreError::invalid("arena payload does not match its width"))?;
     let mut raw = [0; HALF_SIZE];
-    raw[..8].copy_from_slice(&slot.generation.to_le_bytes());
-    raw[8..12].copy_from_slice(&bits.to_le_bytes());
-    raw[12..16].copy_from_slice(&1u32.to_le_bytes());
-    raw[48 - slot.payload.len()..48].copy_from_slice(&slot.payload);
-    raw[48..60].copy_from_slice(&slot.receipt);
-    let checksum = crc32c::crc32c(&raw[..60]);
+    raw[..60].copy_from_slice(&body);
+    let checksum = crc32c::crc32c(&body);
     raw[60..].copy_from_slice(&checksum.to_le_bytes());
     Ok(raw)
 }
 pub fn decode(bits: u32, raw: &[u8]) -> Option<Slot> {
-    let size = width(bits).ok()?;
-    if raw.len() != 64
-        || raw[60..] != crc32c::crc32c(&raw[..60]).to_le_bytes()
-        || raw[8..12] != bits.to_le_bytes()
-        || raw[12..16] != 1u32.to_le_bytes()
-        || raw[16..48 - size].iter().any(|&x| x != 0)
-    {
+    width(bits).ok()?;
+    if raw.len() != HALF_SIZE || raw[60..] != crc32c::crc32c(&raw[..60]).to_le_bytes() {
         return None;
     }
-    let payload = &raw[48 - size..48];
-    if !valid_payload(bits, payload) {
-        return None;
-    }
+    let body: &[u8; 60] = raw[..60].try_into().ok()?;
+    let decoded = taskmem_core::arena::decode_slot_body(bits, body)?;
     Some(Slot {
-        generation: u64::from_le_bytes(raw[..8].try_into().ok()?),
-        payload: payload.into(),
-        receipt: raw[48..60].try_into().ok()?,
+        generation: decoded.generation,
+        payload: decoded.payload,
+        receipt: decoded.receipt,
     })
 }
 pub fn select(bits: u32, record: &[u8]) -> StoreResult<Selected> {
     width(bits)?;
-    let mut best: Option<Selected> = None;
-    for (half, bytes) in record.chunks_exact(64).take(2).enumerate() {
-        if let Some(slot) = decode(bits, bytes) {
-            if let Some(existing) = &best {
-                if slot.generation == existing.slot.generation && slot != existing.slot {
-                    return Err(StoreError::record(
-                        "conflicting register arena slots at the same version",
-                    ));
-                }
-                if slot.generation <= existing.slot.generation {
-                    continue;
-                }
-            }
-            best = Some(Selected {
-                half,
-                slot,
-                raw: bytes.try_into().unwrap(),
-            });
+    let mut halves = record.chunks_exact(64).take(2);
+    let raw0 = halves.next();
+    let raw1 = halves.next();
+    let slot0 = raw0.and_then(|bytes| decode(bits, bytes));
+    let slot1 = raw1.and_then(|bytes| decode(bits, bytes));
+    let core0 = slot0.as_ref().map(|slot| taskmem_core::arena::ArenaSlot {
+        generation: slot.generation,
+        bits,
+        payload: slot.payload.clone(),
+        receipt: slot.receipt,
+    });
+    let core1 = slot1.as_ref().map(|slot| taskmem_core::arena::ArenaSlot {
+        generation: slot.generation,
+        bits,
+        payload: slot.payload.clone(),
+        receipt: slot.receipt,
+    });
+    let (v0, g0) = slot0
+        .as_ref()
+        .map_or((false, 0), |slot| (true, slot.generation));
+    let (v1, g1) = slot1
+        .as_ref()
+        .map_or((false, 0), |slot| (true, slot.generation));
+    let eq = slot0.is_some() && slot0 == slot1;
+    let scalar_choice = taskmem_scalar::arena_choose_half(v0, g0, v1, g1, eq);
+    let core_choice = taskmem_core::arena::select_record_half(core0.as_ref(), core1.as_ref());
+    debug_assert_eq!(
+        scalar_choice,
+        match core_choice {
+            taskmem_core::arena::HalfSelection::None => taskmem_scalar::HALF_NONE,
+            taskmem_core::arena::HalfSelection::Half0 => taskmem_scalar::HALF_ZERO,
+            taskmem_core::arena::HalfSelection::Half1 => taskmem_scalar::HALF_ONE,
+            taskmem_core::arena::HalfSelection::Conflict => taskmem_scalar::HALF_CONFLICT,
+        }
+    );
+    match core_choice {
+        taskmem_core::arena::HalfSelection::Half0 => Ok(Selected {
+            half: 0,
+            slot: slot0.unwrap(),
+            raw: raw0.unwrap().try_into().unwrap(),
+        }),
+        taskmem_core::arena::HalfSelection::Half1 => Ok(Selected {
+            half: 1,
+            slot: slot1.unwrap(),
+            raw: raw1.unwrap().try_into().unwrap(),
+        }),
+        taskmem_core::arena::HalfSelection::Conflict => Err(StoreError::record(
+            "conflicting register arena slots at the same version",
+        )),
+        taskmem_core::arena::HalfSelection::None => {
+            Err(StoreError::record("no valid register arena slot"))
         }
     }
-    best.ok_or_else(|| StoreError::record("no valid register arena slot"))
 }
 
 fn offset(index: u64) -> StoreResult<u64> {
     // pread/pwrite use signed file offsets even on 64-bit Unix.
-    if index > (i64::MAX as u64 - 127) / 128 {
+    if !taskmem_scalar::arena_slot_offset_valid(index) {
         return Err(StoreError::record("arena slot offset overflow"));
     }
     Ok(index * 128)

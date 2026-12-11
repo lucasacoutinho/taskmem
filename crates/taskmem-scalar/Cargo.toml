@@ -1,0 +1,10 @@
+[package]
+name = "taskmem-scalar"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.97.1"
+license = "MIT"
+description = "Zero-dependency scalar decision kernels for TaskMem, formally verified with Anneal"
+
+[lints]
+workspace = true

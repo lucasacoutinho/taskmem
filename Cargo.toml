@@ -1,3 +1,24 @@
+[workspace]
+resolver = "2"
+members = [
+    ".",
+    "crates/taskmem-scalar",
+    "crates/taskmem-core",
+    "crates/taskmem-ephyra",
+    "crates/taskmem-tear-host",
+]
+default-members = [
+    ".",
+    "crates/taskmem-scalar",
+    "crates/taskmem-core",
+]
+
+[workspace.lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = [
+    "cfg(verus_only)",
+    "cfg(verus_keep_ghost)",
+] }
+
 [package]
 name = "taskmem"
 version = "1.0.0"
@@ -24,6 +45,8 @@ default = []
 failpoints = []
 
 [dependencies]
+taskmem-scalar = { path = "crates/taskmem-scalar", version = "=1.0.0" }
+taskmem-core = { path = "crates/taskmem-core", version = "=1.0.0" }
 rmcp = { version = "=3.5.1", default-features = false, features = ["server", "transport-io"] }
 tokio = { version = "=1.54.1", features = ["io-util", "macros", "rt", "sync", "time"] }
 schemars = "=1.2.3"
@@ -31,8 +54,8 @@ thiserror = "=2.0.21"
 hex = "=0.4.3"
 rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled", "backup", "hooks", "limits", "fallible_uint"] }
 clap = { version = "=4.5.53", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
-serde = { version = "=1.0.228", features = ["derive"] }
-serde_json = { version = "=1.0.145", features = ["arbitrary_precision", "float_roundtrip"] }
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = { version = "=1.0.154", features = ["arbitrary_precision", "float_roundtrip", "raw_value"] }
 sha2 = "=0.10.9"
 blake2b_simd = "=1.0.4"
 crc32c = "=0.6.8"
@@ -58,3 +81,6 @@ windows-sys = { version = "=0.61.2", features = [
 strip = "symbols"
 lto = "thin"
 codegen-units = 1
+
+[lints]
+workspace = true

@@ -55,19 +55,26 @@ impl<'a> ReadView<'a> {
             .checked_add(edit_count(i64::MAX)?)
             .ok_or_else(|| StoreError::record("revision overflow"))?;
         let chosen = revision.map_or(latest, |r| r.0);
-        if chosen < -1 {
-            return Err(StoreError::invalid("revision is below -1"));
+        match taskmem_scalar::revision_pin_status(chosen, latest, false) {
+            taskmem_scalar::REV_INVALID_BELOW_EMPTY => {
+                return Err(StoreError::invalid("revision is below -1"));
+            }
+            taskmem_scalar::REV_STALE_FUTURE => {
+                return Err(StoreError::stale_revision(
+                    "revision is newer than the source revision in this namespace",
+                ));
+            }
+            _ => {}
         }
-        if chosen > latest {
-            return Err(StoreError::stale_revision(
-                "revision is newer than the source revision in this namespace",
-            ));
+        let edits_at_chosen = edit_count(chosen)?;
+        if !taskmem_scalar::revision_source_limit_valid(chosen, edits_at_chosen) {
+            return Err(StoreError::record("invalid edit count"));
         }
-        let limit = chosen
-            .checked_sub(edit_count(chosen)?)
-            .ok_or_else(|| StoreError::record("invalid edit count"))?;
+        let limit = chosen - edits_at_chosen;
         let invalidated:bool=tx.query_row("SELECT EXISTS(SELECT 1 FROM fact_edits WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND revision>? AND source_seq<=?)",params![ns,chosen,limit],|r|r.get(0))?;
-        if invalidated {
+        if taskmem_scalar::revision_pin_status(chosen, latest, invalidated)
+            == taskmem_scalar::REV_STALE_EDITED
+        {
             return Err(StoreError::stale_revision(
                 "revision invalidated by in-place fact edit; request the current revision",
             ));
@@ -137,24 +144,18 @@ impl<'a> ReadView<'a> {
         if keys.len() > MAX_QUERY_ITEMS {
             return Err(StoreError::invalid("too many keys"));
         }
-        let mut seen = HashSet::new();
-        let mut evidence = Vec::new();
-        let mut answer = BTreeMap::new();
-        let mut unresolved_keys = Vec::new();
         for key in keys {
             validate_key(key)?;
-            if !seen.insert(key) {
-                continue;
-            }
-            if evidence.len() >= budget.0 {
-                unresolved_keys.push(key.clone());
-                continue;
-            }
-            let result = self.probe(key)?;
-            answer.insert(key.clone(), result.value.clone());
+        }
+        let (probed_keys, unresolved_keys, complete) =
+            taskmem_core::evidence::plan_lookup_keys(keys, budget.0);
+        let mut evidence = Vec::with_capacity(probed_keys.len());
+        let mut answer = BTreeMap::new();
+        for key in probed_keys {
+            let result = self.probe(&key)?;
+            answer.insert(key, result.value.clone());
             evidence.push(result);
         }
-        let complete = unresolved_keys.is_empty();
         Ok(Lookup {
             info: self.info(budget, evidence.len()),
             status: if complete { "complete" } else { "partial" },

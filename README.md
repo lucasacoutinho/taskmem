@@ -14,11 +14,14 @@ TaskMem keeps an agent's evidence in a local SQLite database with versioned keye
 | Path | Contents |
 | --- | --- |
 | `src/` | Rust library and two binaries: `taskmem` (CLI + MCP stdio server + skill installer) and `taskmem-harness` (host hooks, scoped profiles, attached lcode threads). |
+| `crates/` | Workspace verification crates: `taskmem-scalar` (Anneal `#![no_std]` kernel), `taskmem-core` (Verus-verified core algorithms), `taskmem-ephyra` (Ephyra coverage-guided properties), and `taskmem-tear-host` (Tear stateful simulations). |
+| `proofs/anneal/` | Lean 4 specification and proof (`Spec.lean`, `Proof.lean`) verifying `taskmem-scalar` through `cargo-anneal`. |
 | `manuscript/` | One unified Lake project holding the paper (`manuscript/paper/`), all Lean 4 proofs (`CausalMemory`, `TaskMemManuscript`, `TaskMemBounded`), axiom audits, and the `interpret`, `profile`, and `bounded` executables. |
 | `assets/skills/taskmem/` | Portable TaskMem agent skill published by `taskmem skills install`. |
 | `docs/` | Architecture, API and revision contracts, theory mapping, operations reference, and host guides. |
 | `integrations/` | Example Codex MCP config and Oh My Pi host extension. |
-| `scripts/` | Reversible local installer (`scripts/install.sh`). |
+| `scripts/` | Reversible local installer (`scripts/install.sh`) and Tear replay pin checker (`scripts/check-tear-pins.py`). |
+| `tear.pins.json` | Pinned Tear regression replay tokens verified on double replay in CI. |
 | `tests/` | Standalone Rust unit, integration, crash-recovery, proof-correspondence, and register-refinement suites. |
 | `.local/benchmarks/`, `benchmarks/` | Git-ignored local benchmark drivers, corpora, raw measurements, and acceptance receipts. |
 
@@ -137,9 +140,20 @@ Host hook installation and attached lcode conversation evidence are handled by `
 ```sh
 cargo fmt --all -- --check
 cargo clippy --locked --offline --workspace --all-targets -- -D warnings
-cargo test --offline --locked --workspace
+cargo test --offline --locked --workspace --exclude taskmem-ephyra
 cargo test --offline --locked --release --features failpoints --test recovery
 RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps
+```
+
+Rust verification stack (Anneal, Verus, Ephyra, Tear):
+
+```sh
+cargo anneal verify --manifest-path crates/taskmem-scalar/Cargo.toml --proof-dir proofs/anneal --receipt-out proofs/anneal/receipt.json
+RUSTUP_TOOLCHAIN=1.100.1 cargo verus verify -p taskmem-core
+ephyra check -- -p taskmem-ephyra --features coverage
+ephyra test -p taskmem-ephyra --features coverage
+python3 scripts/check-tear-pins.py
+tear test crates/taskmem-tear-host --runs 100
 ```
 
 Lean proofs and manuscript (see [manuscript/README.md](manuscript/README.md)):

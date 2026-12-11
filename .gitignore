@@ -1,6 +1,10 @@
 /target/
 /benchmarks/
 /.local/benchmarks/
+/.ephyra/
+/proofs/anneal/.artifacts/
+/proofs/anneal/receipt.json
+*.profraw
 *.sqlite3
 *.sqlite3-*
 *.db

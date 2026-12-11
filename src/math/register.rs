@@ -348,56 +348,29 @@ fn normalize_numbers(value: &mut Value) -> StoreResult<()> {
 }
 
 /// A fixed-width bit register shifted in place; the newest bit is bit zero.
-struct Shift {
-    limbs: Vec<u64>,
-    width: u32,
-}
+struct Shift(taskmem_core::shift::BitShiftRegister);
 
 impl Shift {
     /// The low `width` bits of `value`.
     fn new(value: &BigUint, width: u32) -> Self {
-        let count = width.div_ceil(64) as usize;
-        let mut limbs = value.to_u64_digits();
-        limbs.resize(count, 0);
-        let mut shift = Self { limbs, width };
-        shift.mask();
-        shift
-    }
-
-    fn mask(&mut self) {
-        let rem = self.width % 64;
-        if rem != 0
-            && let Some(last) = self.limbs.last_mut()
-        {
-            *last &= (1u64 << rem) - 1;
-        }
+        let digits = value.to_u64_digits();
+        Self(taskmem_core::shift::BitShiftRegister::new(&digits, width))
     }
 
     /// Bit `width - 1`, the bit that the next push drops.
     fn top(&self) -> bool {
-        if self.width == 0 {
-            return false;
-        }
-        let index = self.width - 1;
-        self.limbs
-            .get((index / 64) as usize)
-            .is_some_and(|limb| (limb >> (index % 64)) & 1 == 1)
+        self.0.top()
     }
 
     /// `((value << 1) | bit) & ((1 << width) - 1)`
     fn push(&mut self, bit: bool) {
-        let mut carry = u64::from(bit);
-        for limb in &mut self.limbs {
-            let next = *limb >> 63;
-            *limb = (*limb << 1) | carry;
-            carry = next;
-        }
-        self.mask();
+        self.0.push(bit);
     }
 
     fn value(&self) -> BigUint {
         let bytes: Vec<u8> = self
-            .limbs
+            .0
+            .limbs()
             .iter()
             .flat_map(|limb| limb.to_le_bytes())
             .collect();

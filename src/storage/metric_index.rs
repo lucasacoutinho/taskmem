@@ -32,7 +32,11 @@ fn mul(a: usize, b: usize) -> StoreResult<usize> {
     a.checked_mul(b).ok_or_else(invalid)
 }
 fn align(a: usize) -> StoreResult<usize> {
-    Ok(add(a, 63)? & !63)
+    let a_u64 = a as u64;
+    if !taskmem_scalar::align64_valid(a_u64) {
+        return Err(invalid());
+    }
+    usize::try_from(taskmem_scalar::align64_rounded(a_u64)).map_err(|_| invalid())
 }
 fn count(a: u64) -> StoreResult<usize> {
     usize::try_from(a).map_err(|_| invalid())

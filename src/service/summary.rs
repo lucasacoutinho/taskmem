@@ -25,8 +25,7 @@ fn interval(c: &Connection, ns: &str, lo: i64, hi: i64, dyadic: bool) -> StoreRe
     Ok(())
 }
 fn aligned_block(lo: i64, hi: i64) -> bool {
-    let width = (hi - lo) as u64 + 1;
-    width >= 2 && width.is_power_of_two() && (lo as u64).is_multiple_of(width)
+    taskmem_scalar::dyadic_aligned_block(lo, hi)
 }
 pub(crate) fn node(c: &Connection, ns: &str, lo: i64, hi: i64) -> StoreResult<Value> {
     if lo == hi {
@@ -60,7 +59,7 @@ pub(crate) fn node(c: &Connection, ns: &str, lo: i64, hi: i64) -> StoreResult<Va
     })
 }
 fn children(c: &Connection, ns: &str, lo: i64, hi: i64) -> StoreResult<[Value; 2]> {
-    let mid = lo + (hi - lo) / 2;
+    let mid = taskmem_scalar::dyadic_midpoint(lo, hi);
     Ok([node(c, ns, lo, mid)?, node(c, ns, mid + 1, hi)?])
 }
 fn merge_input(c: &Connection, ns: &str, lo: i64, hi: i64) -> StoreResult<Value> {
@@ -87,26 +86,54 @@ impl Store {
         let count = events::namespace_state(&c, &self.namespace)?.revision as i128 + 1;
         let known = c
             .prepare("SELECT lo,hi FROM summaries WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?)")?
-            .query_map([&self.namespace], |r| Ok((r.get(0)?, r.get(1)?)))?
-            .collect::<Result<HashSet<(i64, i64)>, _>>()?;
-        let mut tasks = vec![];
-        let mut width = 2i128;
-        while width <= count && tasks.len() < limit {
-            let mut start = 0;
-            while start + width <= count && tasks.len() < limit {
-                let (lo, hi, mid) = (
-                    start as i64,
-                    (start + width - 1) as i64,
-                    (start + width / 2 - 1) as i64,
-                );
-                if !known.contains(&(lo, hi))
-                    && (width == 2 || known.contains(&(lo, mid)) && known.contains(&(mid + 1, hi)))
-                {
-                    tasks.push(merge_input(&c, &self.namespace, lo, hi)?)
+            .query_map([&self.namespace], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))?
+            .collect::<Result<Vec<(i64, i64)>, _>>()?;
+        let existing: Vec<taskmem_core::dyadic::DyadicBlock> = known
+            .iter()
+            .filter_map(|&(lo, hi)| {
+                Some(taskmem_core::dyadic::DyadicBlock {
+                    lo: u64::try_from(lo).ok()?,
+                    hi: u64::try_from(hi).ok()?,
+                })
+            })
+            .collect();
+        let planned = if (0..=0x4000_0000_0000_0000i128).contains(&count) {
+            taskmem_core::dyadic::plan_nap_tasks(count as u64, &existing, limit)
+        } else {
+            let known_set: HashSet<(i64, i64)> = known.into_iter().collect();
+            let mut out = vec![];
+            let mut width = 2i128;
+            while width <= count && out.len() < limit {
+                let mut start = 0;
+                while start + width <= count && out.len() < limit {
+                    let (lo, hi, mid) = (
+                        start as i64,
+                        (start + width - 1) as i64,
+                        (start + width / 2 - 1) as i64,
+                    );
+                    if !known_set.contains(&(lo, hi))
+                        && (width == 2
+                            || known_set.contains(&(lo, mid)) && known_set.contains(&(mid + 1, hi)))
+                    {
+                        out.push(taskmem_core::dyadic::DyadicBlock {
+                            lo: lo as u64,
+                            hi: hi as u64,
+                        });
+                    }
+                    start += width;
                 }
-                start += width
+                width *= 2;
             }
-            width *= 2
+            out
+        };
+        let mut tasks = Vec::with_capacity(planned.len());
+        for block in planned {
+            tasks.push(merge_input(
+                &c,
+                &self.namespace,
+                block.lo as i64,
+                block.hi as i64,
+            )?);
         }
         Ok(json!({"tasks":tasks,"pending":!tasks.is_empty()}))
     }
@@ -152,19 +179,23 @@ impl Store {
     pub fn zoom(&self, lo: i64, hi: Option<i64>) -> StoreResult<Value> {
         let hi = hi.unwrap_or(lo);
         let tx = self.conn.unchecked_transaction()?;
-        interval(&tx, &self.namespace, lo, hi, false)?;
-        let items = if lo == hi {
-            vec![node(&tx, &self.namespace, lo, hi)?]
-        } else if aligned_block(lo, hi) {
-            children(&tx, &self.namespace, lo, hi)?.into()
-        } else if hi - lo < 16 {
-            (lo..=hi)
+        let latest = events::namespace_state(&tx, &self.namespace)?.revision;
+        let items = match taskmem_scalar::zoom_span_kind(lo, hi, latest, aligned_block(lo, hi)) {
+            taskmem_scalar::ZOOM_LEAF => vec![node(&tx, &self.namespace, lo, hi)?],
+            taskmem_scalar::ZOOM_DYADIC => children(&tx, &self.namespace, lo, hi)?.into(),
+            taskmem_scalar::ZOOM_SPAN => (lo..=hi)
                 .map(|seq| node(&tx, &self.namespace, seq, seq))
-                .collect::<StoreResult<Vec<_>>>()?
-        } else {
-            return Err(StoreError::invalid(
-                "An unaligned source seq interval can span at most 16 events",
-            ));
+                .collect::<StoreResult<Vec<_>>>()?,
+            taskmem_scalar::ZOOM_SPAN_TOO_WIDE => {
+                return Err(StoreError::invalid(
+                    "An unaligned source seq interval can span at most 16 events",
+                ));
+            }
+            _ => {
+                return Err(StoreError::invalid(
+                    "Unknown or reversed source seq interval. Use 0-based sequence numbers in this namespace, not global event IDs.",
+                ));
+            }
         };
         Ok(json!({"lo":lo,"hi":hi,"items":items,"leaf":lo==hi}))
     }
