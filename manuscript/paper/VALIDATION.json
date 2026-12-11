@@ -1,11 +1,11 @@
 {
   "manuscript": "causal_memory.tex",
-  "date_local": "2026-11-26",
+  "date_local": "2026-12-11",
   "timezone": "America/Sao_Paulo",
   "kind": "Unified manuscript on causal memory capacity, demand, adaptive acquisition, and revision-consistent verification",
   "empirical_agent_memory_performance_claims": false,
   "pdf_compiled": true,
-  "pdf_note": "Built with pdfLaTeX and BibTeX, TeX Live 2025. Final pass has no unresolved references or citations and no overfull boxes. BibTeX reports three undated entries (pin, optmem, uniichat).",
+  "pdf_note": "Built with pdfLaTeX and BibTeX, TeX Live 2025. All 61 bibliography entries are cited. No unresolved references, unresolved citations or overfull boxes. The log contains a showhyphens package warning.",
   "source_checks": {
     "single_tex_source": true,
     "balanced_environments_and_braces": true,
@@ -36,7 +36,7 @@
       "archive": "../benchmarks/results/manuscript/evaluation.json"
     }
   },
-  "scope": "The extension and its local CausalMemory imports were compiled with Lean 4.34.1 against the pinned mathlib. docs/THEORY.md records theorem-specific hypotheses and runtime boundaries.",
+  "scope": "The extension and local CausalMemory imports were compiled with Lean 4.34.1 and pinned mathlib. See ../../docs/theory.md for proof scope. The original typed evaluation, storage profiles and Python checks are historical. The paired diagnostic and recorded extraction pilot use the Rust checkout.",
   "storage_profiles": {
     "results_directory": "../benchmarks/results/storage/",
     "records_per_metric_fixture": 100000,
@@ -51,10 +51,10 @@
     "register_trials_per_mode": 3,
     "scope": "Single WSL2 host. Warm metric reads and durable single-step or batched register updates."
   },
-  "pdf_pages": 45,
+  "pdf_pages": 49,
   "lean_extension": {
-    "modules": 44,
-    "theorem_declarations_including_generated": 1303,
+    "modules": 46,
+    "theorem_declarations_including_generated": 1414,
     "audited_axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -72,11 +72,79 @@
       "square_root_cases": 18,
       "logarithm_cases": 19,
       "invalid_arguments": 16
+    },
+    "folded_comparison": {
+      "configurations": 7,
+      "states": 144,
+      "transitions": 288,
+      "age_labels": 1036,
+      "source": "../examples/FoldedTables.lean",
+      "test": "../../tests/theory_extensions.rs"
     }
   },
   "implementation_checks": {
     "python_unittests": 307,
     "exported_files_compared_with_installed_wheel": 81,
-    "upstream_lean_files_compared": 33
+    "upstream_lean_files_compared": 33,
+    "provenance": "Python reference at initial import, 2026-11-26"
+  },
+  "pair_band_search": {
+    "source": "../scripts/check_pair_minimum.py",
+    "solver": "Glucose4 via python-sat==1.9.dev27",
+    "scope": "Proof additions checked by a separate RUP implementation in Python. The CNF encoding and trace checker are outside Lean.",
+    "horizon_2": {
+      "states": 6,
+      "excluded_up_to": 5,
+      "rup_additions": 56
+    },
+    "horizon_4": {
+      "states": 14,
+      "excluded_up_to": 13,
+      "rup_additions": 20970
+    },
+    "horizon_8": {
+      "analytic_lower": 34,
+      "verified_upper": 62,
+      "exact_count_open": true
+    }
+  },
+  "paired_grounding": {
+    "test": "../../tests/grounding.rs",
+    "histories": 32,
+    "questions": 128,
+    "limits": {
+      "records": 4,
+      "source_chars": 944,
+      "verification_chars": 256,
+      "key_probes": 3
+    },
+    "correct": {
+      "provided_key": 128,
+      "recent_reports": 14,
+      "recent_verified": 52,
+      "lexical_verified": 44,
+      "hybrid_verified": 60,
+      "catalog_verified": 128
+    },
+    "wrong_reports": 48,
+    "wrong_verified": 0
+  },
+  "extraction_pilot": {
+    "fixture": "../../tests/fixtures/grounding_readers.json",
+    "scope": "Two blinded packets with reversed assignment. Models extracted requests from displayed evidence. The host ran search and verification.",
+    "separate_histories": 32,
+    "model_sessions": 2,
+    "original_question": {
+      "correct": 13,
+      "wrong": 0,
+      "unresolved": 19,
+      "probes": 30
+    },
+    "catalog_query": {
+      "correct": 32,
+      "wrong": 0,
+      "unresolved": 0,
+      "probes": 80
+    }
   }
 }

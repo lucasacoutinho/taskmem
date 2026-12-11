@@ -11,6 +11,7 @@ import TaskMemManuscript.ConditionalHoeffding
 import TaskMemManuscript.DyadicEntropy
 import TaskMemManuscript.EditedRevision
 import TaskMemManuscript.EntropyWindowConverse
+import TaskMemManuscript.FoldedSampler
 import TaskMemManuscript.FullPairFibers
 import TaskMemManuscript.GridAccuracy
 import TaskMemManuscript.HistoryEntropyChain
@@ -24,6 +25,7 @@ import TaskMemManuscript.PrefixEntropyIncrement
 import TaskMemManuscript.ProbeOrdering
 import TaskMemManuscript.RiskNumerics
 import TaskMemManuscript.SamplerConditionalVariance
+import TaskMemManuscript.SelectionCertificate
 import TaskMemManuscript.SignedViews
 import TaskMemManuscript.SimplexMassBound
 import TaskMemManuscript.SimplexQuantization

@@ -8,23 +8,23 @@
     },
     {
       "path": "README.md",
-      "bytes": 3136,
-      "sha256": "44012e9b34130038039b2efc5d46396de810ef990318f513d746fd6c766a2166"
+      "bytes": 3826,
+      "sha256": "48e46d2247dc1908035ac8e2ed6aff2834e2b4d5a1bfa7ca02f3a524538eb2cf"
     },
     {
       "path": "VALIDATION.json",
-      "bytes": 2850,
-      "sha256": "14d6bd6a33c6e6991d3a6f8a5a15422d09889f8c57523d187df8b8c720ed94bc"
+      "bytes": 4864,
+      "sha256": "c6c49be0241940bc9c1e79d15202d9dca7f2fb631fca4fb5013d4d312e3e6b3d"
     },
     {
       "path": "causal_memory.pdf",
-      "bytes": 715350,
-      "sha256": "e4eab97a8b287d4781d51461601470761a0c5793fa04cc4f372c1b84df064b47"
+      "bytes": 740778,
+      "sha256": "dc1553f9605a1a33d6a92aa69a1c9acf59876e4cd485f5eaaf2a7ee3cd308922"
     },
     {
       "path": "causal_memory.tex",
-      "bytes": 153712,
-      "sha256": "2b7c9c393b9c7852bfa4fe321c1e1ca08d7459c0267c15366516978995be24a4"
+      "bytes": 170286,
+      "sha256": "d053654af352b9b9bab5fb67820eee806e20c01bd3feaf7fa53f4c3a466030a1"
     },
     {
       "path": "figures/memory_families.json",
@@ -48,8 +48,8 @@
     },
     {
       "path": "references.bib",
-      "bytes": 18545,
-      "sha256": "7a1bc63757e7ce10650bced3bf8453fc3d3e908cf5eae7a77b9f9a6767804021"
+      "bytes": 19435,
+      "sha256": "28f1721bdb1a6b31c7b54ef94bb6a4853df19c144cf5270b631ec9c5630ff733"
     }
   ]
 }

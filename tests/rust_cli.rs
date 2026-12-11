@@ -527,6 +527,8 @@ fn offline_proof_export_matches_manuscript_and_refuses_overwrite() {
         "lean-toolchain",
         "CausalMemory.lean",
         "TaskMemManuscript.lean",
+        "TaskMemManuscript/FoldedSampler.lean",
+        "TaskMemManuscript/SelectionCertificate.lean",
         "Bounded.lean",
         "WordPacking.lean",
         "PaperRefinement.lean",
@@ -536,8 +538,10 @@ fn offline_proof_export_matches_manuscript_and_refuses_overwrite() {
         "scripts/AuditManuscript.lean",
         "scripts/AuditRefinement.lean",
         "scripts/check-wsl",
+        "scripts/check_pair_minimum.py",
         "examples/SixStateTables.lean",
         "examples/ArithmeticChecks.lean",
+        "examples/FoldedTables.lean",
     ] {
         assert_eq!(
             fs::read(proof_dir.join(rel)).unwrap(),

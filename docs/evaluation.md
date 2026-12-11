@@ -213,9 +213,42 @@ The register profile reports individual trial rates for durable single-step and
 batch writes on both backends, with all six final register reads checked for
 agreement. Section 8.1 discusses the differences across workloads. [Manuscript](../manuscript/paper/causal_memory.pdf)
 
+## Finding the key before verification
+
+The [paired Rust diagnostic](../tests/grounding.rs) uses 32 seeded histories. Each history redirects an alias, corrects a service color and includes competing reports. Four questions ask about the old and current colors, registration and a missing key. The correct Boolean values come from the generator. The supplied-key control receives the current target directly. Other verified readers must find an opaque alias key and check the answer at the lookup revision.
+
+| Reader | Correct | Wrong | Unresolved | Key probes | Source chars | Verification chars |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Supplied key | 128 | 0 | 0 | 128 | 0 | 10,112 |
+| Recent report | 14 | 48 | 66 | 0 | 36,892 | 0 |
+| Recent with verification | 52 | 0 | 76 | 130 | 36,892 | 8,285 |
+| Lexical with verification | 44 | 0 | 84 | 100 | 28,234 | 6,700 |
+| Hybrid with verification | 60 | 0 | 68 | 135 | 29,165 | 9,298 |
+| Catalog query with verification | 128 | 0 | 0 | 320 | 39,143 | 20,386 |
+
+Each question allowed four records, 944 compact source characters, 256 verification characters and three logical key probes. Source text includes the key and truncation flag. Verification text includes the revision, latest revision, read count and lookup value or verification result. The counts exclude protocol framing and the question. Each ranked policy examined 2,176 eligible records in total. Recent readers fetched the last four directly. These are work counters with common caps. Actual context and probes differ.
+
+Hybrid beat lexical on 16 histories, tied on five and lost on 11. The last row uses the same hybrid ranker with the query `Catalog <alias> key` derived from the question. It beat raw hybrid on 29 histories and tied on three. The template supplies knowledge of the record format. Its improvement depends on that convention. Of the 48 wrong recent reports, 32 agreed with the previous color.
+
+### Blinded reader pilot
+
+Two separate model sessions received question and source packets without answer keys or treatment labels. The next 32 seeds each supplied one question. Assignment balanced all four question types and reversed search strategies between readers. Each reader saw a given history once. The [recorded task, model, packet hashes and responses](../tests/fixtures/grounding_readers.json) pin the input and requests used for replay. The host ran retrieval and revision-pinned verification. The model extracted the alias key and predicate or abstained.
+
+| Hybrid query | Correct | Wrong | Unresolved | Key probes | Source chars | Verification chars |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original question | 13 | 0 | 19 | 30 | 7,216 | 1,999 |
+| Catalog entry | 32 | 0 | 0 | 80 | 9,791 | 5,104 |
+
+Both strategies examined 544 eligible records. Every visible target catalog entry yielded a matching request. All 19 abstentions came from missing target entries. This is a small crossover pilot with two batches of correlated model outputs. It tests extraction in a fixed grammar. Replaying the recorded requests makes no model calls.
+
+```sh
+cargo test --offline --locked --test grounding -- --nocapture
+TASKMEM_SHOW_PACKETS=1 cargo test --offline --locked --test grounding replay_blinded_reader_requests -- --nocapture
+```
+
 ## Remaining research work
 
-The evaluation does not measure extraction errors, unrestricted language answers,
+The studies leave open free-form extraction, unrestricted language answers,
 reader mistakes, relational joins, learned semantic retrieval, automatic Codex
 tool invocation, or real task completion. It does not benchmark FlexA-Mem,
 MemForest, LongMemEval, or official e-means. Those comparisons need their actual
@@ -228,9 +261,10 @@ resource/accuracy frontier beyond appropriate database and archive baselines.
 
 ### Checking the Lean correspondence
 
-The proof-to-runtime arithmetic and six-state table comparisons run directly through Cargo:
+Cargo checks the arithmetic and six-state fixtures. With a built Lean project it also regenerates those exports and compares the folded sampler directly.
 
 ```sh
 cargo test --offline --locked --test proof_correspondence
 cargo test --offline --locked --test register_refinement
+TASKMEM_LEAN_PROJECT="$PWD/manuscript" cargo test --offline --locked --test theory_extensions --test proof_correspondence --test register_refinement -- --include-ignored --test-threads=1
 ```

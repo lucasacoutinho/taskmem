@@ -57,20 +57,20 @@
 \title{\textbf{Causal Memory Under Future Tasks}\\[6pt]
 \Large Sufficiency, Reactivation, Learned Demand, and Revision-Consistent Evidence}
 \author{Collaborative research draft}
-\date{November 2026}
+\date{December 2026}
 
 \begin{document}
 \maketitle\thispagestyle{empty}
 \begin{abstract}
-A fading input can still determine the answer to a future question about the past. We study a binary stream whose state is an exponentially weighted sum of its inputs. A deterministic memory reads the stream once and must approximate every state up to age $D$ within absolute error $\epsilon$. For $0<\rho\le 1/2$ and $0<2\epsilon<1-\rho$, the exact width is $D+k$ bits, where $k$ is the least integer with $\rho^k\le 2\epsilon$. For $1/2<\rho<1$ and $2\epsilon<1-\rho$, same-time packing and a causal quantizer give $D+\log_2(1/\epsilon)+O_\rho(1)$ bits. At coarser tolerances, public time changes the answer: for an explicit stride-two band and $D=2m$, the minimum is $m+1$ bits with a clock and $m+2$ without one. A separate fiber bound gives the exact auxiliary width needed to switch between specified recursive memories after compression.
+A fading input can still determine the answer to a future question about the past. We study a binary stream whose state is an exponentially weighted sum of its inputs. A deterministic memory reads the stream once and must approximate every state up to age $D$ within absolute error $\epsilon$. For $0<\rho\le 1/2$ and $0<2\epsilon<1-\rho$, the exact width is $D+k$ bits, where $k$ is the least integer with $\rho^k\le 2\epsilon$. For $1/2<\rho<1$ and $2\epsilon<1-\rho$, same-time packing and a causal quantizer give $D+\log_2(1/\epsilon)+O_\rho(1)$ bits. At coarser tolerances, public time changes the answer. For an explicit stride-two band and $D=2m$, the minimum is $m+1$ bits with a clock and $m+2$ without one. We reduce real decoding to a finite Boolean problem throughout a family of tolerance bands. Every clockless machine needs at least $2(D+1)$ states for $\epsilon<1/2$. A sampler attains this bound for every $D\ge1$ when $1-(1-\rho)\rho^{D-1}\le 2\epsilon<1$. A separate fiber bound gives the exact auxiliary width needed to switch between specified recursive memories after compression.
 
-These results depend on the query, the loss and the resources supplied to the reader. For independent random query ages we bound mean-squared error, and for a targeted age we exhibit a sampler that beats a contiguous suffix of the same width. We also study a different operational task: verifying named facts at a common revision. On a synthetic workload of 134 typed queries, four verified policies returned 2,438 Boolean answers and 1,850 abstentions across eight probe budgets, with zero wrong Boolean answers. Whether a memory design improves an agent's decisions when the agent must identify the facts and choose its reads remains open.
+These results depend on the query, the loss and the resources supplied to the reader. For independent random query ages we bound mean-squared error, and for a targeted age we exhibit a sampler that beats a contiguous suffix of the same width. For bounded adapted losses, simultaneous intervals certify a selected candidate against its competitors using observed loss gaps. We also study verification at a common revision. On a synthetic workload of 134 typed queries, four verified policies returned 2,438 Boolean answers and 1,850 abstentions across eight probe budgets, with zero wrong Boolean answers. A separate synthetic pilot isolates failures to locate the relevant key. Whether a memory design improves an agent's decisions when the agent must identify the facts and choose its reads remains open.
 \end{abstract}
 
 \noindent\textbf{Keywords:} causal memory; sufficient state; historical queries; finite-state approximation; distribution drift; quantization; value of information; revision-consistent verification.
 
 \medskip
-\noindent\textbf{Verification and scope.} This working manuscript awaits peer review. The binary capacity (Theorems~\ref{thm:binary-capacity}--\ref{thm:clockless-pairs}), migration (Theorem~\ref{thm:migration}), scoped-interpretation (Section~\ref{sec:scoped-instructions}), and fixed-time selection proofs cite their formal Lean declarations relative to \texttt{CausalMemory}. The \texttt{TaskMemManuscript} library proves both bounds for overlapping dynamics, the exact six-state instance, single-generator and singleton-fiber stride bounds, a bounded-loss anytime selection theorem, the largest-remainder mass error, and lazy burn-in bounds. It also proves optimal full-conjunction ordering under independent passes, the adaptive-address gap on the uniform finite archive, soundness for accepted pins in an edited-row model, and the signed join-update identity. The accompanying proof inventory gives the hypotheses of each result. The executable contract covers typed recorded claims over named keys and does not certify natural-language extraction, external-world truth, or general language-agent superiority. OptMem and UniiChat~\cite{optmem,uniichat} motivated the initial memory workflow, and e-means~\cite{emeans2026} motivates an optional prototype optimizer.
+\noindent\textbf{Verification and scope.} This working manuscript awaits peer review. The binary capacity (Theorems~\ref{thm:binary-capacity}--\ref{thm:clockless-pairs}), migration (Theorem~\ref{thm:migration}), scoped-interpretation (Section~\ref{sec:scoped-instructions}), and fixed-time selection proofs cite their formal Lean declarations relative to \texttt{CausalMemory}. The \texttt{TaskMemManuscript} library proves both bounds for overlapping dynamics, the Boolean reduction, the folded sampler, the six-state minimum, single-generator and singleton-fiber stride bounds, anytime selection and observed-gap bounds, the largest-remainder mass error, and lazy burn-in bounds. It also proves optimal full-conjunction ordering under independent passes, the adaptive-address gap on the uniform finite archive, soundness for accepted pins in an edited-row model, and the signed join-update identity. The accompanying proof inventory gives the hypotheses of each result. The executable contract covers typed recorded claims over named keys and does not certify natural-language extraction, external-world truth, or general language-agent superiority. OptMem and UniiChat~\cite{optmem,uniichat} motivated the initial memory workflow, and e-means~\cite{emeans2026} motivates an optional prototype optimizer.
 
 \clearpage
 \begingroup\footnotesize
@@ -546,7 +546,7 @@ Let $z=0^n$, the unique fixed point of $S$. Commutation yields $S(Fz)=F(Sz)=Fz$,
 \end{proof}
 
 \begin{example}[The five-versus-six-bit separation]\label{ex:phase}
-For $\rho=1/4$, $\epsilon=13/32$, and $D=8$, we have $m=4$ and $1-\rho(1-\rho)=13/16=2\epsilon<7/8=1-2\rho^2$. The optimum is $5$ bits ($32$ states) with public time and $6$ bits without it: $32$ clockless states are impossible, while $64$ suffice by storing five samples and their parity. Proposition~\ref{prop:two-gen-lb} below further rules out $33$ states, leaving the exact minimum clockless state count open between $34$ and $64$.
+For $\rho=1/4$, $\epsilon=13/32$, and $D=8$, we have $m=4$ and $1-\rho(1-\rho)=13/16=2\epsilon<7/8=1-2\rho^2$. The optimum is $5$ bits ($32$ states) with public time and $6$ bits without it. Storing five samples and their parity gives $64$ states. Propositions~\ref{prop:two-gen-lb} and~\ref{prop:folded} narrow the clockless minimum to $[34,62]$.
 \end{example}
 
 \noindent\emph{Lean.} In the \texttt{Binary} namespace, \path{zero_shift_has_no_square_root} proves the functional obstruction. The declarations \path{pair_capacity_clockless} and \path{six_bits_without_clock} establish the width and its numerical instance.
@@ -573,10 +573,10 @@ Inductively, suppose height $k\ge 2$ is partitioned into $A_k\sqcup B_k$ of equa
 Putting $A_{k+1}=\{L(y),R(y):y\in A_k\}$, $B_{k+1}=\{L(z),R(z):z\in B_k\}$, $p(L(y))=L(p(y))$, and $p(R(y))=R(p(y))$ preserves the equal-size partition and bijection $F(p(w))=w$ up to height $n$.
 \end{proof}
 
-Proposition~\ref{prop:single-gen-barrier} shows that narrowing the $[33,64]$ gap in Example~\ref{ex:phase} cannot come from the zero-input fiber condition alone; it requires combining both input transitions $F_0,F_1$ or odd-step readout accuracy. For example, throughout the entire phase band $2\epsilon<1-2\rho^2$, querying \emph{age~$1$} after a history ending in $11\,0$ sees the end of the $11$ pair (value at least $1-\rho^2$), whereas querying age~$1$ after $0000$ sees $0$ (and after any history ending in $00\,1$ sees at most $\rho^2$). The resulting age-$1$ gap is at least $1-2\rho^2>2\epsilon$ (for $\rho=1/4$, $15/16-0=0.9375$ against $0000$ and $15/16-1/16=0.875>0.8125$ against $00\,1$), forbidding those states from colliding. Combining both generators $F_0,F_1$ with this age-$1$ obstruction immediately rules out $2^{m+1}+1$ states at every positive even horizon.
+Proposition~\ref{prop:single-gen-barrier} shows that improving the $33$-state lower bound in Example~\ref{ex:phase} cannot come from the zero-input fiber condition alone. It requires combining both input transitions $F_0,F_1$ or odd-step readout accuracy. For example, throughout the entire phase band $2\epsilon<1-2\rho^2$, querying \emph{age~$1$} after a history ending in $11\,0$ sees the end of the $11$ pair (value at least $1-\rho^2$), whereas querying age~$1$ after $0000$ sees $0$ (and after any history ending in $00\,1$ sees at most $\rho^2$). The resulting age-$1$ gap is at least $1-2\rho^2>2\epsilon$ (for $\rho=1/4$, $15/16-0=0.9375$ against $0000$ and $15/16-1/16=0.875>0.8125$ against $00\,1$), forbidding those states from colliding. Combining both generators $F_0,F_1$ with this age-$1$ obstruction immediately rules out $2^{m+1}+1$ states at every positive even horizon.
 
 \begin{proposition}[Two-generator clockless lower bound]\label{prop:two-gen-lb}
-Under the hypotheses of Theorem~\ref{thm:clockless-pairs} ($0<\rho<1/3$, $m\ge 1$, $n=m+1\ge 2$, $1-\rho(1-\rho)\le 2\epsilon<1-2\rho^2$), every valid clockless machine has at least $2^{m+1}+2$ states. In particular, Example~\ref{ex:phase} requires between $34$ and $64$ states.
+Under the hypotheses of Theorem~\ref{thm:clockless-pairs} ($0<\rho<1/3$, $m\ge 1$, $n=m+1\ge 2$, $1-\rho(1-\rho)\le 2\epsilon<1-2\rho^2$), every valid clockless machine has at least $2^{m+1}+2$ states. In particular, Example~\ref{ex:phase} requires at least $34$ states.
 \end{proposition}
 \begin{proof}
 Thresholding even ages $0,2,\ldots,2m$ on pair histories partitions reachable pair-end states into $2^n$ nonempty pairwise-disjoint fibers $\{P_x\}_{x\in\{0,1\}^n}$ inside $M$, with $F_0^2(P_x)\subseteq P_{S_0(x)}$ and $F_1^2(P_x)\subseteq P_{S_1(x)}$. Suppose for contradiction $|M|=2^n+1$. There are two exhaustive cases.
@@ -596,12 +596,77 @@ The current scalar in each state lies respectively in
 [0,1/5],\quad[3/4,4/5],\quad[15/16,19/20],\quad
 [1/5,1/4],\quad[4/5,1],\quad[1/20,1/16].
 \]
-The initial value belongs to the first interval, and each affine bit update maps its source interval inside its destination interval. To read age $j$, take the midpoint of the hull of the intervals of all $j$-step predecessors. For $j=0,1,2$ the largest hull width is $4/5$, giving error at most $2/5<13/32$. After one zero input, the age-one read has error exactly $2/5$. The declarations \path{SixState.sharp_accuracy} and \path{SixState.sharp_error_attained} check the upper bound and this witness. The matching lower bound, \path{SixStateExact.six_states}, rules out every accurate clockless machine with fewer than six states, including machines whose pair histories reach several states with the same label. At horizon eight, \path{TwoGeneratorCapacity.quarter_two_generator_lower} checks the lower endpoint of $[34,64]$.
+The initial value belongs to the first interval, and each affine bit update maps its source interval inside its destination interval. To read age $j$, take the midpoint of the hull of the intervals of all $j$-step predecessors. For $j=0,1,2$ the largest hull width is $4/5$, giving error at most $2/5<13/32$. After one zero input, the age-one read has error exactly $2/5$. The declarations \path{SixState.sharp_accuracy} and \path{SixState.sharp_error_attained} check the upper bound and this witness. The matching lower bound, \path{SixStateExact.six_states}, rules out every accurate clockless machine with fewer than six states, including machines whose pair histories reach several states with the same label. At horizon eight, \path{TwoGeneratorCapacity.quarter_two_generator_lower} checks the lower endpoint of $[34,62]$.
 \end{example}
 
-Theorem~\ref{thm:stable-cover} requires a compatibility cover closed under every input transition. For example, rotate four states with successive scalar outputs $0,1/2,1,1/2$ and take $\epsilon=1/4$. Adjacent states stay compatible under every continuation; opposite states eventually differ by $1$. Two adjacent pairs cover the cycle, but the image of any pair forces the next pair into a closed cover, so all four pairs are required. A singleton-only cover also has four cells. A finite synthesis for the $[34,64]$ question must therefore enforce~\eqref{eq:cover-update} and justify its finite abstraction. Algebraic decomposition of transition systems offers another approach~\cite{krohn1965}.
+Theorem~\ref{thm:stable-cover} requires a compatibility cover closed under every input transition. For example, rotate four states with successive scalar outputs $0,1/2,1,1/2$ and take $\epsilon=1/4$. Adjacent states stay compatible under every continuation. Opposite states eventually differ by $1$. Two adjacent pairs cover the cycle, but the image of any pair forces the next pair into a closed cover, so all four pairs are required. A singleton-only cover also has four cells. The next result supplies a finite abstraction that preserves this closure requirement. Algebraic decomposition of transition systems offers another approach~\cite{krohn1965}.
 
-By contrast, whenever every block fiber is a singleton ($|P_x|=1$, so $F_0^L|_P=S$), the height-parity obstruction generalizes cleanly to every stride $L\ge 2$ and matches the full phase-counter bit width for all power-of-two strides.
+\begin{theorem}[Reduction to a finite label problem]\label{thm:tag-band}
+Fix any encoder, horizon $D\ge 0$, and integer $L\ge 1$. Suppose
+\[
+ 1-(1-\rho)\rho^{L-1}\le 2\epsilon < 1-2\rho^L .
+\]
+Extend the input by $x_i=0$ for $i\le 0$. A uniformly accurate real decoder exists if and only if the encoder admits a Boolean label $b(s,j)$ for each state and age such that, whenever the query is admissible,
+\[
+ b(s_t,j)\in\{x_{t-j},x_{t-j-1},\ldots,x_{t-j-L+1}\}.
+\]
+In particular, the feasible transition graphs and their minimum size are constant throughout this band.
+\end{theorem}
+\begin{proof}
+Threshold the decoder strictly above $1/2$. If the last $L$ bits at the queried time are all zero, the scalar is at most $\rho^L$. If all are one it is at least $1-\rho^L$. The strict upper inequality forces the corresponding label in either case. A mixed window allows both labels.
+
+Conversely, a bit appearing in this window contributes at least $a=(1-\rho)\rho^{L-1}$ of the unit mass of the geometric weights. Zero padding accounts for the entire initial tail. Thus a zero label implies $z_{t-j}\in[0,1-a]$, and a one label implies $z_{t-j}\in[a,1]$. Return $\epsilon$ on zero and $1-\epsilon$ on one. Both intervals have width at most $2\epsilon$, as required.
+\end{proof}
+
+For a given finite machine, explore the product of its state, the zero-padded suffix of length $D+L$, and $\min(t,D)$. At each state and age intersect the allowed sets over reachable product vertices with that age admissible. A nonempty intersection at every query suffices, since the same label can then serve every history reaching that query. This decides feasibility for unbounded stream length. It also gives a finite search for the smallest graph by enumerating rooted transition tables up to any known upper bound.
+
+\begin{proposition}[Folding the countdown on constant words]\label{prop:folded}
+Let $D=mL$ with $L\ge1$. Under the lower tolerance inequality of Theorem~\ref{thm:tag-band}, a clockless sampler suffices with
+\[
+   2+L(2^{m+1}-2)
+\]
+states. In the pair band the minimum at $D=2$ is six, and at $D=8$ it lies in $[34,62]$.
+\end{proposition}
+\begin{proof}
+Keep a newest-first word $w$ of length $m+1$ and a countdown $q\in\{0,\ldots,L-1\}$. Start at $(0^{m+1},0)$. At zero, shift in the new bit, discard the oldest bit and set $q=L-1$. Otherwise decrement $q$ and leave $w$ unchanged. After either action reset $q$ to zero whenever $w$ is constant. Use label
+\[
+       b((w,q),j)=w_{\lfloor(j+q)/L\rfloor}
+\]
+with indices starting at zero. A reset preserves every label. On a decrement, increasing the age by one leaves its index unchanged. On a sample, the new index for age $j+1$ is $1+\lfloor j/L\rfloor$, exactly where the previous label moved for $j<D$.
+
+The newest stored bit occurs in the last $L-q$ inputs, including padding. Sampling establishes the claim, decrementing extends the window by one, and a reset only enlarges it. Repeatedly shifting the age label back to its time of origin proves the required membership for every valid age. The sufficient direction of Theorem~\ref{thm:tag-band} uses only the lower inequality. Each constant word uses one state and every other word uses $L$. Apply Proposition~\ref{prop:two-gen-lb} for the pair lower bounds.
+\end{proof}
+
+\begin{theorem}[Exact clockless capacity at coarse tolerance]\label{thm:exact-coarse}
+Let $0<\rho<1$. Every accurate clockless machine with $2\epsilon<1$ has at least $2(D+1)$ states. For every $D\ge1$ and
+\[
+      1-(1-\rho)\rho^{D-1}\le 2\epsilon <1,
+\]
+the exact minimum is $2(D+1)$ states, hence $1+\lceil\log_2(D+1)\rceil$ bits.
+\end{theorem}
+\begin{proof}
+Choose $N$ so large that $\rho^N+\epsilon<1/2$. Feed $D+N$ copies of a bit $b$, then keep feeding its complement. Denote the state after $i$ complementary inputs by $s_b(i)$. For $0\le i\le D$, the age-$D$ query still refers to a point preceded by at least $N$ copies of $b$. Its thresholded answer must be $b$. For $i\ge D+N$ it must be $1-b$.
+
+If two of $s_b(0),\ldots,s_b(D)$ coincided, repeating the same input would return to this state arbitrarily late. Its age-$D$ answer would have to cross the threshold while its state stayed the same. This is impossible without a clock. The paths for $b=0$ and $b=1$ also have disjoint initial $D+1$ states, since their age-$D$ answers are on opposite sides. This proves the lower bound. Set $L=D$ and $m=1$ in Proposition~\ref{prop:folded} to attain it.
+\end{proof}
+
+For example, $D=3$, $\rho=1/4$ and $\epsilon=61/128$ require exactly eight states. An explicit phase counter with two samples would use twelve. The proof applies even to overlapping dynamics. The strict endpoint matters because $\epsilon=1/2$ permits a single state. The declarations \path{TagBand.delay_lower} and \path{TagBand.exact_coarse} prove both parts in Lean.
+
+\noindent\emph{Formal and computational checks.} The declarations \path{TagBand.feasible_iff}, \path{FoldedSampler.state_count}, \path{FoldedSampler.upper}, \path{TagBand.exact_two} and \path{TagBand.bounds_eight} prove the reduction, construction and pair bounds in Lean. The Rust comparison covers all $144$ states, $288$ transitions and $1{,}036$ age labels over seven configurations with strides one through three. At horizon eight it also visits all $1{,}024$ suffixes and $2{,}944$ reachable state--suffix pairs.
+
+\paragraph{A checked finite minimum at horizon four.}
+For $L=2$ a compact Boolean encoding suffices. For each active state $s$ record possible last bits $C_s$ and, for each age $j$, the bits $R_{s,j}$ forced by homogeneous pairs. Forbid both bits in a single $R_{s,j}$. Require one destination $u$ for each input $b$ at $s$, with
+\[
+ b\in C_u,\qquad b\in C_s\Rightarrow b\in R_{u,0},\qquad
+ R_{s,j}\subseteq R_{u,j+1}\quad(0\le j<D).
+\]
+Start with $0\in C_0$ and $0\in R_{0,j}$ for every age. These requirements are necessary after rerooting any feasible graph at its state after $D+2$ zeros. All continuations remain legal and the extra zeros leave the scalar at zero. Conversely, induction propagates every homogeneous pair to its requested age. Any unforced label can be chosen freely. Several states may share identical labels.
+
+Number reachable states by breadth-first discovery, visiting input zero first. Active indices form a prefix. Each new state has an incoming edge from a smaller index. An edge from $s$ reaches at most $2s+2$, the first edge reaches at most state one, and before reaching $k\ge2$ some earlier edge has reached $k-1$. These symmetry constraints retain a numbering of every reachable graph.
+
+For at most $13$ states, \path{scripts/check_pair_minimum.py} constructs $446$ variables and $5{,}336$ clauses. A separate checker validates $20{,}970$ proof additions by reverse unit propagation through the empty clause. The $14$-state construction passes all $160$ reachable state--suffix pairs over $64$ suffixes. Together these give a computer-assisted minimum of $14$ throughout the pair band. This step relies on the encoding and checker outside Lean. The same procedure recovers the Lean minimum at horizon two.
+
+The next proposition counts intermediate states under a singleton hypothesis. We then remove that hypothesis for a smaller additive penalty at every stride.
 
 \begin{proposition}[General-stride lower bound for single-state block fibers]\label{prop:general-stride-single-fiber}
 Let $L\ge 2$, $0<\rho<1/3$, $m\ge 1$, $n=m+1\ge 2$, and $1-(1-\rho)\rho^{L-1}\le 2\epsilon<1-2\rho^L$ (a nonempty band of width $(1-3\rho)\rho^{L-1}>0$). Any clockless machine whose reachable $L$-block histories induce a singleton state per $n$-bit block label ($F_0^L|_P=S$ on $P\cong\{0,1\}^n$) must have at least
@@ -617,6 +682,15 @@ Let $F=F_0$ on $M\supseteq P$, where $F^L(x)=S(x)$ for all $x\in P$, and let $u=
 We claim that for every $x\in P$ with height $k=h(x)\ge 2$ and every $r\in\{1,\ldots,L-1\}$, we have $F^r(x)\notin P$. Suppose for contradiction $w=F^r(x)\in P$. Then $F^{Lk}(w)=F^r(F^{Lk}(x))=F^r(0^n)$. Because $w\in P$ and $F^L|_P=S$, the left side lies in $P$, so $F^r(0^n)\in P$, forcing $d\mid r$. Setting $G=F^d$, $L'=L/d\ge 2$, and $r'=r/d\in\{1,\ldots,L'-1\}$, we have $G^{L'}|_P=S$, $G(0^n)=0^n$, and $w=G^{r'}(x)\in P$. Applying $S^{k-1}=G^{L'(k-1)}$ gives $S^{k-1}(w)=G^{r'}(u)\in P$, whence $S(G^{r'}(u))=G^{r'}(0^n)=0^n$, so $G^{r'}(u)\in\{0^n,u\}$. If $G^{r'}(u)=u$, iterating $L'$ times gives $u=G^{L'r'}(u)=S^{r'}(u)=0^n$, impossible; thus $G^{r'}(u)=0^n$. Hence $S^{k-1}(w)=0^n$, so $S^{k-2}(w)\in\{0^n,u\}$. Applying $G^{L'-r'}$ to $S^{k-2}(w)$ produces $G^{L'(k-1)}(x)=u$. Yet $S^{k-2}(w)=0^n$ gives $G^{L'-r'}(0^n)=0^n\ne u$, while $S^{k-2}(w)=u$ forces $G^{L'-r'}(u)=u$, which iterated $L'$ times again yields $u=S^{L'-r'}(u)=0^n$, contradiction.
 
 Next, for $1\le r<s\le L-1$ and $x,x'\in P$ with $h(x),h(x')\ge 2$, we cannot have $F^r(x)=F^s(x')$: applying $F^{L-s}$ would give $F^{L-(s-r)}(x)=F^L(x')=S(x')\in P$, contradicting the claim above since $1\le L-(s-r)\le L-1$. Hence the $L-1$ intermediate sets $Q_r=\{F^r(x):x\in P,\,h(x)\ge 2\}$ ($r=1,\ldots,L-1$) are pairwise disjoint and disjoint from $P$. For each $r$, applying $F^{L-r}$ maps $Q_r$ onto $S(P)\setminus\{0^n\}$, which has size $2^{n-1}-1$, so $|Q_r|\ge 2^{n-1}-1$. Summing $|P|+\sum_{r=1}^{L-1}|Q_r|$ yields~\eqref{eq:general-stride-lb}. When $L=2^q$ and $m\ge q$, $(2^q+1)2^m-(2^q-1)=2^{m+q}+(2^m-2^q+1)>2^{m+q}$.
+\end{proof}
+
+\begin{corollary}[Two extra states at every stride]\label{cor:stride-extra}
+Let $D=mL$ with $L\ge2$ and $m\ge1$. For $2\epsilon<1-2\rho^L$, every accurate clockless machine has at least $2^{m+1}+2$ states, with no restriction on the size of block fibers.
+\end{corollary}
+\begin{proof}
+Write $n=m+1$. As in Proposition~\ref{prop:two-gen-lb}, histories of constant $L$-blocks realize all $2^n$ labels by thresholding ages $0,L,\ldots,mL$. If every block fiber is a singleton, apply the preceding proposition. Its counting argument uses only the upper separation inequality to recover block labels. The extra term is at least two except at $n=L=2$, covered by Theorem~\ref{thm:exact-coarse}'s lower bound.
+
+Otherwise, at most $2^n+1$ states would force every state into a block fiber. Thus the label map $\pi$ satisfies $\pi F_b^L=S_b\pi$ globally for both inputs. Suppose the fibers at $0^n$ and $0^{n-1}1$ were singletons $z,u$. Write $F=F_0$. Then $F^L z=z$, and commutation with $F$ forces $Fz=z$ by uniqueness of the fixed label. Since $F^L u=z$, the label of $Fu$ maps to $0^n$, so $Fu\in\{z,u\}$. The latter choice contradicts $F^L u=z$, leaving $Fu=z$. A state $v$ with label $0^{n-2}10$ satisfies $F^L v=u$. Now $F^L(Fv)=Fu=z$, so $Fv\in\{z,u\}$, giving $F^2v=z$ and hence $F^Lv=z$. This contradiction forces a split in one of the two fibers. Complementing bits forces a second split in a disjoint pair of fibers. The Lean declarations \path{FullPairFibers.full_stride_lower} and \path{TwoGeneratorCapacity.accurate_stride_lower} implement these steps.
 \end{proof}
 
 \subsection{Fading influence is not fading task relevance}
@@ -878,6 +952,46 @@ Fix $t\ge 1$ and $\theta\in\Theta$. Set $X_i=\ell_\theta(Z_i)-R_{P_i}(\theta)$. 
 \end{proof}
 
 \noindent\emph{Lean and implementation.} \path{AnytimeSelection.anytime_selection} proves simultaneous selection with this telescoping schedule for bounded adapted losses and deterministic normalized weights, taking the drift, compression and choice inequalities as hypotheses. The runtime computes rational upper estimates for the logarithm and square root.
+
+\begin{theorem}[Observed separation and time allocation]\label{thm:observed-gap}
+Retain the bounded adapted losses, deterministic weights and conditional drift assumption. Fix a positive integer $s$ before observation. At time $t$ let $p_a$ be the raw weighted empirical loss of candidate $a$ and put
+\[
+ d_t=\frac{\delta s}{(s+t-1)(s+t)},\qquad
+ r_t=v A_t+\sqrt{\frac{\log(2M/d_t)}{2n_{\mathrm{eff}}(t)}}.
+\]
+Define the clipped interval endpoints
+\[
+ l_a=\max(0,p_a-r_t),\quad u_a=\min(1,p_a+r_t).
+\]
+With probability at least $1-\delta$, simultaneously at every positive time, every choice $c$ satisfies
+\[
+ R_{P_{t+1}}(c)-\min_a R_{P_{t+1}}(a)\le
+ B_t(c)=\max\bigl(\{0\}\cup\{u_c-l_a:a\ne c\}\bigr).
+\]
+For the information consisting only of these intervals, this upper bound is sharp.
+\end{theorem}
+\begin{proof}
+For $0<\delta<1$, the budget through time $T$ telescopes to $\delta T/(s+T)$. Apply the conditional tail bound in the preceding proof with $d_t/M$ per candidate. Drift contributes at most $v A_t$ by telescoping the conditional risks. Since the next conditional expectation lies in $[0,1]$, clipping preserves simultaneous coverage. Subtract the two endpoints for distinct candidates. The difference for the same candidate is identically zero. For sharpness over the product of the intervals, set the chosen risk to its upper endpoint and every competing risk to its lower endpoint. Joint constraints on losses could further shrink this product.
+\end{proof}
+
+The bound covers a data-dependent choice, including one selected using compressed scores. Computing it requires access to the raw candidate means. An encoded ordering can reverse the raw ordering, so the actual selected index matters. Theorem~\ref{thm:martingale-demand} remains useful when only a compression guarantee is retained. The Lean results \path{SelectionCertificate.budget_partial}, \path{anytime_coverage} and \path{anytime_excess} check the budget, interval coverage and pairwise guarantee. Sharpness over a box follows from the endpoint argument above.
+
+\paragraph{When the bound is informative.}
+Take three candidates, $\delta=0.05$, no drift, exact optimization and no compression. Use the most recent $32$ observations with equal weights once available. The table gives conservative Rust outputs rounded for display. The first two columns of bounds show $2r_t$ before capping. The last two use $s=32$ and raw profiles $(0,1/2,1)$ and $(0,1,1)$ with the first candidate selected.
+\begin{center}\small
+\begin{tabular}{rrrrr}
+\toprule
+$t$ & $2r_t$, $s=1$ & $2r_t$, $s=32$ & $B_t$, gap $1/2$ & $B_t$, gap $1$\\
+\midrule
+32 & 0.870833 & 0.788420 & 0.288420 & 0\\
+236 & 1.000007 & 0.888243 & 0.388243 & 0\\
+272 & 1.005057 & 0.898529 & 0.398529 & 0\\
+1,000 & 1.089436 & 0.987502 & 0.487502 & 0\\
+100,000 & 1.325033 & 1.239760 & 0.619880 & 0.239760\\
+\bottomrule
+\end{tabular}
+\end{center}
+At $t=236$ the original rational bound first reaches the trivial loss range. Its ideal real formula first does so at $t=272$. A larger $s$ reserves more probability for later times at the cost of earlier coverage precision. It cannot prevent eventual growth at fixed window size. When $r_t>1/2$, clipping the competitor's lower endpoint matters even at gap $1/2$. These are illustrations of certificate strength, with no observed retrieval error implied. Selecting $s$ after seeing losses needs additional error control.
 
 Two operational issues remain outside Theorem~\ref{thm:martingale-demand}. First, choosing $\lambda$ in~\eqref{eq:drift-noise} requires knowing the drift rate $v$; when $v$ is unknown, the bound does not select the discount. For $R$ prespecified discount schedules a union bound replaces $M$ by $MR$ inside the logarithm. Selecting a schedule competitive with the best one in hindsight requires a separate comparator, feedback model and regret analysis, as in tracking-expert methods~\cite{herbster1998}. Even at zero drift the displayed time-uniform radius grows without bound for a fixed exponential discount, since $n_{\mathrm{eff}}(t)$ stays bounded. Second, if the chosen memory design $\widehat\theta_t$ alters the future demand law $P_{t+1}$ itself, the problem enters performative prediction~\cite{perdomo2020}, where performative stability ($\widehat\theta$ optimal for $P(\widehat\theta)$) and performative optimality ($\arg\min_\theta R_{P(\theta)}(\theta)$) diverge.
 
@@ -1244,6 +1358,32 @@ Across eight budgets and the same $134$ queries, the four sound policies produce
 
 These measurements reuse an open \texttt{MemoryStore} connection and exclude MCP setup, Python object overhead, and shared preparation costs; they validate contract behavior and expose work accounting rather than establishing language-agent superiority. Official e-means kernels, learned embeddings, live coding-agent runs, relational joins, and external benchmarks remain unmeasured here.
 
+\subsection{Separating key discovery from verification}\label{sec:grounding}
+A second diagnostic, \path{tests/grounding.rs}, constructs $32$ seeded histories in fresh in-memory Rust stores. Each changes a service color and redirects a public alias, then mixes catalog entries, stale reports and distractors. One catalog entry names a missing alias key. The four questions per history concern the new and previous colors and the registration of each of two aliases. The generator records the intended answers independently of lookup results.
+
+The supplied-key control receives the target key. The recent-report control accepts the newest relevant report it sees. Each other reader must find the exact catalog entry, look up the alias key, then verify registration or the alias--color conjunction at the lookup revision. Missing catalog evidence causes abstention. The final two rows use the same hybrid ranker. One uses the original question and the other queries the known format \texttt{Catalog <alias> key}. Neither receives the opaque key.
+
+\begin{center}\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Reader & Correct & Wrong & Unresolved & Key probes & Ranked records\\
+\midrule
+Supplied key & 128 & 0 & 0 & 128 & ---\\
+Recent reports & 14 & 48 & 66 & 0 & ---\\
+Recent with verification & 52 & 0 & 76 & 130 & ---\\
+Lexical with verification & 44 & 0 & 84 & 100 & 2,176\\
+Hybrid with verification & 60 & 0 & 68 & 135 & 2,176\\
+Catalog query with verification & 128 & 0 & 0 & 320 & 2,176\\
+\bottomrule
+\end{tabular}
+\end{center}
+Caps per question were four displayed records, $944$ source characters, $256$ verification characters and three key probes. Counts use the compact projections in the test, excluding questions and protocol metadata. Ranked records count eligible records examined. Recent readers access the four newest records directly. Compared by number correct per history, hybrid beat lexical on $16$, tied on five and lost on $11$. The catalog query beat raw hybrid on $29$ and tied on three. It used more context and more verification work. Of the $48$ wrong report answers, $32$ agreed with the previous color.
+
+\paragraph{Blinded extraction pilot.}
+We reserved $32$ more seeds and chose one question per history, eight per type. Two separate \texttt{gpt-6.1-terra} sessions each saw one packet with $16$ examples per search strategy. Assignments were reversed between sessions, with shuffled order and no strategy labels or answers. Each reader could return a key and predicate or abstain. The host selected queries and executed the same verifier. The archived responses matched every displayed target catalog entry, with abstention whenever it was absent. Raw hybrid resolved $13/32$ using $30$ key probes. Catalog search resolved $32/32$ using $80$. Neither produced a wrong answer. The $19$ additional answers track evidence availability exactly.
+
+The repository pins both packet digests and the extracted requests for deterministic replay. This small pilot with a fixed catalog grammar has two model sessions and correlated questions within each packet. It measures extraction with an explicit catalog convention. It cannot establish autonomous tool use, equal realized cost, or generalization to unfamiliar naming schemes.
+
 \subsection{Requirements for an agent-level comparison}
 
 A valid agent-level benchmark must hold the reader, evidence availability, context cap, and tool interface fixed across methods, supplying identical typed admissions or charging the same extractor. Required inexpensive baselines are lexical retrieval, dense or hybrid retrieval, direct structured state, and full history whenever it fits, alongside close adaptive-rendering and temporal-memory systems within their scope. Optimizer ablations (such as e-means versus $k$-means) must hold archive, encoder, query policy, and budgets fixed.
@@ -1256,11 +1396,13 @@ LongMemEval-V2~\cite{longmemevalv2} offers a relevant next setting, covering dyn
 
 The sufficiency quotients and transition monoids specialize classical automata minimization and syntactic monoids~\cite{pin,adamek2018}. Probabilistic behavioral equivalences appear in causal states and predictive state representations~\cite{shalizi2001,littman2001}. Recursive approximate states and symbolic abstractions are developed in Approximate Information State theory and approximate bisimulation~\cite{li2006,subramanian2022,pola2008}.
 
+Three neighboring problems clarify the role of the query. Incompletely specified sequential machines permit missing output constraints~\cite{paull1959}. Theorem~\ref{thm:tag-band} identifies a regime where the real approximation problem induces precisely such constraints, one per age. Approximating a sliding-window sum~\cite{benbasat2016} asks for an aggregate over a specified window. Here a later query selects a past endpoint of a geometric recurrence. Approximate determinization of discounted-sum automata~\cite{boker2014} studies preservation of quantitative word values. Our input recurrence is deterministic from the outset and the resource is the finite state retained for simultaneous delayed queries.
+
 The statistical, algebraic, and streaming ingredients likewise have established origins: information bottleneck, directed information, and causal rate--distortion~\cite{tishby1999,neuhoff1982,massey1990,marzen2014}, fading-memory operators~\cite{boyd1985}, Ho--Kalman realization~\cite{hokalman1966,realization2000}, Krohn--Rhodes semigroup decomposition~\cite{krohn1965}, self-similar IFS overlaps~\cite{hochman2014}, optimal quantization and measure approximation~\cite{canas2012,lemaire2020,guo2020}, mergeable summaries, streaming clustering, and $\mathbb Z$-set incremental view maintenance~\cite{agarwal2013,birch1996,clustream2003,denstream2006,capo2022,budiu2023}, finite-memory learning and time--space tradeoffs~\cite{hellman1970,raz2018}, discrepancy bounds, anytime-valid martingales, nonstationary experts, and performative prediction~\cite{mohri2012,herbster1998,perdomo2020,ramdas2023}, metrical task systems~\cite{borodin1992}, nonmyopic value of information, adaptive submodularity, and stochastic Boolean evaluation~\cite{krause2005,golovin2011,deshpande2016}, query-certificate complexity~\cite{minesweeper2014}, fully dynamic coresets~\cite{henzinger2020}, and numerically verified parallel moments~\cite{chan1979,rump2010}.
 
 Recent language-agent memory systems cover closely related architectural patterns. Talebirad et al.~\cite{hierarchical2026} formalize extraction, coarsening, representatives, and traversal in hierarchical agent memory. MemForest~\cite{memforest2026} separates persistent facts and provenance from derived temporal-tree summaries with local dirty-path refresh. FlexA-Mem~\cite{flexamem2026} retains immutable source units and renders budget-adaptive timelines with on-demand evidence recovery. AgeMem~\cite{agemem2026} learns a joint policy over agent actions and memory operations. Source retention, dynamic hierarchies, adaptive rendering, and learned memory controllers are therefore established design choices.
 
-Accordingly, our emphasis is not that hierarchies, exponential updates, or task-weighted metrics are newly invented. Rather, this manuscript couples three obligations explicitly: which distinctions remain observable under future tasks, how many bits are necessary and sufficient, and how an estimated demand distribution interacts with irreversible compression and revision-consistent verification.
+Our main capacity question concerns the price of retaining one more admissible age. At fine tolerance the answer is one bit. At coarse tolerance, a clockless machine can still need a distinct state for every position on each of two step responses. Theorems~\ref{thm:tag-band} and~\ref{thm:exact-coarse} explain when this counting argument and a finite sampler meet. The demand and verification results address two further choices once storage is fixed, namely which loss to optimize and which evidence to acquire.
 
 \subsection{Summary of claims and boundaries}
 
@@ -1271,10 +1413,10 @@ Component & Status in this manuscript & Main boundary\\
 \midrule
 Sufficiency hierarchy & Classical constructions with proofs; scoped-instruction Lean interpreter & Characterization does not synthesize learned representations; controlled English only\\
 Temporal realization & Classical Hankel-rank characterization and quadrature illustration & Counts exact real coordinates, not finite-precision bits\\
-Retrospective binary capacity & Formal fine-error bounds, overlapping capacity, exact six-state example, single-generator and singleton-fiber stride bounds & Exact count at horizon eight ($[34,64]$) and intermediate tolerances remain open\\
+Retrospective binary capacity & Fine and coarse capacity laws, overlap bounds, finite reduction and checked search at horizon four & Exact count at horizon eight ($[34,62]$) and intermediate tolerances remain open\\
 Demand learning \& migration & Formal fixed-time and anytime selection bounds, simplex mass rounding, eager migration and lazy burn-in & Unknown drift and performative feedback require additional assumptions\\
 Pipeline log-loss identity & Exact four-stage decomposition under a conditional Markov chain & Fresh external observations add innovation terms; not directly estimable from tiny NL sets\\
-Revision-consistent contract & Finite edited-row model, probe ordering, signed join updates and SQLite tests & Supplied keys and typed claims; general language-agent performance remains open\\
+Revision-consistent contract & Finite edited-row model, probe ordering, signed join updates and SQLite tests & Small catalog extraction pilot. Autonomous acquisition remains open\\
 Prototype/certificate design & Aggregate quantization bounds, cancellation-free centered-moment interval certificate, 102-point counterexample, covering-knapsack objective & Subnormal regression replayed; binary64 refinement and dynamic refinement costs remain open\\
 \bottomrule
 \end{tabularx}
@@ -1284,7 +1426,7 @@ Prototype/certificate design & Aggregate quantization bounds, cancellation-free 
 
 The results above bound the overlapping $\rho>1/2$ asymptotics, non-suffix separation, dependent-demand martingale concentration, explicit simplex demand encoding, lazy burn-in switching cost, optimal conjunction probe order, $\mathbb Z$-set retraction composition, and floating-point moment cancellation. Six sharper open mathematical problems remain:
 \begin{enumerate}
-\item \textbf{Exact multi-fiber clockless state count and intermediate tolerances.} Propositions~\ref{prop:single-gen-barrier} and~\ref{prop:two-gen-lb} show that single-generator fiber bounds stop at $2^{m+1}+1$ while two-generator symmetry plus age-$1$ separation reaches $2^{m+1}+2$, narrowing Example~\ref{ex:phase} to $[34,64]$. Closing $[34,64]$ (and extending Proposition~\ref{prop:general-stride-single-fiber} to multi-state fibers for $L\ge 3$) requires lower bounds that preserve transition closure. Exact capacities inside the intermediate tolerance interval $[1-\rho,1-\rho(1-\rho))$ and between stride multiples also remain open.
+\item \textbf{Exact multi-fiber clockless state count and intermediate tolerances.} Is the folded sampler optimal at every positive even horizon in the pair band? The first two minima are $6$ and $14$. The next intervals are $[18,30]$ and $[34,62]$. Theorem~\ref{thm:tag-band} removes the real arithmetic from this problem. A lower bound must still handle several states with the same labels and both input transitions. For $L\ge3$ Corollary~\ref{cor:stride-extra} guarantees a penalty of two states. Obtaining the larger penalty of Proposition~\ref{prop:general-stride-single-fiber} for arbitrary fibers remains open. Capacities for $2\epsilon\in[1-\rho,1-\rho(1-\rho))$ and between stride multiples also remain open.
 \item \textbf{Exact fine-grain collisions and non-uniform shift capacities.} Corollary~\ref{cor:unified-capacity} settles $\rho\in(1/2,1)$ up to $\log_2(1/(1-\rho))+O(1)$ bits. Tightening the additive constant via exact algebraic overlap structure (such as Pisot numbers~\cite{hochman2014}) and extending approximate capacity beyond separated similarities to general contractive graph shifts remain open.
 \item \textbf{Tight causal rate--distortion curves for arbitrary age laws.} Proposition~\ref{prop:expected-risk-bounds} establishes a conditional-entropy lower bound and shows that suffix shift registers are suboptimal at targeted ages. Characterizing the exact optimal causal $S$-bit encoder and tight directed-information lower bound for arbitrary query-age distributions $P(J)$ and correlated input processes remains open.
 \item \textbf{Finite-memory learning lower bounds for joint history-plus-demand capacity.} Proposition~\ref{prop:simplex-quantization} gives an explicit upper bound charging $S_{\mathrm{demand}}$ against $S_{\mathrm{history}}$. Proving matching lower bounds on the minimum combined finite-state width required to both learn an unknown drifting demand law and retain history state connects directly to finite-memory learning~\cite{hellman1970,raz2018} and remains open.
@@ -1302,7 +1444,7 @@ The framework also suggests four falsifiable empirical hypotheses for future sys
 
 \section{Conclusion}
 
-For binary streams with $0<\rho\le1/2$ in the fine-error regime, each additional retrospective age costs exactly one bit. For overlapping dynamics, the bounds give an eventual one-bit increment at fixed fine tolerance; its onset remains open. Public time changes coarse-error capacity, and the exact clockless state count in Example~\ref{ex:phase} remains between $34$ and $64$. Average loss answers a different question: a fixed fractional rate deficit forces positive independent-uniform-age MSE, while a stationary sampler can outperform a suffix at a targeted age. The revision experiment measures what an agent can verify once it has named the right keys. Whether a reader can identify, acquire and use that evidence to improve decisions at matched total cost is an empirical question.
+For binary streams with $0<\rho\le1/2$ in the fine-error regime, each additional retrospective age costs exactly one bit. For overlapping dynamics, the bounds give an eventual one-bit increment at fixed fine tolerance. Its onset remains open. At coarse tolerance the two directions of a step input force $2(D+1)$ clockless states, and a folded sampler attains this count for $1-(1-\rho)\rho^{D-1}\le 2\epsilon<1$. At intermediate tolerances, the exact clockless state count in Example~\ref{ex:phase} remains between $34$ and $62$. Average loss answers a different question. A fixed fractional rate deficit forces positive independent-uniform-age MSE, while a stationary sampler can outperform a suffix at a targeted age. The extraction pilot traces lost coverage to missing catalog entries in the displayed evidence. Whether a reader can identify, acquire and use that evidence to improve decisions at matched total cost is an empirical question.
 
 \clearpage
 \appendix

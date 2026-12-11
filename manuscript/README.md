@@ -13,7 +13,7 @@ This directory is one Lake project. It holds the paper *Causal Memory Under Futu
 | `ScopedMemoryCLI.lean` | Root of the `interpret` executable. |
 | `ProfileBridge.lean` | Root of the `profile` executable, built by `taskmem build-profile`. |
 | `Bounded.lean` | Also the root of the `bounded` executable, the packed register engine built by `taskmem build-register`. |
-| `scripts/` | The three axiom audits and the bounded WSL check script. |
+| `scripts/` | The three axiom audits, the bounded WSL check script and an optional SAT replay for two clockless minima. |
 | `examples/` | Executable examples that the conformance scripts run and compare with the implementation. |
 
 ## Build
@@ -38,6 +38,22 @@ lake env lean scripts/AuditRefinement.lean
 On WSL, `scripts/check-wsl` checks the `CausalMemory` modules one at a time inside a memory-limited user service.
 
 The Python reference builds `bounded` and `profile` from small standalone projects that need no mathlib. In this project they share the lakefile, so `lake build bounded` and `lake build profile` require the mathlib packages too.
+
+## Clockless minima and live comparison
+
+The [folded sampler](TaskMemManuscript/FoldedSampler.lean) proves a finite decoding criterion for every positive stride throughout its separated tolerance band. For any positive horizon D with `1 - (1-rho)*rho^(D-1) <= 2*epsilon < 1`, its exact clockless minimum is 2(D+1) states. At stride two the Lean bounds give an exact six states at horizon two and 34–62 states at horizon eight. For horizon four in the pair band the following optional computation checks a 14-state minimum. Run from this directory with Python and the pinned solver package.
+
+```sh
+uv run --no-project --with python-sat==1.9.dev27 python scripts/check_pair_minimum.py
+```
+
+The script constructs the clauses, validates the refutation by reverse unit propagation, and checks the matching folded sampler by exhaustive traversal. The encoding and Python checker are outside the Lean audit. The Rust comparison with live Lean tables runs from the repository root after `lake build`.
+
+```sh
+TASKMEM_LEAN_PROJECT="$PWD/manuscript" cargo test --offline --locked --test theory_extensions -- --include-ignored --nocapture
+```
+
+The same test prints the table inputs and exact rational outputs for [selection under drift](TaskMemManuscript/SelectionCertificate.lean). [The finite API](../docs/operations.md#observed-gap-certificate) details the weight and spending assumptions.
 
 ## Paper
 

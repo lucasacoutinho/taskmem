@@ -26,6 +26,8 @@ const MAX_BITS: u32 = 4_096;
 const MAX_NUMBER_BITS: u64 = 12_000;
 const MAX_PARAMETER_BITS: u64 = 2_048;
 
+mod folded;
+
 pub(crate) fn run(operation: &str, args: &Value) -> StoreResult<Value> {
     if !args.is_object() {
         return Err(invalid("args must be an object"));
@@ -46,9 +48,12 @@ pub(crate) fn run(operation: &str, args: &Value) -> StoreResult<Value> {
     if let Some(spec) = spec
         && matches!(operation, "plan" | "start" | "step" | "query")
         && spec.is_object()
-        && get(spec, "family").and_then(Value::as_str) == Some("similarities")
     {
-        return similar::operate(operation, args, spec);
+        match get(spec, "family").and_then(Value::as_str) {
+            Some("similarities") => return similar::operate(operation, args, spec),
+            Some("folded") => return folded::operate(operation, args, spec),
+            _ => {}
+        }
     }
     match operation {
         "plan" => {
@@ -105,6 +110,8 @@ pub(crate) fn model_advance(
             ));
         }
         similar::Register::from_spec(config)?.advance(value, events, version)?
+    } else if get(config, "family").and_then(Value::as_str) == Some("folded") {
+        folded::Sampler::parse(config)?.advance(value, events.iter().map(Some))?
     } else {
         let (family, width, stride) = catalogue(config)?;
         let elapsed = BigInt::from(version);
@@ -444,6 +451,10 @@ impl Config {
             .and_then(Value::as_str)
             .and_then(Family::parse)
             .ok_or_else(|| invalid("family must be full, stride, or phase"))?;
+        Self::parameters(args, family)
+    }
+
+    fn parameters(args: &Value, family: Family) -> StoreResult<Self> {
         let rho = rational(get(args, "rho"), "rho")?;
         let epsilon = rational(get(args, "epsilon"), "epsilon")?;
         let horizon = int_at_least(get(args, "horizon"), "horizon", 0)?;
@@ -766,11 +777,7 @@ fn advance_binary<'a>(
     let mut clock = pymod(&start, &BigInt::from(stride)).to_u32().unwrap_or(0);
     let mut pushed: Option<Shift> = None;
     for event in events {
-        let bit = match event.and_then(py_int) {
-            Some(v) if v.is_zero() => false,
-            Some(v) if v.is_one() => true,
-            _ => return Err(invalid("event must be 0 or 1")),
-        };
+        let bit = event_bit(event)?;
         if width == 0 {
             continue;
         }
@@ -796,6 +803,14 @@ fn advance_binary<'a>(
     }
     let samples = pushed.map_or(samples, |shift| shift.value());
     Ok((samples << phase_bits) | BigUint::from(phase))
+}
+
+fn event_bit(event: Option<&Value>) -> StoreResult<bool> {
+    match event.and_then(py_int) {
+        Some(v) if v.is_zero() => Ok(false),
+        Some(v) if v.is_one() => Ok(true),
+        _ => Err(invalid("event must be 0 or 1")),
+    }
 }
 
 fn step(args: &Value) -> StoreResult<Value> {

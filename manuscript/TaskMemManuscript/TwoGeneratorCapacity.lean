@@ -1,7 +1,7 @@
 import TaskMemManuscript.FullPairFibers
 import TaskMemManuscript.ClocklessFibers
 
-/-! Bridge from accuracy to the finite two-generator square-root obstruction. -/
+/-! Bridge from accuracy to the finite two-generator iterate obstruction. -/
 namespace TaskMemManuscript.TwoGeneratorCapacity
 
 open Function CausalMemory.Binary
@@ -123,20 +123,20 @@ theorem singleton_depth_two {M : Type} [Fintype M] {r ε : ℝ}
     fin_cases i <;> fin_cases j <;> simp_all [f, Fin.isValue]
   simpa using Fintype.card_le_of_injective f hf
 
-/-- Accurate two-block histories realize all labels; a split then forces
-coverage at the critical cardinality and supplies the global square laws. -/
-theorem accurate_two_generator_lower {M : Type} [Fintype M] {r ε : ℝ}
-    (n : ℕ) (hn : 2 ≤ n) (hr : 0 ≤ r) (hr1 : r ≤ 1)
-    (gap : 2*ε < 1-2*r^2)
+/-- Every block word occurs. At most one extra state would force either the
+singleton obstruction or both global iterate laws on the entire machine. -/
+theorem accurate_stride_lower {M : Type} [Fintype M] {r ε : ℝ}
+    (n L : ℕ) (hn : 2 ≤ n) (hL : 2 ≤ L) (hr : 0 ≤ r) (hr1 : r ≤ 1)
+    (gap : 2*ε < 1-2*r^L)
     (initial : M) (push : Bool → M → M) (read : M → ℕ → ℝ)
-    (good : Accurate r ε ((n-1)*2) (List.foldr push initial) read) :
+    (good : Accurate r ε ((n-1)*L) (List.foldr push initial) read) :
     2^n + 2 ≤ Fintype.card M := by
   classical
-  let state (h : List Bool) := (repeatBlocks 2 h).foldr push initial
-  let label (s : M) : Bits n := fun i => decide (1/2 < read s (i.val*2))
+  let state (h : List Bool) := (repeatBlocks L h).foldr push initial
+  let label (s : M) : Bits n := fun i => decide (1/2 < read s (i.val*L))
   have recover (h : List Bool) (len : n ≤ h.length) : label (state h) = register n h := by
     funext i
-    exact accurate_block_label n 2 (by omega) hr hr1 gap _ read good h len i
+    exact accurate_block_label n L (by omega) hr hr1 gap _ read good h len i
   have reg (x : Bits n) : register n (List.ofFn x) = x := by
     funext i
     simp only [register, List.getElem?_ofFn, dite_eq_left i.isLt, Option.getD_some]
@@ -147,16 +147,18 @@ theorem accurate_two_generator_lower {M : Type} [Fintype M] {r ε : ℝ}
       (recover _ (by simp)).trans (reg x)⟩
   by_cases singleton : ∀ h h' : List Bool, n ≤ h.length → n ≤ h'.length →
       register n h = register n h' → state h = state h'
-  · by_cases htwo : n = 2
-    · subst n
+  · by_cases small : n = 2 ∧ L = 2
+    · obtain ⟨rfl, rfl⟩ := small
       exact singleton_depth_two hr hr1 gap initial push read good singleton
-    have hn3 : 3 ≤ n := by omega
-    have lower := accurate_singleton_stride_lower n 2 (by omega) (by omega) hr hr1 gap
+    have lower := accurate_singleton_stride_lower n L hn hL hr hr1 gap
       initial push read good singleton
-    have powbound : 4 ≤ 2^(n-1) := by
-      have := Nat.pow_le_pow_right (by omega : 0 < 2) (show 2 ≤ n-1 by omega)
-      norm_num at this ⊢
-      exact this
+    have extra : 2 ≤ (L-1)*(2^(n-1)-1) := by
+      by_cases h : n = 2
+      · subst n
+        norm_num
+        omega
+      · have powbound := Nat.pow_le_pow_right (by omega : 0 < 2) (show 2 ≤ n-1 by omega)
+        exact le_trans (by decide : 2 ≤ 1*3) (Nat.mul_le_mul (by omega) (by omega))
     omega
   · have split : ∃ a b, reachable a ∧ reachable b ∧ label a = label b ∧ a ≠ b := by
       push Not at singleton
@@ -164,26 +166,33 @@ theorem accurate_two_generator_lower {M : Type} [Fintype M] {r ε : ℝ}
       exact ⟨state h, state h', ⟨h, lh, rfl⟩, ⟨h', lh', rfl⟩,
         (recover h lh).trans (eq.trans (recover h' lh').symm), ne⟩
     by_contra no
-    have horizon : (n-1)*2 = 2*((n-2)+1) := by omega
-    have baseline := TaskMemManuscript.ClocklessFibers.pair_states_lower_bound
-      hr hr1 gap (n-2) initial push read (by simpa [← horizon] using good)
-    have exponent : n-2+2 = n := by omega
-    rw [exponent] at baseline
-    have critical : Fintype.card M = 2^n + 1 := by omega
-    have small : Fintype.card M ≤ 2^n + 1 := le_of_eq critical
+    have small : Fintype.card M ≤ 2^n + 1 := by omega
     have coverage := split_forces_coverage n label reachable onto split small
     have shift_register (b : Bool) (h : List Bool) : register n (b :: h) = shift b (register n h) := by
       rw [← register_is_causal n (b :: h), List.foldr_cons, register_is_causal]
-    have square (b : Bool) (s : M) : label (push b (push b s)) = shift b (label s) := by
+    have iter (b : Bool) (k : ℕ) (s : M) :
+        (List.replicate k b).foldr push s = ((push b)^[k]) s := by
+      induction k with
+      | zero => rfl
+      | succ k ih => simp [List.replicate_succ, ih, Function.iterate_succ_apply']
+    have block (b : Bool) (s : M) : label (((push b)^[L]) s) = shift b (label s) := by
       obtain ⟨h, lh, rfl⟩ := coverage s
-      have step : state (b :: h) = push b (push b (state h)) := by
-        simp [state, repeatBlocks, List.replicate]
+      have step : state (b :: h) = ((push b)^[L]) (state h) := by
+        simp only [state, repeatBlocks, List.foldr_append, iter]
       rw [← step, recover (b :: h) (by simp; omega), shift_register, recover h lh]
     have allLabels : Surjective label := by
       intro x
       obtain ⟨s, _, hs⟩ := onto x
       exact ⟨s, hs⟩
-    exact no (FullPairFibers.full_pair_lower (by omega) label allLabels push square)
+    exact no (FullPairFibers.full_stride_lower hn label allLabels push L hL block)
+
+theorem accurate_two_generator_lower {M : Type} [Fintype M] {r ε : ℝ}
+    (n : ℕ) (hn : 2 ≤ n) (hr : 0 ≤ r) (hr1 : r ≤ 1)
+    (gap : 2*ε < 1-2*r^2)
+    (initial : M) (push : Bool → M → M) (read : M → ℕ → ℝ)
+    (good : Accurate r ε ((n-1)*2) (List.foldr push initial) read) :
+    2^n + 2 ≤ Fintype.card M :=
+  accurate_stride_lower n 2 hn (by decide) hr hr1 gap initial push read good
 
 /-- At horizon eight, quarter decay and tolerance 13/32 require at least 34 states. -/
 theorem quarter_two_generator_lower {M : Type} [Fintype M]
@@ -198,6 +207,7 @@ theorem quarter_two_generator_lower {M : Type} [Fintype M]
   exact h
 
 #print axioms split_forces_coverage
+#print axioms accurate_stride_lower
 #print axioms accurate_two_generator_lower
 #print axioms quarter_two_generator_lower
 end TaskMemManuscript.TwoGeneratorCapacity
