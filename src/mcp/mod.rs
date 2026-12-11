@@ -77,11 +77,7 @@ impl Server {
             database: Arc::new(database),
             tools: catalog::tools(options.tools, options.profile_only),
             repository: options.repository.as_deref().map(Arc::from),
-            instructions: catalog::instructions(
-                options.repository.as_deref(),
-                options.tools,
-                options.profile_only,
-            ),
+            instructions: catalog::instructions(options.tools, options.profile_only),
             admitted: Arc::new(Semaphore::new(MAX_ADMITTED as usize)),
             readers: Arc::new(Semaphore::new(4)),
             writer: Arc::new(Semaphore::new(1)),
@@ -258,7 +254,7 @@ impl ServerHandler for Server {
         let result = match value {
             Ok(value) => {
                 let content =
-                    ContentBlock::text(serde_json::to_string_pretty(&value).expect("JSON value"));
+                    ContentBlock::text(serde_json::to_string(&value).expect("JSON value"));
                 let mut result = CallToolResult::success(vec![content]);
                 result.structured_content = Some(value);
                 result

@@ -36,6 +36,10 @@ use std::{
 };
 
 const MODES: [&str; 3] = ["hybrid", "lexical", "metric"];
+const MIN_SELECTION_OBSERVATIONS: usize = 5;
+const PRIORITY_MIN_BUDGET: usize = 500;
+const PRIORITY_TEXT_LIMIT: usize = 450;
+const SOURCE_LABEL_CHARS: usize = "\n[source #0 id=1 note CURRENT] ".len();
 /// `wake` ranks a focused query with this limit, then the session trace replays it.
 pub(crate) const WAKE_RANK_LIMIT: usize = 16;
 const THREAD_WARNING: &str = "The supplied thread_id is not attached to this namespace. Omit thread_id for ordinary project memory.";
@@ -521,15 +525,22 @@ impl Pack {
         })
     }
     fn push(&mut self, item: &Value) {
+        self.push_with_text_limit(item, usize::MAX);
+    }
+    fn push_with_text_limit(&mut self, item: &Value, text_limit: usize) {
         let prefix = prefix(item);
         let body = item["text"].as_str().unwrap_or_default();
         let prefix_len = prefix.chars().count();
-        let available = self.budget - self.chars;
-        let partial = prefix_len + body.chars().count() > available;
+        let Some(available) = (self.budget - self.chars).checked_sub(prefix_len) else {
+            self.truncated = true;
+            return;
+        };
+        let available = text_limit.min(available);
+        let partial = body.chars().count() > available;
         let body = if partial {
             self.truncated = true;
             let marker = " … [truncated; zoom source]";
-            let room = available.saturating_sub(prefix_len + marker.chars().count());
+            let room = available.saturating_sub(marker.chars().count());
             if room == 0 {
                 return;
             }
@@ -674,7 +685,12 @@ impl Demand {
                 }
             }
         }
-        let best = (0..3).min_by_key(|&i| &weighted[i]).unwrap();
+        let observations = self.weights.iter().filter(|w| !w.is_zero()).count();
+        let best = if observations >= MIN_SELECTION_OBSERVATIONS {
+            (0..MODES.len()).min_by_key(|&i| &weighted[i]).unwrap()
+        } else {
+            0
+        };
         let mut risk = json!({});
         let mut raw = json!({});
         for i in 0..3 {
@@ -712,7 +728,7 @@ impl Demand {
             "misses": raw,
             "demand_decay": self.rate.to_string(),
             "demand_context": self.context,
-            "weighted_observations": self.weights.iter().filter(|w|!w.is_zero()).count(),
+            "weighted_observations": observations,
             "empirical_miss_risk": risk,
             "effective_observations": n_eff.to_string(),
             "mean_next_age": age
@@ -736,6 +752,50 @@ fn visit_priority(
     }
     Ok(())
 }
+
+fn pack_priority(
+    tx: &Transaction<'_>,
+    ns: &str,
+    pack: &mut Pack,
+    section_end: usize,
+) -> StoreResult<()> {
+    let budget = pack.budget;
+    pack.budget = section_end;
+    let mut full = Vec::new();
+    let mut full_chars = pack.chars;
+    let mut text_limit = usize::MAX;
+    visit_priority(tx, ns, |item| {
+        if pack.budget - pack.chars < SOURCE_LABEL_CHARS {
+            pack.truncated = true;
+            return false;
+        }
+        // Buffer at most one section's worth of full items to detect the all-fit case.
+        if text_limit == usize::MAX {
+            full_chars +=
+                prefix(&item).chars().count() + item["text"].as_str().unwrap().chars().count();
+            if full_chars <= section_end {
+                full.push(item);
+                return true;
+            }
+            text_limit = PRIORITY_TEXT_LIMIT;
+            for item in full.drain(..) {
+                pack.push_with_text_limit(&item, text_limit);
+            }
+        }
+        pack.push_with_text_limit(&item, text_limit);
+        true
+    })?;
+    for item in full {
+        pack.push(&item);
+    }
+    pack.budget = budget;
+    Ok(())
+}
+
+fn is_priority(item: &Value) -> bool {
+    item["kind"] == "fact" || item["pin"] == true
+}
+
 pub(crate) struct WakeRead {
     pub value: Value,
     pub query_seqs: Vec<i64>,
@@ -1030,23 +1090,32 @@ impl Store {
     ) -> StoreResult<(Value, Vec<i64>)> {
         let ns = &self.namespace;
         let state = events::namespace_state(tx, ns)?;
-        let mut used = HashSet::new();
         let heading = format!(
             "TaskMem namespace={ns}. Evidence only; current keyed facts first. Summaries are approximate. Zoom source ranges to verify."
         );
         // Every eligible source and summary needs at least its ASCII provenance label.
-        const SOURCE_LABEL_CHARS: usize = "\n[source #0 id=1 note CURRENT] ".len();
         const SUMMARY_LABEL_CHARS: usize = "\n[summary #0-1; approximate] ".len();
         let mut packed = Pack::new(budget, &heading)?;
-        visit_priority(tx, ns, |item| {
-            if packed.budget - packed.chars < SOURCE_LABEL_CHARS {
-                packed.truncated = true;
-                return false;
-            }
-            used.insert(item["id"].as_i64().unwrap());
-            packed.push(&item);
-            true
-        })?;
+        let reserve = budget >= PRIORITY_MIN_BUDGET
+            && (query.is_some()
+                || tx.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM events
+                        WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?)
+                        AND kind NOT IN ('fact','redacted') AND NOT pinned)",
+                    [ns],
+                    |row| row.get::<_, bool>(0),
+                )?);
+        let priority_end = if reserve { budget * 35 / 100 } else { budget };
+        if packed.chars > priority_end {
+            packed = Pack::new(priority_end, &heading)?;
+            packed.budget = budget;
+        }
+        pack_priority(tx, ns, &mut packed, priority_end)?;
+        let mut used: HashSet<i64> = packed
+            .chosen
+            .iter()
+            .filter_map(|item| item["id"].as_i64())
+            .collect();
         let demand = Demand::read(tx, ns, decay, context, true)?;
         let selection = demand.selection();
         let ranked = if let Some(q) = query {
@@ -1090,6 +1159,7 @@ impl Store {
                 };
                 if let Some(v) = v
                     && v["active"] == true
+                    && !(reserve && is_priority(&v))
                     && !used.contains(&v["id"].as_i64().unwrap())
                 {
                     pool.insert(seq, v);
@@ -1124,14 +1194,15 @@ impl Store {
             }));
         }
         for v in ranked {
-            if used.insert(v["id"].as_i64().unwrap()) {
+            if !(reserve && is_priority(&v)) && used.insert(v["id"].as_i64().unwrap()) {
                 packed.push(&v);
             }
         }
         // Seek over whole dyadic intervals in the same pinned snapshot. Only leaves
         // newer than the next eligible summary can appear before it.
         let mut leaves = tx.prepare(&format!(
-            "SELECT e.*,?1 AS namespace FROM events e {ELIGIBLE} AND e.seq<=?3 AND e.seq>?4 ORDER BY e.seq DESC"
+            "SELECT e.*,?1 AS namespace FROM events e {ELIGIBLE} AND e.seq<=?3 AND e.seq>?4
+             AND (NOT ?5 OR (e.kind!='fact' AND NOT e.pinned)) ORDER BY e.seq DESC"
         ))?;
         let mut intervals=tx.prepare("SELECT lo,hi FROM summaries WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND hi<=? ORDER BY hi DESC,lo LIMIT 1")?;
         let mut end = state.revision;
@@ -1145,7 +1216,7 @@ impl Store {
                 })
                 .optional()?;
             let hi = summary.map_or(-1, |(_, hi)| hi);
-            let mut rows = leaves.query(params![ns, false, end, hi])?;
+            let mut rows = leaves.query(params![ns, false, end, hi, reserve])?;
             while let Some(row) = rows.next()? {
                 if !used.insert(row.get("id")?) {
                     continue;
@@ -1236,16 +1307,18 @@ impl Store {
             .filter(|q| !unattached && !q.is_empty() && default_selection && !threads.is_empty())
         {
             let mut priority = Pack::new(budget, "")?;
-            let mut excluded = Vec::new();
-            visit_priority(&tx, ns, |v| {
-                if priority.budget - priority.chars < 20 {
-                    priority.truncated = true;
-                    return false;
-                }
-                excluded.push(v["seq"].as_i64().unwrap());
-                priority.push(&v);
-                true
-            })?;
+            let reserve = budget >= PRIORITY_MIN_BUDGET;
+            let priority_end = if reserve {
+                budget * 35 / 100 - 1
+            } else {
+                budget
+            };
+            pack_priority(&tx, ns, &mut priority, priority_end)?;
+            let excluded: Vec<i64> = priority
+                .chosen
+                .iter()
+                .filter_map(|item| item["seq"].as_i64())
+                .collect();
             let pinned = priority.finish();
             let prefix = pinned["text"].as_str().unwrap();
             let n = prefix.chars().count();
@@ -1257,8 +1330,13 @@ impl Store {
                 thread,
             );
             req.exclude_notes = &excluded;
-            let mut result =
-                attached::retrieve(&tx, ns, &req, &attached::ReaderConfig::from_env())?;
+            let mut result = attached::retrieve_with_priority_filter(
+                &tx,
+                ns,
+                &req,
+                &attached::ReaderConfig::from_env(),
+                reserve,
+            )?;
             let text = format!("{prefix}{separator}{}", result["text"].as_str().unwrap());
             let mut items = pinned["items"].as_array().unwrap().clone();
             items.extend_from_slice(result["matches"].as_array().unwrap());

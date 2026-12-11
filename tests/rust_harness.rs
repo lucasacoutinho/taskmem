@@ -562,6 +562,11 @@ fn final_replies_are_saved_deduplicated_and_truncated() {
             .unwrap()
             .ends_with(" … [truncated; the reply had 4500 characters]")
     );
+    let saved = long[3].as_str().unwrap().split_once('\n').unwrap().1;
+    assert_eq!(
+        saved.split_once(" … [truncated").unwrap().0.chars().count(),
+        1500
+    );
     assert_eq!(long[0], namespace(&w.repo));
     let aliases = json!({w.repo.to_str().unwrap(): "synthetic/replies"}).to_string();
     w.write_home(".taskmem/repositories.json", &aliases);
@@ -631,6 +636,10 @@ fn interactive_hosts_capture_prompts_and_replies() {
     let cursor_note = notes[1][3].as_str().unwrap();
     assert!(cursor_note.contains("[truncated; the reply had 4600 characters] … "));
     assert!(cursor_note.ends_with(" FINAL"));
+    assert_eq!(
+        cursor_note.split_once("] … ").unwrap().1.chars().count(),
+        1500
+    );
     assert_eq!(notes[1][6], "handoff/cursor/c/g2");
 }
 
@@ -897,8 +906,11 @@ fn mcp_in_a_checkout_binds_its_repository() {
     );
     let instructions = replies[0]["result"]["instructions"].as_str().unwrap();
     assert!(
-        instructions
-            .starts_with("Your TaskMem repository is synthetic/project. Call wake at task startup"),
+        instructions.starts_with("Call wake at task startup"),
+        "{instructions}"
+    );
+    assert!(
+        !instructions.contains("synthetic/project"),
         "{instructions}"
     );
     assert!(instructions.contains("Memory holds only"), "{instructions}");

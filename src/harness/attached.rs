@@ -44,8 +44,9 @@ pub const LCODE_READS: usize = 8;
 const PASSAGE_CHARS: usize = 420;
 const WHOLE_SOURCE_CHARS: usize = 650;
 const EVIDENCE: &str = "Recorded evidence. Check the cited source before acting.";
-const UNAVAILABLE: &str = "Original lcode messages are unavailable for this task.";
-const SELECT_THREAD: &str = "Select the active task's thread_id to read its original conversation.";
+pub(crate) const UNAVAILABLE: &str = "Original lcode messages are unavailable for this task.";
+pub(crate) const SELECT_THREAD: &str =
+    "Select the active task's thread_id to read its original conversation.";
 const FUNCTION_WORDS: &[&str] = &[
     "a", "an", "the", "is", "was", "were", "are", "be", "been", "being", "did", "does", "do", "of",
     "for", "at", "in", "into", "from", "by", "on", "to", "it", "that", "which", "with", "as",
@@ -1087,15 +1088,19 @@ fn current_notes(
     conn: &Connection,
     namespace: &str,
     exclude: &[i64],
+    exclude_priority: bool,
 ) -> StoreResult<Vec<(i64, String, String)>> {
     let mut stmt = conn.prepare(
         "SELECT seq,kind,text FROM events e
          WHERE e.namespace_id=(SELECT id FROM namespaces WHERE name=?1) AND e.kind!='redacted' AND (e.kind!='fact' OR EXISTS (
             SELECT 1 FROM facts f WHERE f.namespace_id=e.namespace_id AND f.event_id=e.id))
+         AND (NOT ?2 OR (e.kind!='fact' AND NOT e.pinned))
          ORDER BY seq",
     )?;
     let rows = stmt
-        .query_map([namespace], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .query_map(params![namespace, exclude_priority], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+        })?
         .collect::<rusqlite::Result<Vec<(i64, String, String)>>>()?;
     Ok(rows
         .into_iter()
@@ -1108,6 +1113,7 @@ fn opened(
     namespace: &str,
     thread: &str,
     exclude_notes: &[i64],
+    exclude_priority: bool,
     granularity: Option<&str>,
     config: &ReaderConfig,
 ) -> Result<Conversation, Fault> {
@@ -1115,7 +1121,7 @@ fn opened(
         return Err(StoreError::invalid("Thread is not attached to this repository").into());
     };
     let messages = exported(Path::new(&workspace), thread, None, None, config)?;
-    let notes = current_notes(conn, namespace, exclude_notes)?;
+    let notes = current_notes(conn, namespace, exclude_notes, exclude_priority)?;
     Ok(Conversation::build(
         thread,
         messages,
@@ -1186,6 +1192,16 @@ pub fn retrieve(
     request: &RetrieveRequest<'_>,
     config: &ReaderConfig,
 ) -> StoreResult<Value> {
+    retrieve_with_priority_filter(conn, namespace, request, config, false)
+}
+
+pub(crate) fn retrieve_with_priority_filter(
+    conn: &Connection,
+    namespace: &str,
+    request: &RetrieveRequest<'_>,
+    config: &ReaderConfig,
+    exclude_priority: bool,
+) -> StoreResult<Value> {
     text_arg(request.query, "query", 16000)?;
     integer(request.limit, "limit", 1, 128)?;
     integer(request.budget_chars, "budget_chars", 0, 100_000)?;
@@ -1208,6 +1224,7 @@ pub fn retrieve(
         namespace,
         thread,
         request.exclude_notes,
+        exclude_priority,
         request.granularity,
         config,
     )
@@ -1271,7 +1288,7 @@ pub fn read_task_source(
 ) -> StoreResult<Value> {
     integer(offset, "offset", 0, 1 << 53)?;
     integer(budget_chars, "budget_chars", 1, 100_000)?;
-    let archive = settle(opened(conn, namespace, thread, &[], None, config))?;
+    let archive = settle(opened(conn, namespace, thread, &[], false, None, config))?;
     let (item, reference, body, role) = archive.exact(item)?;
     let total = char_len(&body);
     let offset = offset.unsigned_abs() as usize;
@@ -1298,7 +1315,7 @@ pub fn record_task_check(
     next_check: Option<&str>,
     config: &ReaderConfig,
 ) -> StoreResult<Value> {
-    let archive = settle(opened(conn, namespace, thread, &[], None, config))?;
+    let archive = settle(opened(conn, namespace, thread, &[], false, None, config))?;
     let (item, _, text, role) = archive.exact(item)?;
     if role != "assistant_message" {
         return Err(StoreError::invalid(
@@ -1339,7 +1356,7 @@ pub fn record_task_check(
 // ---------------------------------------------------------------------------------------------
 // Reply pass
 
-/// Drop a handoff only when *every* clause describes an ongoing wait or its follow-up.
+/// Drop a handoff only when every clause describes transient progress.
 /// Unknown prose and mixed progress/result reports remain eligible for capture.
 fn progress_only(reply: &str) -> bool {
     let lower = reply.to_ascii_lowercase().replace('’', "'");
@@ -1349,6 +1366,14 @@ fn progress_only(reply: &str) -> bool {
         .map(|part| part.trim_matches(|c: char| c.is_whitespace() || "-*#".contains(c)))
         .filter(|part| !part.is_empty());
     clauses.all(|part| {
+        let part = part.strip_prefix("and ").unwrap_or(part);
+        let action = ["i have ", "i've ", "i "]
+            .iter()
+            .find_map(|prefix| part.strip_prefix(prefix))
+            .unwrap_or(part);
+        let opened_pr = ["opened pr #", "opened pull request #"]
+            .iter()
+            .any(|prefix| action.starts_with(prefix));
         let evidence = part
             .split(|c: char| !c.is_ascii_alphanumeric())
             .any(|word| {
@@ -1370,22 +1395,22 @@ fn progress_only(reply: &str) -> bool {
                             | "delivered"
                             | "published"
                             | "verified"
+                            | "completed"
+                            | "finished"
+                            | "resolved"
                     )
             })
-            || [
-                "pr #",
-                "pull request #",
-                "/pull/",
-                "root cause was",
-                "root cause is",
-                "found that",
-            ]
-            .iter()
-            .any(|marker| part.contains(marker));
-        if evidence {
+            || ["root cause was", "root cause is", "found that"]
+                .iter()
+                .any(|marker| part.contains(marker));
+        if evidence
+            || (!opened_pr
+                && ["pr #", "pull request #", "/pull/"]
+                    .iter()
+                    .any(|m| part.contains(m)))
+        {
             return false;
         }
-        let part = part.strip_prefix("and ").unwrap_or(part);
         [
             "waiting for ",
             "waiting on ",
@@ -1411,20 +1436,15 @@ fn progress_only(reply: &str) -> bool {
         ]
         .iter()
         .any(|prefix| part.starts_with(prefix))
-            || ([
-                "i have launched ",
-                "i've launched ",
-                "i launched ",
-                "i started ",
-                "i've started ",
-                "i dispatched ",
-                "i spawned ",
-            ]
-            .iter()
-            .any(|p| part.starts_with(p))
-                && ["delegate", "agent", "worker", "seat", "job", "gate"]
-                    .iter()
-                    .any(|w| part.contains(w)))
+            || opened_pr
+            || (["launched ", "started ", "dispatched ", "spawned "]
+                .iter()
+                .any(|prefix| action.starts_with(prefix))
+                && [
+                    "delegate", "agent", "worker", "seat", "job", "gate", "track", "wave",
+                ]
+                .iter()
+                .any(|w| part.contains(w)))
             || ongoing_job(part)
     })
 }
@@ -1449,6 +1469,8 @@ fn ongoing_job(clause: &str) -> bool {
             | "build"
             | "test"
             | "run"
+            | "track"
+            | "wave"
     ) {
         return false;
     }
@@ -1458,7 +1480,7 @@ fn ongoing_job(clause: &str) -> bool {
         ["is" | "are", "still", "running" | "polling" | "pending", ..]
             | ["is" | "are", "in", "flight" | "progress", ..]
             | ["is" | "are", "in-flight", ..]
-            | ["is" | "are", "running", "in", "the", "background"]
+            | ["is" | "are", "running" | "polling" | "pending", ..]
             | ["was" | "were", "launched", ..]
             | ["has" | "have", "been", "launched", ..]
     )
@@ -1593,7 +1615,7 @@ pub fn lcode_replies(
     changed.sort_by(|a, b| b.cmp(a));
     let reads = if seen.is_empty() { 2 } else { LCODE_READS };
     let (mut saved, mut unreadable) = (0u64, 0u64);
-    for (position, (_, name, state)) in changed.iter().enumerate() {
+    for (position, (output_at, name, state)) in changed.iter().enumerate() {
         if position < reads {
             let reply = match exported(root, name, None, Some(2), config) {
                 Err(Fault::Unavailable) => {
@@ -1611,6 +1633,7 @@ pub fn lcode_replies(
             };
             if let Some((Value::String(item), text)) = reply
                 && capture_reply(&text)
+                && !events::has_recent_deliberate_note(conn, namespace, *output_at)?
                 && save(name, &item, &text)?
             {
                 saved += 1;
@@ -1646,6 +1669,9 @@ mod capture_tests {
             "I have launched four parallel delegates, and I'm waiting for them to finish. I'll report back once the last result arrives.",
             "The gate is in flight. I'll poll again.",
             "Delegates have been launched. Workers are in progress. Polling for results.",
+            "Launched three parallel tracks to investigate the issue. I'll report back once they return.",
+            "Started Wave 1. The agents are running.",
+            "Opened PR #37, gate is running. I'll report back when CI returns.",
         ] {
             assert!(progress_only(text), "{text}");
         }
@@ -1663,6 +1689,9 @@ mod capture_tests {
             "The query scans the archive twice because the index omits the revision column.",
             "The result column truncates rows while a sync is in progress.",
             "I'll update the schema to store UTC timestamps.",
+            "Opened PR #37 and verified that the query preserves order.",
+            "Started Wave 1, but the first gate failed.",
+            "Launched three parallel tracks. The root cause is a stale lock.",
         ] {
             assert!(!progress_only(text), "{text}");
         }

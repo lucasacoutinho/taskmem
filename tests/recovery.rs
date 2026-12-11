@@ -25,6 +25,9 @@ fn receipt_received() {
     let input = json!({"text":"synthetic committed note","idempotency_key":"receipt"});
     let receipt = server.call("note", input.clone());
     assert_eq!(receipt["duplicate"], false);
+    assert!(receipt["event"].get("text").is_none());
+    let mut persisted = receipt["event"].clone();
+    persisted["text"] = input["text"].clone();
     // The driver has received an entire success frame; the process is still serving.
     server.child.kill();
     let mut reopened = Mcp::open(root);
@@ -36,7 +39,7 @@ fn receipt_received() {
         (run(root, &["export"]), other.join().unwrap())
     });
     for events in [readers.0, readers.1] {
-        assert_eq!(events, json!([receipt["event"]]));
+        assert_eq!(events, json!([persisted]));
     }
     reopened.child.kill();
 }

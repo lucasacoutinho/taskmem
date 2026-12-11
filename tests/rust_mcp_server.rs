@@ -120,9 +120,11 @@ fn success(value: Value) -> Value {
     assert_eq!(value["isError"], false, "{value}");
     assert_eq!(value["content"].as_array().unwrap().len(), 1);
     assert_eq!(value["content"][0]["type"], "text");
-    let text: Value = serde_json::from_str(value["content"][0]["text"].as_str().unwrap()).unwrap();
-    assert_eq!(text, value["structuredContent"]);
-    text
+    let text = value["content"][0]["text"].as_str().unwrap();
+    let structured = &value["structuredContent"];
+    assert_eq!(serde_json::from_str::<Value>(text).unwrap(), *structured);
+    assert_eq!(text, serde_json::to_string(structured).unwrap());
+    structured.clone()
 }
 
 fn error(value: Value) -> String {
@@ -259,6 +261,166 @@ fn tool_results_validation_and_replay() {
 }
 
 #[test]
+fn evidence_results_omit_text_already_delivered_in_items_or_inputs() {
+    let dir = tempdir().unwrap();
+    let mut s = Client::start(BINARY, &dir.path().join("s.db"), &[]);
+    let body = "quartz ".repeat(675);
+    for (name, args) in [
+        (
+            "fact",
+            json!({"key":"sample","text":body,"idempotency_key":"fact-once"}),
+        ),
+        ("note", json!({"text":body,"idempotency_key":"note-once"})),
+    ] {
+        let response = s.call(name, args.clone());
+        assert!(response["content"][0]["text"].as_str().unwrap().len() < 512);
+        let receipt = success(response);
+        assert!(receipt["event"].get("text").is_none());
+        assert_eq!(receipt["seq"], receipt["event"]["seq"]);
+        assert_eq!(receipt["id"], receipt["event"]["id"]);
+        assert_eq!(receipt["event"]["kind"], name);
+        assert_eq!(receipt["event"]["active"], true);
+        let repeated = success(s.call(name, args));
+        assert_eq!(repeated["duplicate"], true);
+        assert_eq!(repeated["event"], receipt["event"]);
+    }
+    for (tool, field) in [("wake", "items"), ("recall", "matches")] {
+        let response = s.call(tool, json!({"query":"quartz","budget_chars":8000}));
+        assert!(response["content"][0]["text"].as_str().unwrap().len() <= 9_200);
+        let result = success(response);
+        assert!(result.get("text").is_none());
+        let items = result[field].as_array().unwrap();
+        assert!(items.iter().all(|item| {
+            item["seq"].is_i64()
+                && item["kind"].is_string()
+                && item["excerpt_truncated"].is_boolean()
+        }));
+        assert!(items.iter().any(|item| item["text"] == body));
+        assert!(items.iter().any(|item| item["excerpt_truncated"] == true));
+    }
+    assert_eq!(
+        success(s.call("zoom", json!({"lo":0})))["items"][0]["text"],
+        body
+    );
+    s.close();
+}
+
+#[test]
+fn note_normalizes_aliases_and_preserves_existing_tags() {
+    let dir = tempdir().unwrap();
+    let mut s = Client::start(BINARY, &dir.path().join("s.db"), &[]);
+    for (alias, canonical) in [
+        ("result", "note"),
+        ("handoff", "note"),
+        ("summary", "note"),
+        ("correction", "note"),
+        ("finding", "observation"),
+        ("discovery", "observation"),
+        ("root_cause", "error"),
+        ("root-cause", "error"),
+        ("bug", "error"),
+        ("issue", "error"),
+    ] {
+        let receipt = success(s.call(
+            "note",
+            json!({
+                "text":"durable evidence","kind":alias,"tags":["manual"],"idempotency_key":alias
+            }),
+        ));
+        assert_eq!(receipt["event"]["kind"], canonical);
+        assert_eq!(receipt["event"]["tags"], json!(["manual", alias]));
+        let tags = json!(["manual", alias]).to_string();
+        let repeat = success(s.call(
+            "note",
+            json!({
+                "text":"durable evidence","kind":alias,"tags":tags,"idempotency_key":alias
+            }),
+        ));
+        assert_eq!(repeat["duplicate"], true);
+        assert_eq!(repeat["event"]["tags"], receipt["event"]["tags"]);
+    }
+    let missing_tags = success(s.call("note", json!({"text":"report","kind":"result"})));
+    assert_eq!(missing_tags["event"]["tags"], json!(["result"]));
+    let err = error(s.call("note", json!({"text":"unknown","kind":"invalid"})));
+    assert!(err.contains("valid kinds"));
+    for kind in [
+        "note",
+        "decision",
+        "observation",
+        "error",
+        "procedure",
+        "fact",
+    ] {
+        assert!(err.contains(kind), "{err}");
+    }
+    s.close();
+}
+
+#[cfg(unix)]
+#[test]
+fn attached_wake_keeps_query_evidence_and_includes_matches_once() {
+    use std::{fs, os::unix::fs::PermissionsExt};
+    let dir = tempdir().unwrap();
+    let root = dir.path().canonicalize().unwrap();
+    assert!(
+        Command::new("git")
+            .args(["init", "-q"])
+            .arg(&root)
+            .status()
+            .unwrap()
+            .success()
+    );
+    let reader = root.join("lcode");
+    fs::write(&reader, "#!/bin/sh\nexec /bin/cat export.jsonl\n").unwrap();
+    fs::set_permissions(&reader, fs::Permissions::from_mode(0o755)).unwrap();
+    let evidence = "quartz shipment arrived";
+    let header = json!({"format":"lcode-messages-v1","thread":"test-thread","workspace":root});
+    let message = json!({"id":"first","kind":"assistant_message","text":evidence});
+    fs::write(root.join("export.jsonl"), format!("{header}\n{message}\n")).unwrap();
+    let db = root.join("memory.db");
+    let mut cmd = command(BINARY, &db, &[]);
+    let path = std::env::join_paths(
+        std::iter::once(root.clone())
+            .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap())),
+    )
+    .unwrap();
+    cmd.env("PATH", path);
+    let mut s = Client::launch(cmd);
+    for i in 0..9 {
+        success(s.call(
+            "fact",
+            json!({"key":format!("quartz.{i}"),"text":"quartz ".repeat(800)}),
+        ));
+    }
+    let conn = rusqlite::Connection::open(&db).unwrap();
+    conn.execute(
+        "INSERT INTO lcode_threads(namespace_id,thread,workspace)
+         SELECT id,'test-thread',? FROM namespaces WHERE name='synthetic'",
+        [&root.to_str().unwrap()],
+    )
+    .unwrap();
+    let args = json!({"query":"quartz","thread_id":"test-thread","budget_chars":8000});
+    let wake = success(s.call("wake", args.clone()));
+    assert!(wake.get("text").is_none());
+    assert!(wake.get("matches").is_none());
+    let items = wake["items"].as_array().unwrap();
+    assert_eq!(items.last().unwrap()["text"], evidence);
+    assert_eq!(items.last().unwrap()["thread_id"], "test-thread");
+    assert!(items[..items.len() - 1].iter().all(|item| {
+        item["kind"] == "fact" && item["text"].as_str().unwrap().chars().count() <= 450
+    }));
+
+    fs::remove_file(root.join("export.jsonl")).unwrap();
+    for name in ["recall", "wake"] {
+        let result = success(s.call(name, args.clone()));
+        assert!(result.get("text").is_none());
+        assert_eq!(result["retrieval"]["method"], "source_unavailable");
+        assert!(result["notice"].as_str().unwrap().contains("unavailable"));
+    }
+    s.close();
+}
+
+#[test]
 fn zoom_and_verify_record_passive_recall_feedback() {
     let dir = tempdir().unwrap();
     let db = dir.path().join("s.db");
@@ -309,10 +471,11 @@ fn zoom_and_verify_record_passive_recall_feedback() {
             .map(str::to_owned)
             .collect()
     );
-    assert_eq!(
-        success(s.call("recall", json!({"query":"alpha signal"})))["retrieval"]["selection"]["backend"],
-        "rust"
-    );
+    let recalled = success(s.call("recall", json!({"query":"alpha signal"})));
+    let selection = &recalled["retrieval"]["selection"];
+    assert_eq!(selection["backend"], "rust");
+    assert_eq!(selection["mode"], "hybrid");
+    assert_eq!(selection["observations"], 1);
     success(s.call("zoom", json!({"lo":0})));
     let verified = success(s.call(
         "verify",

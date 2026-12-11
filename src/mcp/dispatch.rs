@@ -210,16 +210,38 @@ fn normalize(name: &str, schema: &Value, value: &mut Value) -> StoreResult<()> {
         }
         _ => {}
     }
-    if schema["enum"]
-        .as_array()
-        .is_some_and(|choices| !choices.contains(value))
+    if let Some(choices) = schema["enum"].as_array()
+        && !choices.contains(value)
     {
+        if name == "kind" {
+            let valid = choices.iter().filter_map(Value::as_str).collect::<Vec<_>>();
+            return Err(StoreError::invalid(format!(
+                "invalid kind; valid kinds are {}",
+                valid.join(", ")
+            )));
+        }
         return Err(StoreError::invalid(format!("invalid {name}")));
     }
     Ok(())
 }
 
 fn arguments(tool: &Tool, mut arguments: JsonObject) -> StoreResult<JsonObject> {
+    let mut alias = None;
+    if tool.name == "note"
+        && let Some(kind) = arguments.get_mut("kind")
+        && let Some(name) = kind.as_str()
+    {
+        let canonical = match name {
+            "result" | "handoff" | "summary" | "correction" => Some("note"),
+            "finding" | "discovery" => Some("observation"),
+            "root_cause" | "root-cause" | "bug" | "issue" => Some("error"),
+            _ => None,
+        };
+        if let Some(canonical) = canonical {
+            alias = Some(kind.take());
+            *kind = canonical.into();
+        }
+    }
     let properties = tool.input_schema["properties"]
         .as_object()
         .expect("tool properties");
@@ -236,6 +258,16 @@ fn arguments(tool: &Tool, mut arguments: JsonObject) -> StoreResult<JsonObject> 
     }
     if tool.name == "fact" {
         arguments.insert("kind".into(), "fact".into());
+    }
+    if let Some(alias) = alias {
+        let tags = arguments.entry("tags").or_insert(Value::Null);
+        if tags.is_null() {
+            *tags = json!([alias]);
+        } else if let Some(tags) = tags.as_array_mut()
+            && !tags.contains(&alias)
+        {
+            tags.push(alias);
+        }
     }
     Ok(arguments)
 }
@@ -263,6 +295,19 @@ fn plain(result: StoreResult<Value>) -> StoreResult<ToolResult> {
         value,
         passive: Vec::new(),
     })
+}
+
+fn compact_evidence(value: &mut Value) {
+    let notice = match value["retrieval"]["method"].as_str() {
+        Some("source_unavailable") => Some(attached::UNAVAILABLE),
+        Some("thread_required") => Some(attached::SELECT_THREAD),
+        _ => None,
+    };
+    let fields = value.as_object_mut().unwrap();
+    fields.remove("text");
+    if let Some(notice) = notice {
+        fields.insert("notice".into(), notice.into());
+    }
 }
 
 pub(super) fn execute(
@@ -348,16 +393,20 @@ pub(super) fn run(
             }
             plain(store.model_advance_batch(&name, expected_version, &events))
         }
-        Call::Note(n) | Call::Fact(n) => plain(store.note(&Note {
-            text: n.text,
-            kind: n.kind,
-            key: n.key,
-            source: n.source,
-            tags: n.tags.unwrap_or_default(),
-            pin: n.pin,
-            event_time: n.event_time,
-            idempotency_key: n.idempotency_key,
-        })),
+        Call::Note(n) | Call::Fact(n) => {
+            let mut receipt = store.note(&Note {
+                text: n.text,
+                kind: n.kind,
+                key: n.key,
+                source: n.source,
+                tags: n.tags.unwrap_or_default(),
+                pin: n.pin,
+                event_time: n.event_time,
+                idempotency_key: n.idempotency_key,
+            })?;
+            receipt["event"].as_object_mut().unwrap().remove("text");
+            plain(Ok(receipt))
+        }
         Call::Lookup {
             keys,
             max_reads,
@@ -386,7 +435,7 @@ pub(super) fn run(
             demand_context,
             thread_id,
         } => {
-            let value = store.recall_scoped(
+            let mut value = store.recall_scoped(
                 crate::service::recall::Ranking {
                     query: &query,
                     limit,
@@ -410,6 +459,7 @@ pub(super) fn run(
                     seqs: project_match_seqs(&value["matches"]),
                 },
             );
+            compact_evidence(&mut value);
             Ok(ToolResult {
                 value,
                 passive: Vec::new(),
@@ -490,7 +540,7 @@ pub(super) fn run(
             thread_id,
         } => {
             let supplied = query.clone();
-            let wake = store.wake_scoped(
+            let mut wake = store.wake_scoped(
                 budget_chars,
                 query.as_deref(),
                 repository.as_deref().filter(|s| !s.is_empty()).or(active),
@@ -512,6 +562,9 @@ pub(super) fn run(
                     },
                 );
             }
+            compact_evidence(&mut wake.value);
+            // Attached wake already includes the conversation matches in items.
+            wake.value.as_object_mut().unwrap().remove("matches");
             Ok(ToolResult {
                 value: wake.value,
                 passive: Vec::new(),

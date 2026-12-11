@@ -203,6 +203,7 @@ fn metric_and_lexical_recall_and_feedback() {
         );
         let wake = s.wake(6000, Some("red fox")).unwrap();
         assert_eq!(wake["query_selection"]["backend"], "rust");
+        assert_eq!(wake["query_selection"]["mode"], "hybrid");
         assert_eq!(wake["allocation"]["sequences"], json!([0]));
     }
 }
@@ -1191,6 +1192,167 @@ fn reopened_reader_reuses_exact_results_and_tracks_edits() {
             .unwrap()["matches"],
         json!([])
     );
+}
+
+#[test]
+fn wake_reserves_space_for_demand_query_and_history() {
+    let mut store = Store::open_memory("priority").unwrap();
+    let query = "quartz shipment";
+    let evidence = store
+        .note(&note("quartz shipment arrived Tuesday"))
+        .unwrap();
+    let recent = store.note(&note("pears are on the counter")).unwrap();
+    let long = "é".repeat(3600);
+    for i in 0..12 {
+        store.fact(&format!("fixture.{i}"), &long, None).unwrap();
+    }
+    let pinned = store
+        .note(&Note {
+            pin: true,
+            ..note(&long)
+        })
+        .unwrap();
+    store
+        .learn_recall(query, 0, "demand", 8, 8_000, false)
+        .unwrap();
+
+    for query in [Some(query), None] {
+        let wake = store.wake(8000, query).unwrap();
+        let items = wake["items"].as_array().unwrap();
+        assert!(wake["allocation"]["available_chars"].as_u64().unwrap() >= 5200);
+        assert_eq!(wake["allocation"]["sequences"], json!([evidence["seq"]]));
+        assert!(items.iter().any(|item| item["seq"] == recent["seq"]));
+        assert_eq!(items[0]["seq"], pinned["seq"]);
+        assert_eq!(items[0]["excerpt_truncated"], true);
+        assert_eq!(items[0]["text"].as_str().unwrap().chars().count(), 450);
+        assert!(
+            items
+                .iter()
+                .filter(|item| item["kind"] == "fact")
+                .all(|item| { item["text"].as_str().unwrap().chars().count() <= 450 })
+        );
+        assert_eq!(wake["truncated"], true);
+        assert!(wake["chars"].as_u64().unwrap() <= 8000);
+    }
+    let seq = pinned["seq"].as_i64().unwrap();
+    assert_eq!(store.zoom(seq, None).unwrap()["items"][0]["text"], long);
+}
+
+#[test]
+fn wake_keeps_priority_items_whole_when_they_fit() {
+    let mut store = Store::open_memory("priority").unwrap();
+    let long = "é".repeat(620);
+    store
+        .note(&Note {
+            pin: true,
+            ..note(&long)
+        })
+        .unwrap();
+    store.fact("fixture", &long, None).unwrap();
+    store.note(&note("query evidence here")).unwrap();
+    let wake = store.wake(8000, Some("query evidence")).unwrap();
+    for item in &wake["items"].as_array().unwrap()[..2] {
+        assert_eq!(item["text"], long);
+        assert_eq!(item["excerpt_truncated"], false);
+    }
+    let small = store.wake(499, Some("query evidence")).unwrap();
+    assert_eq!(small["items"][0]["seq"], 0);
+    assert_eq!(small["items"][0]["excerpt_truncated"], true);
+
+    let mut only_fact = Store::open_memory("only_fact").unwrap();
+    let text = "é".repeat(3500);
+    only_fact.fact("fixture", &text, None).unwrap();
+    let wake = only_fact.wake(8000, None).unwrap();
+    assert_eq!(wake["items"][0]["text"], text);
+    assert_eq!(wake["truncated"], false);
+}
+
+#[test]
+fn zoom_reads_short_unaligned_ranges_and_preserves_tree_expansion() {
+    let mut store = Store::open_memory("zoom").unwrap();
+    for i in 0..20 {
+        store.note(&note(&format!("source {i}"))).unwrap();
+    }
+    let range = store.zoom(1, Some(16)).unwrap();
+    let items = range["items"].as_array().unwrap();
+    assert_eq!(range["leaf"], false);
+    assert_eq!(items.len(), 16);
+    for (seq, item) in (1..=16).zip(items) {
+        assert_eq!(item["seq"], seq);
+        assert_eq!(item["type"], "source");
+        assert_eq!(item["text"], format!("source {seq}"));
+    }
+    assert_eq!(
+        store.zoom(7, Some(7)).unwrap(),
+        store.zoom(7, None).unwrap()
+    );
+    assert_eq!(
+        store.zoom(0, Some(7)).unwrap()["items"][0]["type"],
+        "interval"
+    );
+    store.merge(0, 1, "first pair", None).unwrap();
+    assert_eq!(
+        store.zoom(0, Some(3)).unwrap()["items"][0]["text"],
+        "first pair"
+    );
+    for (lo, hi) in [(-1, 2), (4, 3), (19, 20), (1, 17)] {
+        assert!(
+            store
+                .zoom(lo, Some(hi))
+                .unwrap_err()
+                .message
+                .contains("seq")
+        );
+    }
+    assert!(
+        store
+            .merge(1, 3, "unaligned", None)
+            .unwrap_err()
+            .message
+            .contains("dyadic")
+    );
+}
+
+#[test]
+fn recall_selection_needs_five_observations_that_carry_weight() {
+    let mut store = Store::open_memory("selection").unwrap();
+    let query = "red fox";
+    store
+        .note(&Note {
+            pin: true,
+            ..note(&format!(
+                "red fox {}",
+                "moons, nebulae, satellites. ".repeat(70)
+            ))
+        })
+        .unwrap();
+    store.note(&note("red fox")).unwrap();
+    assert_eq!(
+        store.recall(query, 1, 8000, "lexical", false).unwrap()["matches"][0]["seq"],
+        0
+    );
+    assert_eq!(
+        store.recall(query, 1, 8000, "hybrid", false).unwrap()["matches"][0]["seq"],
+        1
+    );
+    for n in 1..=5 {
+        let id = format!("sample-{n}");
+        let receipt = store.learn_recall(query, 0, &id, 1, 8000, false).unwrap();
+        let expected = if n < 5 { "hybrid" } else { "lexical" };
+        let selection = &receipt["selection"];
+        assert_eq!(selection["observations"], n);
+        assert_eq!(selection["mode"], expected);
+        assert_eq!(selection["empirical_miss_risk"]["hybrid"], "1");
+        assert_eq!(
+            store.wake(8000, Some(query)).unwrap()["query_selection"]["mode"],
+            expected
+        );
+    }
+    let conditional = store
+        .wake_with_demand(8000, Some(query), "1", "previous_source")
+        .unwrap();
+    assert_eq!(conditional["query_selection"]["weighted_observations"], 4);
+    assert_eq!(conditional["query_selection"]["mode"], "hybrid");
 }
 
 #[test]

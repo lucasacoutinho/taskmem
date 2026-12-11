@@ -1633,6 +1633,69 @@ esac
     }
 
     #[test]
+    fn reply_pass_marks_turns_already_captured_by_a_deliberate_write() {
+        let mut f = fixture();
+        let root = f.root.clone();
+        let deliberate = events::Note {
+            text: "Verified the shipment was delivered.".into(),
+            kind: EventKind::Observation,
+            key: None,
+            source: None,
+            tags: vec![],
+            pin: false,
+            event_time: Some(1.into()),
+            idempotency_key: None,
+        };
+        events::admit(&mut f.store, NS, &deliberate, 880.0).unwrap();
+        events::admit(&mut f.store, "other", &deliberate, 1000.0).unwrap();
+        let mut automatic = deliberate.clone();
+        automatic.kind = EventKind::Note;
+        automatic.tags = vec!["auto".into(), "handoff".into()];
+        events::admit(&mut f.store, NS, &automatic, 1000.0).unwrap();
+
+        let threads = [("covered", 1_000_000), ("uncovered", 1_000_001)];
+        for (thread, _) in threads {
+            export(
+                &f,
+                &root,
+                thread,
+                &[json!({
+                    "id":"response","run":"r1","kind":"assistant_message","text":handoff(thread)
+                })],
+            );
+        }
+        let listing: Vec<_> = threads
+            .into_iter()
+            .map(|(thread, at)| {
+                json!({
+                    "thread_id":thread,"last_output_at":at,"status":"idle","workspace":root
+                })
+            })
+            .collect();
+        fs::write(f.dir.join("threads.json"), json!(listing).to_string()).unwrap();
+        let mut saved = Vec::new();
+        let mut save = |thread: &str, _: &str, _: &str| {
+            saved.push(thread.to_owned());
+            Ok(true)
+        };
+        let before = 1_010_000;
+        let first =
+            attached::lcode_replies(&mut f.store, NS, &root, before, &f.config, &mut save).unwrap();
+        assert_eq!(first, json!({"saved":1,"changed_threads":2}));
+        let next = attached::lcode_replies(
+            &mut f.store,
+            NS,
+            &root,
+            before + 61_000,
+            &f.config,
+            &mut save,
+        )
+        .unwrap();
+        assert_eq!(next, json!({"saved":0,"changed_threads":0}));
+        assert_eq!(saved, ["uncovered"]);
+    }
+
+    #[test]
     fn reply_pass_saves_new_final_replies_once() {
         let mut f = fixture();
         let other = checkout(f._tmp.path(), "other");
