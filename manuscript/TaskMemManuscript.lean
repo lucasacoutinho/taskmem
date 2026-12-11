@@ -19,6 +19,13 @@ import TaskMemManuscript.LazyMigration
 import TaskMemManuscript.OverlapCapacityUpper
 import TaskMemManuscript.OverlapPacking
 import TaskMemManuscript.OverlappingCapacity
+import TaskMemManuscript.PairCapacity
+import TaskMemManuscript.PairGaps
+import TaskMemManuscript.PairMixed
+import TaskMemManuscript.PairPacking
+import TaskMemManuscript.PairPositive
+import TaskMemManuscript.PairProjection
+import TaskMemManuscript.PairShort
 import TaskMemManuscript.PrefixEntropy
 import TaskMemManuscript.PrefixEntropyEndpoints
 import TaskMemManuscript.PrefixEntropyIncrement

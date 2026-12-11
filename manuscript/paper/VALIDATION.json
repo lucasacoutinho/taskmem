@@ -53,13 +53,22 @@
   },
   "pdf_pages": 55,
   "lean_extension": {
-    "modules": 46,
-    "theorem_declarations_including_generated": 1414,
+    "modules": 53,
+    "theorem_declarations_including_generated": 2399,
     "audited_axioms": [
       "Classical.choice",
       "Quot.sound",
       "propext"
     ],
+    "pair_capacity": {
+      "source": "../TaskMemManuscript/PairCapacity.lean",
+      "lower_bound": "TaskMemManuscript.TagBand.pair_lower",
+      "exact_minimum": "TaskMemManuscript.TagBand.exact_pairs",
+      "scope": "For every positive even horizon D=2m in the separated pair band, the exact clockless minimum is 2^(m+2)-2 states.",
+      "kernel_replay_modules": 7,
+      "audit": "../scripts/AuditManuscript.lean",
+      "audit_example": "D=10, rho=1/4, epsilon=13/32. A 126-state machine exists and a 125-state machine is impossible."
+    },
     "complete_six_state_table_comparison": {
       "initial_states": 1,
       "transitions": 12,
@@ -145,7 +154,7 @@
   "agent_claim_scope": "Synthetic CI configurations under fixed read caps. No general performance or field deployment claim.",
   "pair_band_packing": {
     "source": "../scripts/check_pair_packing.py",
-    "scope": "Theorem 4.13 gives an analytic lower bound for every positive even horizon outside Lean. This replay checks the pattern constructions and folded witnesses at the listed horizons.",
+    "scope": "Finite cross-check of the pattern constructions and folded witnesses at the listed horizons. Theorem 4.13 is proved in Lean at every positive even horizon.",
     "cases": 2436,
     "horizons": [4, 6, 8, 10, 12, 14, 16],
     "minimum_states": [14, 30, 62, 126, 254, 510, 1022],

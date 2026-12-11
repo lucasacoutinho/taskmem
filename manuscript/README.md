@@ -8,12 +8,12 @@ This directory is one Lake project. It holds the paper *Causal Memory Under Futu
 | --- | --- |
 | [`paper/`](paper/README.md) | The LaTeX source, bibliography, figure script, compiled PDF, validation record and file manifest. |
 | `CausalMemory.lean`, `CausalMemory/` | Library `CausalMemory`: retrospective capacity, demand learning, migration, evidence, scoped interpretation, profile reduction and task status. |
-| `TaskMemManuscript.lean`, `TaskMemManuscript/` | Library `TaskMemManuscript`: the manuscript extension, including the six-state minimum, overlapping capacity, anytime demand and simplex quantization. |
+| `TaskMemManuscript.lean`, `TaskMemManuscript/` | Library `TaskMemManuscript`: the manuscript extension, including the exact pair-band minimum at all positive even horizons, overlapping capacity, anytime demand and simplex quantization. |
 | `WordPacking.lean`, `Bounded.lean`, `PaperRefinement.lean` | Library `TaskMemBounded`: the packed register kernel and its refinement to the paper's register (namespace `TaskMemBounded`). |
 | `ScopedMemoryCLI.lean` | Root of the `interpret` executable. |
 | `ProfileBridge.lean` | Root of the `profile` executable, built by `taskmem build-profile`. |
 | `Bounded.lean` | Also the root of the `bounded` executable, the packed register engine built by `taskmem build-register`. |
-| `scripts/` | Three axiom audits, the WSL check, an integer cover search for four clockless minima and the optional SAT replay. |
+| `scripts/` | Three axiom audits, the WSL check, a packing replay, an integer cover search for four clockless minima and the optional SAT replay. |
 | `examples/` | Executable examples that the conformance scripts run and compare with the implementation. |
 
 ## Build
@@ -41,16 +41,34 @@ The Python reference builds `bounded` and `profile` from small standalone projec
 
 ## Clockless minima and live comparison
 
-The [folded sampler](TaskMemManuscript/FoldedSampler.lean) proves a finite decoding criterion for every positive stride throughout its separated tolerance band. For any positive horizon D with `1 - (1-rho)*rho^(D-1) <= 2*epsilon < 1`, its exact clockless minimum is 2(D+1) states. At stride two the Lean bounds give an exact six states at horizon two and 34–62 states at horizon eight.
+The [folded sampler](TaskMemManuscript/FoldedSampler.lean) proves a finite decoding criterion for every positive stride throughout its separated tolerance band. For any positive horizon D with `1 - (1-rho)*rho^(D-1) <= 2*epsilon < 1`, its exact clockless minimum is 2(D+1) states.
 
-[Theorem 4.13](paper/causal_memory.pdf#page=18) proves the exact clockless minimum `2^(m+2) - 2` throughout `1 - (1-rho)*rho <= 2*epsilon < 1 - 2*rho^2` at every positive even horizon `D = 2m`. The proof counts incompatible requirements on the states of any feasible machine. It is outside Lean and uses no finite search. To check the constructions on small instances, run these commands from this directory with Python 3.10 or later.
+[Theorem 4.13](paper/causal_memory.pdf#page=18) proves the exact clockless minimum `2^(m+2) - 2` throughout `1 - (1-rho)*rho <= 2*epsilon < 1 - 2*rho^2` at every positive even horizon `D = 2m`.
+
+The Lean theorem [`TagBand.exact_pairs`](TaskMemManuscript/PairCapacity.lean) proves existence and minimality. Its lower bound `TagBand.pair_lower` starts from the real-valued accuracy requirement on every history and admissible age. The proof restricts to reachable states and counts conflicts that survive a common continuation. [PairPacking](TaskMemManuscript/PairPacking.lean) gives the shared counting lemmas.
+
+| Adjacent opposite forced bits | Proof of the lower bound |
+| --- | --- |
+| Possible in both directions | [PairPositive](TaskMemManuscript/PairPositive.lean) separates the two families even when a run has odd length. |
+| Possible in neither direction | [PairGaps](TaskMemManuscript/PairGaps.lean) counts the classes with an unforced age. [PairProjection](TaskMemManuscript/PairProjection.lean) proves the additional counts for even and odd projections. |
+| Possible in one direction | [PairShort](TaskMemManuscript/PairShort.lean) and [PairMixed](TaskMemManuscript/PairMixed.lean) combine the two arguments and cover the short runs. |
+
+After building, the manuscript audit above also checks existence at 126 states and impossibility at 125 for horizon ten, decay 1/4 and tolerance 13/32. To replay the seven modules through the Lean kernel, run from this directory.
+
+```sh
+lake env leanchecker -v TaskMemManuscript.PairCapacity TaskMemManuscript.PairGaps \
+  TaskMemManuscript.PairMixed TaskMemManuscript.PairPacking TaskMemManuscript.PairPositive \
+  TaskMemManuscript.PairProjection TaskMemManuscript.PairShort
+```
+
+For finite cross-checks use Python 3.10 or later.
 
 ```sh
 python3 -B scripts/check_pair_packing.py
 python3 -B scripts/check_pair_covers.py --tables
 ```
 
-The packing replay checks 2,436 cases over even horizons 4 through 16. For each pattern it checks that the assumed runs and the input pairs justify the required bits or gap. It checks incompatibility across each family and traverses every reachable pair of folded state and suffix. These finite checks exercise the proof constructions. The general claim relies on the paper argument.
+The packing replay checks 2,436 cases over even horizons 4 through 16. For each pattern it checks that the assumed runs and the input pairs justify the required bits or gap. It checks incompatibility across each family and traverses every reachable pair of folded state and suffix.
 
 The cover replay follows Appendix D. The first matrix counts covers by longest forced run after a switch. The second handles the case where both run lengths vanish. It checks horizons 2 through 8 and compares the pruning rule with direct enumeration of 511 small families.
 

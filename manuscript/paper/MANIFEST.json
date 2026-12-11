@@ -8,23 +8,23 @@
     },
     {
       "path": "README.md",
-      "bytes": 4302,
-      "sha256": "4dfab9e4340915aacc20b5034481f46d3496561f6e063d0fe7fc7ee9bf6b43f2"
+      "bytes": 4437,
+      "sha256": "8d016bbe45ef4058b62bde50b76823849b4a6bd15f5c06a210a0a5561d5e5938"
     },
     {
       "path": "VALIDATION.json",
-      "bytes": 6406,
-      "sha256": "e318f86d57abc35ccb4cfec034e175053c0cbc1a57dcfea6785f78cadce99780"
+      "bytes": 6933,
+      "sha256": "04be4c8de8cba68b95adfdc3024304e18ee4905e9a8180b6d6ff3b142c7324b0"
     },
     {
       "path": "causal_memory.pdf",
-      "bytes": 773899,
-      "sha256": "59a0aec6645331ccb9fefe59fdc9c2d44c30494acae91ccfd428e1aa92928e43"
+      "bytes": 774941,
+      "sha256": "dba3c51a909a1d752763d15504e54a68121610db83685c92137bc6fab1ca3fe8"
     },
     {
       "path": "causal_memory.tex",
-      "bytes": 191015,
-      "sha256": "56433fc253621b36c3f53ef6c4fd1caeb2b0d9ddc7a2a8aeb560736df82134f1"
+      "bytes": 191569,
+      "sha256": "594a68839a518f933f98c9c40d6b9678fd5dffbff1ee8316da6d1b14839133d4"
     },
     {
       "path": "figures/memory_families.json",
