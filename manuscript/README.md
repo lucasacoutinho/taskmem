@@ -53,10 +53,13 @@ The Lean theorem [`TagBand.exact_pairs`](TaskMemManuscript/PairCapacity.lean) pr
 | Possible in neither direction | [PairGaps](TaskMemManuscript/PairGaps.lean) counts the classes with an unforced age. [PairProjection](TaskMemManuscript/PairProjection.lean) proves the additional counts for even and odd projections. |
 | Possible in one direction | [PairShort](TaskMemManuscript/PairShort.lean) and [PairMixed](TaskMemManuscript/PairMixed.lean) combine the two arguments and cover the short runs. |
 
-After building, the manuscript audit above also checks existence at 126 states and impossibility at 125 for horizon ten, decay 1/4 and tolerance 13/32. To replay the seven modules through the Lean kernel, run from this directory.
+The executable [packed register](TaskMemManuscript/FoldedPacking.lean) maps sample words and countdowns to a dense range of integers. `payload_bijective` proves this correspondence, `advance_payload` proves the update for arbitrary chronological batches and `packed_accurate` bounds the error of the actual two-value decoder. `pair_code_iff` gives the unique stride-two representation from the output bit contract. [Implementation checks](../docs/theory.md#how-the-packed-register-implements-the-sampler) describe the separate Rust proofs and their limits.
+
+After building, the manuscript audit above also checks existence at 126 states and impossibility at 125 for horizon ten, decay 1/4 and tolerance 13/32. To replay the sampler, codec and seven capacity modules through the Lean kernel, run from this directory.
 
 ```sh
-lake env leanchecker -v TaskMemManuscript.PairCapacity TaskMemManuscript.PairGaps \
+lake env leanchecker -v TaskMemManuscript.FoldedPacking TaskMemManuscript.FoldedSampler \
+  TaskMemManuscript.PairCapacity TaskMemManuscript.PairGaps \
   TaskMemManuscript.PairMixed TaskMemManuscript.PairPacking TaskMemManuscript.PairPositive \
   TaskMemManuscript.PairProjection TaskMemManuscript.PairShort
 ```
@@ -81,6 +84,7 @@ uv run --no-project --with python-sat==1.9.dev27 python scripts/check_pair_minim
 The script constructs the clauses, validates the refutation by reverse unit propagation, and checks the matching folded sampler by exhaustive traversal. The encoding and Python checker are outside the Lean audit. The Rust comparison with live Lean tables runs from the repository root after `lake build`.
 
 ```sh
+RUSTUP_TOOLCHAIN=1.100.1 cargo verus verify -p taskmem-core
 TASKMEM_LEAN_PROJECT="$PWD/manuscript" cargo test --offline --locked --test theory_extensions -- --include-ignored --nocapture
 ```
 

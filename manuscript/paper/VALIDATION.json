@@ -53,8 +53,8 @@
   },
   "pdf_pages": 55,
   "lean_extension": {
-    "modules": 53,
-    "theorem_declarations_including_generated": 2399,
+    "modules": 54,
+    "theorem_declarations_including_generated": 2461,
     "audited_axioms": [
       "Classical.choice",
       "Quot.sound",
@@ -81,6 +81,26 @@
       "square_root_cases": 18,
       "logarithm_cases": 19,
       "invalid_arguments": 16
+    },
+    "folded_packing": {
+      "source": "../TaskMemManuscript/FoldedPacking.lean",
+      "namespace": "TaskMemManuscript.FoldedPacking",
+      "theorems": [
+        "payload_bijective",
+        "advance_payload",
+        "advance_append",
+        "packed_accurate",
+        "pair_width",
+        "pair_code_iff",
+        "pair_decode",
+        "pair_spare"
+      ],
+      "scope": "Lean proves the arithmetic representation, batch updates and error bound. Separate Verus contracts cover Rust shifts, folded updates, labels and the stride-two limb codec. The correspondence between the two formalizations is checked on finite cases.",
+      "rust_sources": [
+        "../../crates/taskmem-core/src/shift.rs",
+        "../../crates/taskmem-core/src/folded.rs",
+        "../../crates/taskmem-core/src/pair_codec.rs"
+      ]
     },
     "folded_comparison": {
       "configurations": 9,

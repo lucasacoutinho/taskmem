@@ -22,7 +22,7 @@ use crate::math::theory::num::{
 };
 
 const BACKEND: &str = "rust";
-const MAX_BITS: u32 = 4_096;
+const MAX_BITS: u32 = taskmem_core::shift::MAX_REGISTER_BITS;
 const MAX_NUMBER_BITS: u64 = 12_000;
 const MAX_PARAMETER_BITS: u64 = 2_048;
 
@@ -354,6 +354,11 @@ fn normalize_numbers(value: &mut Value) -> StoreResult<()> {
     Ok(())
 }
 
+fn value_from_limbs(limbs: &[u64]) -> BigUint {
+    let bytes: Vec<u8> = limbs.iter().flat_map(|limb| limb.to_le_bytes()).collect();
+    BigUint::from_bytes_le(&bytes)
+}
+
 /// A fixed-width bit register shifted in place; the newest bit is bit zero.
 struct Shift(taskmem_core::shift::BitShiftRegister);
 
@@ -375,13 +380,7 @@ impl Shift {
     }
 
     fn value(&self) -> BigUint {
-        let bytes: Vec<u8> = self
-            .0
-            .limbs()
-            .iter()
-            .flat_map(|limb| limb.to_le_bytes())
-            .collect();
-        BigUint::from_bytes_le(&bytes)
+        value_from_limbs(self.0.limbs())
     }
 }
 

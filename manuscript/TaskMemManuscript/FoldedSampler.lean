@@ -64,16 +64,21 @@ theorem unseen_upper (hr : 0 ≤ r) (hr1 : r ≤ 1) (b : Bool) (n : ℕ) (h : Li
 def Labels {M : Type*} (L D : ℕ) (encode : List Bool → M) (tag : M → ℕ → Bool) : Prop :=
   ∀ h j, j ≤ D → j ≤ h.length → Seen (tag (encode h) j) L (h.drop j)
 
-theorem of_labels {M : Type*} {encode : List Bool → M} {D n : ℕ} {tag : M → ℕ → Bool}
+theorem decode_accurate {M : Type*} {encode : List Bool → M} {D n : ℕ} {tag : M → ℕ → Bool}
     (hr : 0 ≤ r) (hr1 : r ≤ 1) (low : 1-(1-r)*r^n ≤ 2*ε)
-    (good : Labels (n+1) D encode tag) : ∃ read, Accurate r ε D encode read := by
-  refine ⟨fun s j => if tag s j then 1-ε else ε, ?_⟩
+    (good : Labels (n+1) D encode tag) :
+    Accurate r ε D encode (fun s j => if tag s j then 1-ε else ε) := by
   intro h j hj ht
   have big := seen_lower hr hr1 _ n _ (good h j hj ht)
   have hlo := value_nonneg hr hr1 (h.drop j)
   have hhi := value_le_one hr hr1 (h.drop j)
   apply abs_le.mpr
   cases e : tag (encode h) j <;> simp [mass, e] at big ⊢ <;> constructor <;> linarith
+
+theorem of_labels {M : Type*} {encode : List Bool → M} {D n : ℕ} {tag : M → ℕ → Bool}
+    (hr : 0 ≤ r) (hr1 : r ≤ 1) (low : 1-(1-r)*r^n ≤ 2*ε)
+    (good : Labels (n+1) D encode tag) : ∃ read, Accurate r ε D encode read :=
+  ⟨_, decode_accurate hr hr1 low good⟩
 
 theorem labels_of_accurate {M : Type*} {encode : List Bool → M} {read : M → ℕ → ℝ}
     {D L : ℕ} (hr : 0 ≤ r) (hr1 : r ≤ 1) (high : 2*ε < 1-2*r^L)

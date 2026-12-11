@@ -53,7 +53,19 @@ When D = mL, the sampler records m+1 bits. Constant words need no countdown, yie
 
 The [packing replay](../manuscript/scripts/check_pair_packing.py) checks the patterns, their pairwise conflicts and the construction at every even horizon from 4 through 16. At 16 it visits 784,384 reachable state and suffix pairs. The earlier [integer enumeration](../manuscript/scripts/check_pair_covers.py) independently checks horizons 2 through 8. [Replay instructions](../manuscript/README.md#clockless-minima-and-live-comparison)
 
-At horizons two and four a separate [SAT replay](../manuscript/scripts/check_pair_minimum.py) generates the transition constraints, checks the solver trace by reverse unit propagation and exhausts each upper-bound witness. The encoding and checker are outside Lean. The [Rust test](../tests/theory_extensions.rs) compares 524 states, 1,048 transitions and 5,724 age labels against live Lean output across nine configurations, including horizons ten and twelve. This finite comparison leaves general Rust refinement open.
+At horizons two and four a separate [SAT replay](../manuscript/scripts/check_pair_minimum.py) generates the transition constraints, checks the solver trace by reverse unit propagation and exhausts each upper-bound witness. The encoding and checker are outside Lean.
+
+### How the packed register implements the sampler
+
+The [Rust register](../src/math/register/folded.rs) stores a single integer between calls. At stride two a nonconstant word `w` with countdown `q` has code `2*w + q`. Codes 0 and 1 store the two constant words with zero countdown. The largest two bit patterns are invalid. Inside a batch, the kernel keeps the word in little-endian 64-bit limbs and the countdown separately. It packs them again on success.
+
+| Claim | Evidence |
+| --- | --- |
+| Every accepted code has exactly one abstract state. Any split of an event batch gives the same result. The returned estimate is within tolerance for every valid age. | [Lean](../manuscript/TaskMemManuscript/FoldedPacking.lean) proves `payload_bijective`, `advance_append` and `packed_accurate` for every positive stride and whole number of strides, under the sampler's tolerance hypothesis for accuracy. |
+| Limb shifts preserve the retained bits. A constant result resets the countdown. Reading selects bit `(age + wait) / stride` using integer division. | Verus checks the Rust [shift register](../crates/taskmem-core/src/shift.rs) and [folded register](../crates/taskmem-core/src/folded.rs), including index and arithmetic bounds, under their input contracts. |
+| At stride two the bit layout determines the integer uniquely, including at limb boundaries. | Lean proves `pair_code_iff`, `pair_decode` and `pair_spare`. Verus checks the corresponding per-bit contracts of the [Rust codec](../crates/taskmem-core/src/pair_codec.rs). |
+
+The two proof systems check their contracts separately. The [live comparison](../tests/theory_extensions.rs) checks 524 states, 1,048 transitions and 5,724 age labels across nine configurations, including horizons ten and twelve. Additional tests check the planner at every supported even horizon for decay 1/4 and tolerance 13/32, compare wide states with a Boolean reference, and [reopen a stored model](../tests/rust_cli.rs) across retries. These tests cover the connection between the implementations. They do not formally verify the Rust parser, arbitrary-precision conversions, storage, or the translation between Lean and Verus.
 
 ## Open questions from the paper
 

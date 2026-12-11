@@ -6,6 +6,8 @@ pub mod arena;
 pub mod demand;
 pub mod dyadic;
 pub mod evidence;
+pub mod folded;
+pub mod pair_codec;
 pub mod profile;
 pub mod shift;
 

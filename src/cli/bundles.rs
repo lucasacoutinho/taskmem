@@ -106,6 +106,7 @@ pub(super) const PROOF: Files = &[
     manuscript!("TaskMemManuscript/DyadicEntropy.lean"),
     manuscript!("TaskMemManuscript/EditedRevision.lean"),
     manuscript!("TaskMemManuscript/EntropyWindowConverse.lean"),
+    manuscript!("TaskMemManuscript/FoldedPacking.lean"),
     manuscript!("TaskMemManuscript/FoldedSampler.lean"),
     manuscript!("TaskMemManuscript/FullPairFibers.lean"),
     manuscript!("TaskMemManuscript/GridAccuracy.lean"),

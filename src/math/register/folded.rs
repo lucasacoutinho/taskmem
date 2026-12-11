@@ -1,11 +1,13 @@
 //! Dense encoding of TaskMemManuscript.FoldedSampler. Payloads 0 and 1
 //! represent constant words. Other words retain their countdown in the residue.
 use super::*;
+use taskmem_core::{folded::FoldedRegister, pair_codec};
 
 pub(super) struct Sampler {
     config: Config,
     horizon: u32,
     stride: u32,
+    samples: u32,
     mask: BigUint,
     count: BigUint,
     width: u64,
@@ -37,6 +39,7 @@ impl Sampler {
             config,
             horizon,
             stride,
+            samples,
             mask,
             count,
             width,
@@ -78,21 +81,32 @@ impl Sampler {
             "stride":self.stride, "width":self.width, "payload":uj(payload)})
     }
 
-    fn unpack(&self, payload: &BigUint) -> StoreResult<(BigUint, u32)> {
+    fn unpack(&self, payload: &BigUint) -> StoreResult<FoldedRegister> {
         if payload >= &self.count {
             return Err(invalid("payload outside folded state alphabet"));
         }
-        if payload.is_zero() {
-            return Ok((BigUint::zero(), 0));
+        if self.stride == 2 {
+            // D is positive and even. The alphabet fits in samples + 1 bits.
+            return pair_codec::decode(&payload.to_u64_digits(), self.samples)
+                .ok_or_else(|| invalid("payload outside folded state alphabet"));
         }
-        if payload.is_one() {
-            return Ok((self.mask.clone(), 0));
-        }
-        let offset = payload - 2u32;
-        let wait = (&offset % self.stride)
-            .to_u32()
-            .expect("residue below stride");
-        Ok((offset / self.stride + 1u32, wait))
+        let (word, wait) = if payload.is_zero() {
+            (BigUint::zero(), 0)
+        } else if payload.is_one() {
+            (self.mask.clone(), 0)
+        } else {
+            let offset = payload - 2u32;
+            let wait = (&offset % self.stride)
+                .to_u32()
+                .expect("residue below stride");
+            (offset / self.stride + 1u32, wait)
+        };
+        Ok(FoldedRegister::new(
+            &word.to_u64_digits(),
+            self.samples,
+            self.stride,
+            wait,
+        ))
     }
 
     pub(super) fn advance<'a>(
@@ -100,25 +114,18 @@ impl Sampler {
         payload: &BigUint,
         events: impl Iterator<Item = Option<&'a Value>>,
     ) -> StoreResult<BigUint> {
-        let (mut word, mut wait) = self.unpack(payload)?;
+        let mut register = self.unpack(payload)?;
         for event in events {
-            let bit = event_bit(event)?;
-            if wait == 0 {
-                word = ((word << 1u32) & &self.mask) + u32::from(bit);
-                if !word.is_zero() && word != self.mask {
-                    wait = self.stride - 1;
-                }
-            } else {
-                wait -= 1;
-            }
+            register.push(event_bit(event)?);
         }
-        Ok(if word.is_zero() {
-            BigUint::zero()
-        } else if word == self.mask {
-            BigUint::one()
-        } else {
-            (word - 1u32) * self.stride + wait + 2u32
-        })
+        if self.stride == 2 {
+            return Ok(value_from_limbs(&pair_codec::encode(&register)));
+        }
+        if register.is_uniform() {
+            return Ok(BigUint::from(register.bit_at(0)));
+        }
+        let word = value_from_limbs(register.limbs());
+        Ok((word - 1u32) * self.stride + register.wait() + 2u32)
     }
 }
 
@@ -142,14 +149,13 @@ pub(super) fn operate(operation: &str, args: &Value, spec: &Value) -> StoreResul
         let next = m.advance(&payload, std::iter::once(get(args, "event")))?;
         return Ok(json!({"state":m.state(next), "backend":BACKEND}));
     }
-    let (word, wait) = m.unpack(&payload)?;
+    let register = m.unpack(&payload)?;
     let age = int_at_least(get(args, "age"), "age", 0)?;
     if age > BigInt::from(m.horizon) || time.is_some_and(|t| age > t) {
         return Err(invalid("age exceeds elapsed time or horizon"));
     }
-    let index = (small(&age) + wait) / m.stride;
     let epsilon = &m.config.epsilon;
-    let value = if word.bit(u64::from(index)) {
+    let value = if register.label(small(&age)) {
         Q::one() - epsilon
     } else {
         epsilon.clone()

@@ -11,6 +11,7 @@ import TaskMemManuscript.ConditionalHoeffding
 import TaskMemManuscript.DyadicEntropy
 import TaskMemManuscript.EditedRevision
 import TaskMemManuscript.EntropyWindowConverse
+import TaskMemManuscript.FoldedPacking
 import TaskMemManuscript.FoldedSampler
 import TaskMemManuscript.FullPairFibers
 import TaskMemManuscript.GridAccuracy

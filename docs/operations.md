@@ -10,7 +10,9 @@ The binary recurrence starts at zero. `plan` and `start` take `family` (`full`, 
 
 ### Folded clockless register
 
-This checkout adds `family: "folded"` for `plan`, `start`, `step`, `query` and stored register models. The stride L must be positive and divide a positive horizon D. The supported band is `1 - (1-rho)*rho^(L-1) <= 2*epsilon < 1`. Inputs outside that band are rejected. Neither updates nor readouts use a clock. Optional `time` checks the elapsed-time limit on queries. The caller must supply an existing age when omitting it.
+Use `family: "folded"` for `plan`, `start`, `step`, `query` and stored register models. The stride L must be positive and divide a positive horizon D. The supported band is `1 - (1-rho)*rho^(L-1) <= 2*epsilon < 1`. Inputs outside that band are rejected. Neither updates nor readouts use a clock. Optional `time` checks the elapsed-time limit on queries. The caller must supply an existing age when omitting it.
+
+For stride two the Rust implementation accepts even horizons from 2 through 4,096, subject to the register's rational input limits. At the maximum horizon the [packed register](theory.md#how-the-packed-register-implements-the-sampler) needs 2,050 payload bits (257 bytes). The catalogue, version counter and database metadata are separate storage costs.
 
 ```sh
 taskmem theory register plan '{"family":"folded","rho":"1/4","epsilon":"13/32","stride":2,"horizon":8}'

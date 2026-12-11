@@ -1,7 +1,9 @@
 //! Extensions beyond the frozen Python oracle.
 mod common;
 
+use num_bigint::BigUint;
 use num_rational::BigRational;
+use num_traits::{One, Zero};
 use serde_json::{Value, json};
 use std::collections::{BTreeSet, VecDeque};
 use taskmem::math::theory::{self, advance_model_state, create_model_state, read_model_state};
@@ -184,6 +186,230 @@ fn exact_pair_minima_stay_inside_the_separated_band() {
     assert_eq!(plan["state_lower_bound"], 22);
     assert!(plan["minimum_states"].is_null());
     assert!(plan["minimum_bits"].is_null());
+}
+
+fn json_uint(n: &BigUint) -> Value {
+    serde_json::from_str(&n.to_string()).unwrap()
+}
+
+#[test]
+fn exact_pair_plan_covers_the_complete_horizon_range() {
+    for m in 1..=2048 {
+        let expected = (BigUint::one() << (m + 2)) - 2u32;
+        let plan = register("plan", &spec(2 * m, 2));
+        let expected_json = json_uint(&expected);
+        for key in ["state_count", "state_lower_bound", "minimum_states"] {
+            assert_eq!(plan[key], expected_json, "{key}, horizon {}", 2 * m);
+        }
+        for key in ["width_bits", "minimum_bits"] {
+            assert_eq!(plan[key], m + 2, "{key}, horizon {}", 2 * m);
+        }
+        assert_eq!(plan["capacity_basis"], "exact");
+    }
+    assert!(theory::run("register", "plan", &spec(4098, 2)).is_err());
+}
+
+// This reference stores samples as individual booleans, newest first, and
+// advances the countdown directly. It deliberately does not use packed shifts.
+struct Samples {
+    word: Vec<bool>,
+    wait: usize,
+    stride: usize,
+}
+
+impl Samples {
+    fn step(&mut self, bit: bool) {
+        if self.wait > 0 {
+            self.wait -= 1;
+        } else {
+            self.word.pop();
+            self.word.insert(0, bit);
+            if self.word.iter().any(|b| *b != self.word[0]) {
+                self.wait = self.stride - 1;
+            }
+        }
+    }
+
+    fn payload(&self) -> BigUint {
+        if self.word.iter().all(|b| !b) {
+            return BigUint::zero();
+        }
+        if self.word.iter().all(|b| *b) {
+            return BigUint::one();
+        }
+        let mut word = BigUint::zero();
+        for (i, bit) in self.word.iter().enumerate() {
+            if *bit {
+                word.set_bit(i as u64, true);
+            }
+        }
+        (word - 1u32) * self.stride + self.wait + 2u32
+    }
+
+    fn answer(&self, age: usize, epsilon: &BigRational) -> Value {
+        let value = if self.word[(age + self.wait) / self.stride] {
+            BigRational::one() - epsilon
+        } else {
+            epsilon.clone()
+        };
+        json!({
+            "numerator": json_uint(value.numer().magnitude()),
+            "denominator": json_uint(value.denom().magnitude())
+        })
+    }
+}
+
+fn check_samples(state: &Value, samples: &Samples, ages: &[usize]) {
+    assert_eq!(state["payload"], json_uint(&samples.payload()));
+    let epsilon = rational(&state["epsilon"]);
+    let bound = register("plan", state)["error_bound"].clone();
+    for &age in ages {
+        let answer = register("query", &json!({"state":state,"age":age}));
+        assert_eq!(
+            answer["value"],
+            samples.answer(age, &epsilon),
+            "age {age}, state {state}"
+        );
+        assert_eq!(answer["error_bound"], bound);
+    }
+}
+
+#[test]
+fn folded_large_dense_states_match_boolean_reference() {
+    // Sample counts straddle 64- and 128-bit boundaries; stride 3 exercises
+    // a non-power-of-two residue, and stride 129 covers a single stride.
+    for (d, stride) in [
+        (10, 2),
+        (126, 2),
+        (128, 2),
+        (254, 2),
+        (256, 2),
+        (384, 3),
+        (4096, 2),
+        (129, 129),
+        (129, 1),
+    ] {
+        let args = if stride == 129 {
+            let power = BigUint::one() << stride;
+            json!({"family":"folded","horizon":d,"stride":stride,"rho":"1/2",
+                "epsilon":format!("{}/{}", &power - 1u32, &power * 2u32)})
+        } else {
+            spec(d, stride)
+        };
+        let start = register("start", &args);
+        let mut state = start["state"].clone();
+        let len = d / stride + 1;
+        let count = ((BigUint::one() << len) - 2u32) * stride + 2u32;
+        assert_eq!(start["plan"]["state_count"], json_uint(&count));
+        let mut ages = vec![0, 1, d / 2, d.saturating_sub(1), d];
+        for age in [63, 64, 65, 127, 128, 129, 255, 256, 257] {
+            if age <= d {
+                ages.push(age);
+            }
+        }
+        ages.sort_unstable();
+        ages.dedup();
+        if d <= 256 {
+            ages = (0..=d).collect();
+        }
+
+        // Include both constants and arbitrary valid mixed states at each
+        // end of the countdown, including the first and last dense codes.
+        let mut samples = Samples {
+            word: vec![false; len],
+            wait: 0,
+            stride,
+        };
+        check_samples(&state, &samples, &ages);
+        assert!(theory::run("register", "query", &json!({"state":state,"age":d + 1})).is_err());
+        assert!(
+            theory::run(
+                "register",
+                "query",
+                &json!({"state":state,"age":1,"time":0})
+            )
+            .is_err()
+        );
+        for (word, wait) in [
+            (vec![true; len], 0),
+            ((0..len).map(|i| i % 7 < 3).collect(), 0),
+            ((0..len).map(|i| i % 5 == 0).collect(), stride - 1),
+            ((0..len).map(|i| i == 0).collect(), 0),
+            ((0..len).map(|i| i != 0).collect(), stride - 1),
+        ] {
+            samples = Samples { word, wait, stride };
+            state["payload"] = json_uint(&samples.payload());
+            check_samples(&state, &samples, &ages);
+            for bit in [true, false, true, true, false] {
+                samples.step(bit);
+                state = register("step", &json!({"state":state,"event":usize::from(bit)}))["state"]
+                    .clone();
+                check_samples(&state, &samples, &ages);
+            }
+        }
+        for payload in [count.clone(), count + 1u32] {
+            state["payload"] = json_uint(&payload);
+            for op in ["step", "query"] {
+                assert!(
+                    theory::run("register", op, &json!({"state":state,"event":0,"age":0})).is_err(),
+                    "{op}, horizon {d}"
+                );
+            }
+        }
+        state["payload"] = json!(-1);
+        assert!(theory::run("register", "query", &json!({"state":state,"age":0})).is_err());
+    }
+}
+
+#[test]
+fn folded_large_batches_and_uniform_resets_match_steps() {
+    for (d, stride) in [(130, 2), (384, 3), (4096, 2)] {
+        let args = spec(d, stride);
+        let epsilon = rational(&args["epsilon"]);
+        let mut model = create_model_state("register", &args).unwrap();
+        assert!(read_model_state(&model, Some(&json!(1))).is_err());
+        let mut state = register("start", &args)["state"].clone();
+        let mut reference = Samples {
+            word: vec![false; d / stride + 1],
+            wait: 0,
+            stride,
+        };
+        for phase in 0usize..3 {
+            let events: Vec<Value> = (0..(d + 2 * stride))
+                .map(|i| {
+                    let bit = match phase {
+                        0 => (i * 13 + i / 7) % 19 < 9,
+                        1 => true,
+                        _ => false,
+                    };
+                    reference.step(bit);
+                    json!(usize::from(bit))
+                })
+                .collect();
+            // Compare each step at the smaller boundaries, and retain a fast
+            // independent batch oracle at the maximum horizon.
+            if d < 4096 {
+                for event in &events {
+                    state =
+                        register("step", &json!({"state":state,"event":event}))["state"].clone();
+                }
+                assert_eq!(state["payload"], json_uint(&reference.payload()));
+            }
+            advance_model_state(&mut model, &events).unwrap();
+            assert_eq!(
+                BigUint::from_bytes_be(model.payload.as_bytes()),
+                reference.payload(),
+                "phase {phase}, horizon {d}"
+            );
+            if phase > 0 {
+                assert_eq!(reference.payload(), BigUint::from(2 - phase));
+            }
+            for age in [0, 1, d / 2, d - 1, d] {
+                let answer = read_model_state(&model, Some(&json!(age))).unwrap()["answer"].clone();
+                assert_eq!(answer["value"], reference.answer(age, &epsilon));
+            }
+        }
+    }
 }
 
 #[test]
