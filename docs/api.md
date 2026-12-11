@@ -21,6 +21,8 @@ fn read_engine() -> StoreResult<serde_json::Value> {
 
 On the CLI, put `--db`, `--namespace` and `--no-create` before the command. On MCP, pass named JSON arguments. `taskmem mcp` advertises `wake`, `recall`, `note`, `fact`, `lookup`, `verify`, `zoom`, and `stats`. Use `taskmem mcp --tools full` for the extended tools. Administrative commands such as `backup`, `restore`, `archive` and `namespace purge` use the CLI.
 
+MCP `wake` returns evidence in `items`, and `recall` returns it in `matches`. Attached reads may also return a `notice`. MCP `note` and `fact` return write receipts with event metadata. For `note`, MCP accepts common aliases such as `result` and `root_cause` and keeps the alias as a tag. The CLI and Rust API also return the rendered read `text` or the saved `event.text`, respectively.
+
 An event ID identifies a row in the database. A sequence number identifies an admission within its namespace. Tree intervals are inclusive and zero-based. Event time is in Unix seconds and can differ from admission order.
 
 ## Evidence operations
@@ -54,8 +56,9 @@ An event ID identifies a row in the database. A sequence number identifies an ad
 - `recall(query, limit=8, budget_chars=6000, mode="auto",
   include_superseded=false, demand_decay="1", demand_context="unconditional")`: `{text,chars,budget_chars,matches,truncated,
   retrieval}`. `text` is a strict character-budgeted context string; selected
-  `matches` are bounded excerpts. Automatic mode starts with hybrid and then uses
-  the empirical winner. Explicit modes are `hybrid`, `lexical`, `metric`, and `bm25`. BM25 requires SQLite FTS5. It ranks matching eligible sources by the FTS index’s database-wide term statistics, breaking ties by ascending source ID. The existing feedback selector continues to learn the three modes for which it records losses. Active
+  `matches` are bounded excerpts. Automatic mode uses hybrid until at least five
+  feedback observations carry weight, then selects the empirical winner.
+  Explicit modes are `hybrid`, `lexical`, `metric`, and `bm25`. BM25 requires SQLite FTS5. It ranks matching eligible sources by the FTS index’s database-wide term statistics, breaking ties by ascending source ID. The feedback selector records losses for hybrid, lexical and metric. Active
   facts only by default. History mode labels older values explicitly. Certificates
   apply only to metric ranking and are never asserted for hybrid semantic answers.
 - `learn_recall(query, relevant_seq, observation_id, limit=8, budget_chars=6000,
@@ -86,6 +89,10 @@ An event ID identifies a row in the database. A sequence number identifies an ad
   and a dyadic frontier of recent events. After feedback exists, `allocation`
   reports which additional whole sources fit, how many labels they cover, and their share of observed demand mass.
   A focused wake restricts this allocation to the top 16 query candidates.
+  From 500 characters, wake reserves at least 65% of the budget for other
+  evidence when given a query or when the archive contains non-priority sources.
+  If facts and pinned items cannot all fit in their section, each excerpt
+  uses at most 450 characters.
   The text budget counts
   Unicode characters, **not tokens**, and includes headings. Truncated records are
   explicitly marked with a source range or ID for later zoom. When the namespace has
@@ -98,7 +105,8 @@ An event ID identifies a row in the database. A sequence number identifies an ad
   have summaries if non-leaves. A supplied digest prevents stale/racing writes.
 - `zoom(lo,hi=null)`: `{lo,hi,items:[...],leaf:bool}`. Omitted hi reads one source
   event by namespace sequence. For a valid tree interval, returns its two halves,
-  including summaries when available, or source records. Summaries label their
+  including summaries when available, or source records. An unaligned interval
+  can return up to 16 contiguous source events in order. Summaries label their
   source intervals; raw source events never get replaced by generated text.
 - `forget_summary(lo,hi)`: invalidates the requested summary and ancestors, never
   source records; `{removed,lo,hi}`.

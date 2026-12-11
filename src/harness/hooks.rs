@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 /// A shorter final reply is rarely a result worth keeping.
 pub const HANDOFF_MIN: usize = attached::HANDOFF_MIN;
 /// A longer final reply is cut to this many characters.
-pub const HANDOFF_MAX: usize = 4000;
+pub const HANDOFF_MAX: usize = 1500;
 /// Hosts recognised by their processes. Any other host states that its session is interactive.
 pub const PROCESS_HOSTS: [&str; 3] = ["codex", "claude", "cursor"];
 /// Events that carry the reply that ended a turn.

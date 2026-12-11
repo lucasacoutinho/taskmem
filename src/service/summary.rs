@@ -14,16 +14,19 @@ use std::collections::HashSet;
 fn interval(c: &Connection, ns: &str, lo: i64, hi: i64, dyadic: bool) -> StoreResult<()> {
     if lo < 0 || hi < lo || hi > events::namespace_state(c, ns)?.revision {
         return Err(StoreError::invalid(
-            "Unknown or reversed source interval in this namespace",
+            "Unknown or reversed source seq interval. Use 0-based sequence numbers in this namespace, not global event IDs.",
         ));
     }
-    let width = (hi - lo) as u64 + 1;
-    if dyadic && (width < 2 || !width.is_power_of_two() || !(lo as u64).is_multiple_of(width)) {
+    if dyadic && !aligned_block(lo, hi) {
         return Err(StoreError::invalid(
             "Summary range must be a complete aligned dyadic block",
         ));
     }
     Ok(())
+}
+fn aligned_block(lo: i64, hi: i64) -> bool {
+    let width = (hi - lo) as u64 + 1;
+    width >= 2 && width.is_power_of_two() && (lo as u64).is_multiple_of(width)
 }
 pub(crate) fn node(c: &Connection, ns: &str, lo: i64, hi: i64) -> StoreResult<Value> {
     if lo == hi {
@@ -149,11 +152,19 @@ impl Store {
     pub fn zoom(&self, lo: i64, hi: Option<i64>) -> StoreResult<Value> {
         let hi = hi.unwrap_or(lo);
         let tx = self.conn.unchecked_transaction()?;
-        interval(&tx, &self.namespace, lo, hi, lo != hi)?;
+        interval(&tx, &self.namespace, lo, hi, false)?;
         let items = if lo == hi {
             vec![node(&tx, &self.namespace, lo, hi)?]
-        } else {
+        } else if aligned_block(lo, hi) {
             children(&tx, &self.namespace, lo, hi)?.into()
+        } else if hi - lo < 16 {
+            (lo..=hi)
+                .map(|seq| node(&tx, &self.namespace, seq, seq))
+                .collect::<StoreResult<Vec<_>>>()?
+        } else {
+            return Err(StoreError::invalid(
+                "An unaligned source seq interval can span at most 16 events",
+            ));
         };
         Ok(json!({"lo":lo,"hi":hi,"items":items,"leaf":lo==hi}))
     }

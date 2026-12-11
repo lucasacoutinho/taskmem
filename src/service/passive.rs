@@ -167,7 +167,7 @@ pub(crate) fn project_match_seqs(matches: &Value) -> Vec<i64> {
     })
 }
 
-/// Leaf sources from `zoom`: one event, or the two leaves of a width-2 interval.
+/// Original events delivered directly by `zoom`.
 pub(crate) fn leaf_seqs(zoom: &Value) -> Vec<i64> {
     distinct_seqs(zoom.get("items").and_then(Value::as_array), |item| {
         item.get("type").and_then(Value::as_str) == Some("source")

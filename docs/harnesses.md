@@ -45,7 +45,7 @@ TaskMem saves the reply that ended a turn as a note in the repository's namespac
 The note is tagged `handoff` and `auto`, its source is `HOST/SESSION_ID`, and its
 text starts with a line that says it was captured automatically. A retry of the
 same turn saves nothing new. Capture skips routine status chatter, such as a reply that only says a job is still running. Substantive results, decisions and verification details belong in handoffs. A reply shorter than 200 characters is skipped, and a
-longer one is cut at 4,000 characters with a marker. Use `taskmem revise` or
+longer one retains 1,500 characters with a marker. Use `taskmem revise` or
 `taskmem redact` on a saved reply like any other source.
 
 Any host can send a completed turn to `taskmem-harness HOST`, where `HOST` is a
@@ -66,7 +66,7 @@ are never read as user instructions.
 | Client | How a reply reaches TaskMem |
 | --- | --- |
 | Codex and Claude Code | Their `Stop` hook already sends this payload. Subagents and continuations requested by another Stop hook are skipped. |
-| Cursor Agent | Register `taskmem-harness cursor` on `afterAgentResponse`. Cursor sends all assistant text of the turn in one string, so a long turn keeps its last 4,000 characters. Capture requires a single workspace root. |
+| Cursor Agent | Register `taskmem-harness cursor` on `afterAgentResponse`. Cursor sends all assistant text of the turn in one string, so a long turn keeps its last 1,500 characters. Capture requires a single workspace root. |
 | Oh My Pi | `integrations/omp-taskmem.ts` sends the payload on `agent_end` in TUI mode. |
 | lcode | See below. lcode's Claude driver loads no user hooks and its other drivers have none, so TaskMem reads lcode's own messages. |
 | Antigravity, Amp, OpenCode | No adapter. Antigravity's `Stop` hook does not deliver the reply text or say whether the run is interactive. The OpenCode 2 plugin contract was not verified. Amp has no hooks. Their agents write through MCP. |
@@ -77,7 +77,9 @@ are never read as user instructions.
 path, lists the repository's lcode threads with `lcode threads --json` and saves the reply that ended each thread's
 newest finished run. It reads a thread again only after its output time or idle
 state changes. For a thread that is still working or waiting on the user, it saves
-the reply of the run before. Delegated child threads are skipped. One pass reads at
+the reply of the run before. A deliberate note, decision, observation, or fact
+saved in the same namespace within 120 seconds of the output time suppresses
+the automatic copy. Delegated child threads are skipped. One pass reads at
 most eight threads, and a second pass within a minute does nothing. The first pass
 that reaches lcode in a repository saves the two newest replies and marks the other
 threads as seen, so an existing history is not imported.

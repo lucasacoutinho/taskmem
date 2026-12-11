@@ -679,6 +679,23 @@ pub fn replies(c: &Connection, ns: &str) -> StoreResult<Vec<ReplyTime>> {
         ReplyTime::row,
     )
 }
+
+pub fn has_recent_deliberate_note(
+    c: &Connection,
+    ns: &str,
+    output_at_ms: i64,
+) -> StoreResult<bool> {
+    let output_at = output_at_ms as f64 / 1000.0;
+    Ok(c.query_row(
+        "SELECT EXISTS(SELECT 1 FROM events e
+         WHERE e.namespace_id=(SELECT id FROM namespaces WHERE name=?1)
+         AND e.kind IN ('note','decision','observation','fact')
+         AND e.created_at BETWEEN ?2 - 120 AND ?2 + 120
+         AND NOT EXISTS(SELECT 1 FROM json_each(e.tags) WHERE value='auto'))",
+        params![ns, output_at],
+        |row| row.get(0),
+    )?)
+}
 // Some storage callers already own a transaction. Standalone writes reserve one
 // so a namespace purge cannot interleave between interning and the child insert.
 fn write_in_namespace(
