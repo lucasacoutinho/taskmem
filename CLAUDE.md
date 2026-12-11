@@ -16,6 +16,10 @@ TaskMem is a Rust implementation of local source-preserving, multiscale memory a
 | `src/storage/` | SQLite schema and migrations, events, evidence, models, register arena, metric index, confined filesystem I/O. |
 | `src/features/`, `src/math/` | Tokens, embeddings, digests, metric kernels, exact rational arithmetic, finite-state transitions. No database I/O. |
 | `src/mcp/`, `src/harness/`, `src/platform/`, `src/skills.rs` | `rmcp` stdio server, host harness, locks/failpoints, skill installer. |
+| `crates/taskmem-scalar/`, `proofs/anneal/` | `#![no_std]` zero-dependency scalar kernel crate proven in Lean 4 via Anneal (`Spec.lean`, `Proof.lean`, Receipt v3). |
+| `crates/taskmem-core/` | Verus-verified core algorithms (`vstd`, `cargo verus verify -p taskmem-core`): evidence lookup/verify planning, dyadic scheduling, arena slot codec/selection, scoped profile reducer, demand/Smith probe ordering, and `BitShiftRegister`. |
+| `crates/taskmem-ephyra/` | Coverage-guided property-based test crate run with `ephyra check` and `ephyra test --features coverage`. |
+| `crates/taskmem-tear-host/`, `tear.pins.json`, `scripts/check-tear-pins.py` | Tear stateful model-based simulation host across 7 TaskMem lifecycles, pinned regression replay tokens, and deterministic double-replay checker. |
 | `manuscript/` | One unified Lake project for the paper (`manuscript/paper/`), all Lean 4 proofs (`CausalMemory`, `TaskMemManuscript`, `TaskMemBounded`), axiom audits, and the `interpret`, `profile`, and `bounded` executables. See [manuscript/README.md](manuscript/README.md). |
 | `assets/` | Portable TaskMem agent skill (`assets/skills/taskmem/`) and MCP tool catalog (`assets/mcp-catalog.json`). |
 | `docs/` | Architecture, API/revision contracts, theory mapping, operations reference, and host guides. |
@@ -29,11 +33,33 @@ Run heavy commands one at a time. Lean builds in particular need the whole machi
 ```sh
 cargo fmt --all -- --check
 cargo clippy --locked --offline --workspace --all-targets -- -D warnings
-cargo test --offline --locked --workspace
+cargo test --offline --locked --workspace --exclude taskmem-ephyra
 RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps
 ```
 
 The acceptance test targets `recovery`, `proof_correspondence`, and `register_refinement` run with `cargo test --offline --locked --test NAME`. Run `recovery` again with `--release --features failpoints` for the named stop points.
+
+Rust formal verification and model-based testing (Anneal, Verus, Ephyra, Tear):
+
+```sh
+# Anneal (use `--manifest-path crates/taskmem-scalar/Cargo.toml --proof-dir proofs/anneal` in clean checkouts without ancestor `.cargo/config.toml`)
+cargo anneal verify rustc --crate-name taskmem_scalar --crate-type lib --edition 2024 \
+  --spec-file Spec=proofs/anneal/Spec.lean --proof-file Proof=proofs/anneal/Proof.lean \
+  --receipt-out proofs/anneal/receipt.json crates/taskmem-scalar/src/lib.rs
+jq -e '.schema_version == 3 and .status == "crate_verified" and .taint_reasons == [] and .elaboration_sandbox == "linux_bwrap"' proofs/anneal/receipt.json
+
+# Verus
+! git grep -n -E '\b(external_body|(admit|assume)[[:space:]]*\()' -- crates/taskmem-core/src
+RUSTUP_TOOLCHAIN=1.100.1 cargo verus verify -p taskmem-core
+
+# Ephyra
+ephyra check -- -p taskmem-ephyra --features coverage
+ephyra test -p taskmem-ephyra --features coverage
+
+# Tear
+python3 scripts/check-tear-pins.py
+tear test crates/taskmem-tear-host --runs 100
+```
 
 Proofs and paper:
 

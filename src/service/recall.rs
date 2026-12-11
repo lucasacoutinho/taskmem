@@ -36,8 +36,7 @@ use std::{
 };
 
 const MODES: [&str; 3] = ["hybrid", "lexical", "metric"];
-const MIN_SELECTION_OBSERVATIONS: usize = 5;
-const PRIORITY_MIN_BUDGET: usize = 500;
+const PRIORITY_MIN_BUDGET: usize = taskmem_scalar::WAKE_PRIORITY_MIN_BUDGET as usize;
 const PRIORITY_TEXT_LIMIT: usize = 450;
 const SOURCE_LABEL_CHARS: usize = "\n[source #0 id=1 note CURRENT] ".len();
 /// `wake` ranks a focused query with this limit, then the session trace replays it.
@@ -686,7 +685,7 @@ impl Demand {
             }
         }
         let observations = self.weights.iter().filter(|w| !w.is_zero()).count();
-        let best = if observations >= MIN_SELECTION_OBSERVATIONS {
+        let best = if taskmem_scalar::demand_may_leave_hybrid(observations as u64) {
             (0..MODES.len()).min_by_key(|&i| &weighted[i]).unwrap()
         } else {
             0
@@ -1105,7 +1104,8 @@ impl Store {
                     [ns],
                     |row| row.get::<_, bool>(0),
                 )?);
-        let priority_end = if reserve { budget * 35 / 100 } else { budget };
+        let priority_end =
+            taskmem_scalar::wake_priority_cap(budget as u64, reserve, false) as usize;
         if packed.chars > priority_end {
             packed = Pack::new(priority_end, &heading)?;
             packed.budget = budget;
@@ -1308,11 +1308,8 @@ impl Store {
         {
             let mut priority = Pack::new(budget, "")?;
             let reserve = budget >= PRIORITY_MIN_BUDGET;
-            let priority_end = if reserve {
-                budget * 35 / 100 - 1
-            } else {
-                budget
-            };
+            let priority_end =
+                taskmem_scalar::wake_priority_cap(budget as u64, reserve, true) as usize;
             pack_priority(&tx, ns, &mut priority, priority_end)?;
             let excluded: Vec<i64> = priority
                 .chosen

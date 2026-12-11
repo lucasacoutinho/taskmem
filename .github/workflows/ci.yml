@@ -25,28 +25,71 @@ jobs:
       - run: rustup toolchain install 1.97.1 --profile minimal --component rustfmt --component clippy
       - run: cargo fmt --all -- --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
-      - run: cargo test --locked --workspace
+      - run: cargo test --locked --workspace --exclude taskmem-ephyra
       - run: cargo test --locked --features failpoints --test recovery
       - name: Measure instrumented SQLite reads
         env:
           LIBSQLITE3_FLAGS: -DSQLITE_ENABLE_STMT_SCANSTATUS
         run: cargo test --locked --test rust_storage admission_revision_edit_budget_and_measured_key_seek -- --exact
-      - run: cargo package --locked
+      - name: Check workspace documentation
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --locked --workspace --no-deps
+      - run: cargo package --workspace --exclude taskmem-ephyra --exclude taskmem-tear-host --locked
       - name: Install and exercise the verified package outside the checkout
         shell: python {0}
         run: |
           import json
           import os
           from pathlib import Path
+          import re
+          import shutil
           import subprocess
+          import sys
+          import tarfile
           import tempfile
 
-          package_dir = Path(os.environ["GITHUB_WORKSPACE"]) / "target" / "package"
-          archive, = package_dir.glob("taskmem-*.crate")
+          workspace = Path(os.environ["GITHUB_WORKSPACE"])
+          package_dir = workspace / "target" / "package"
+          archives = sorted(package_dir.glob("*.crate"))
+
+          def find_archive(prefix):
+              matches = [
+                  p for p in archives
+                  if re.fullmatch(rf"{re.escape(prefix)}-\d+\.\d+\.\d+\.crate", p.name)
+              ]
+              assert len(matches) == 1, f"expected one {prefix} crate archive, got {matches}"
+              return matches[0]
+
+          main_crate = find_archive("taskmem")
+          core_crate = find_archive("taskmem-core")
+          scalar_crate = find_archive("taskmem-scalar")
+
           with tempfile.TemporaryDirectory(dir=Path(os.environ["RUNNER_TEMP"]).resolve()) as tmp:
               root = Path(tmp)
-              subprocess.run(["cargo", "install", "--locked", "--path", archive.with_suffix(""),
-                              "--root", root, "--bin", "taskmem"], cwd=root, check=True)
+              src = root / "src"
+              src.mkdir()
+              extract_kwargs = {"filter": "data"} if sys.version_info >= (3, 12) else {}
+              for arc in (main_crate, core_crate, scalar_crate):
+                  with tarfile.open(arc, "r:gz") as tf:
+                      tf.extractall(src, **extract_kwargs)
+              main_dir = main_crate.stem
+              core_dir = core_crate.stem
+              scalar_dir = scalar_crate.stem
+              (src / "Cargo.toml").write_text(
+                  f'[workspace]\nmembers = ["{main_dir}", "{core_dir}", "{scalar_dir}"]\nresolver = "2"\n\n'
+                  f'[patch.crates-io]\n'
+                  f'taskmem-core = {{ path = "{core_dir}" }}\n'
+                  f'taskmem-scalar = {{ path = "{scalar_dir}" }}\n',
+                  encoding="utf-8",
+              )
+              shutil.copy2(workspace / "Cargo.lock", src / "Cargo.lock")
+              subprocess.run(
+                  ["cargo", "install", "--locked", "--path", src / main_dir,
+                   "--root", root, "--bin", "taskmem"],
+                  cwd=src,
+                  check=True,
+              )
               binary = root / "bin" / ("taskmem.exe" if os.name == "nt" else "taskmem")
               db = root / "test.db"
 
@@ -74,3 +117,82 @@ jobs:
                                root / "backup" / "manifest.json", restored):
                       mode = path.stat().st_mode & 0o777
                       assert mode == 0o600, f"{path.name} has mode {mode:o}"
+
+  anneal:
+    name: Anneal scalar proofs
+    runs-on: ubuntu-24.04
+    env:
+      RUSTUP_TOOLCHAIN: 1.97.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install 1.97.1 --profile minimal
+      - name: Set up the Bubblewrap sandbox
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap apparmor-profiles jq
+          if [[ -r /proc/sys/kernel/apparmor_restrict_unprivileged_userns && $(sysctl -n kernel.apparmor_restrict_unprivileged_userns) == 1 ]]; then
+            sudo apparmor_parser -r /usr/share/apparmor/extra-profiles/bwrap-userns-restrict
+          fi
+      - run: cargo install --locked cargo-anneal --version 0.2.0-alpha.16
+      - run: cargo anneal setup
+      - run: cargo anneal verify --manifest-path crates/taskmem-scalar/Cargo.toml --proof-dir proofs/anneal --receipt-out proofs/anneal/receipt.json
+      - name: Require an untainted crate receipt
+        run: |
+          jq -e '.schema_version == 3 and .status == "crate_verified" and .taint_reasons == [] and .elaboration_sandbox == "linux_bwrap"' \
+            proofs/anneal/receipt.json
+
+  verus:
+    name: Verus core proofs
+    runs-on: ubuntu-latest
+    env:
+      RUSTUP_TOOLCHAIN: 1.100.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install 1.100.1 --profile minimal
+      - name: Install Verus
+        env:
+          VERUS_VERSION: 0.2026.12.06.d8ac11a
+        run: |
+          archive="$RUNNER_TEMP/verus-$VERUS_VERSION-x86-linux.zip"
+          curl --fail --silent --show-error --location --retry 3 \
+            "https://github.com/verus-lang/verus/releases/download/release/$VERUS_VERSION/${archive##*/}" \
+            --output "$archive"
+          echo "48b15010f46aa5a8f9bf3452dd8729643db2b99bd536dc74367310e15a156d0e  $archive" | sha256sum --check
+          unzip -q "$archive" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/verus-x86-linux" >> "$GITHUB_PATH"
+      - name: Reject unchecked Verus proofs
+        run: |
+          if git grep -n -E '\b(external_body|(admit|assume)[[:space:]]*\()' -- crates/taskmem-core/src; then
+            echo "::error::Verus proof contains external_body, admit(), or assume()"
+            exit 1
+          else
+            test "$?" -eq 1
+          fi
+      - run: cargo verus verify -p taskmem-core
+
+  ephyra:
+    name: Ephyra coverage-guided properties
+    runs-on: ubuntu-latest
+    env:
+      RUSTUP_TOOLCHAIN: 1.97.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install 1.97.1 --profile minimal --component llvm-tools-preview
+      - run: cargo install --locked ephyra-cli --version 0.0.1
+      - run: ephyra check -- -p taskmem-ephyra --features coverage
+      - run: ephyra test -p taskmem-ephyra --features coverage
+
+  tear:
+    name: Tear deterministic tests
+    runs-on: ubuntu-latest
+    env:
+      RUSTUP_TOOLCHAIN: 1.97.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install 1.97.1 --profile minimal
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: npm install -g @anomaly/tear@0.3.0
+      - run: python3 scripts/check-tear-pins.py
+      - run: tear test crates/taskmem-tear-host --runs 100

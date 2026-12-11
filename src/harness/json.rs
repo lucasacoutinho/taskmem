@@ -8,7 +8,7 @@ use serde::{
     de::{MapAccess, SeqAccess, Visitor},
     ser::{SerializeMap, SerializeSeq},
 };
-use serde_json::{Number, Value};
+use serde_json::{Number, Value, value::RawValue};
 use std::fmt;
 
 /// The key under which `serde_json` with `arbitrary_precision` hands a number to a visitor.
@@ -27,7 +27,59 @@ pub enum Node {
 
 impl Node {
     pub fn parse(text: &[u8]) -> serde_json::Result<Self> {
-        serde_json::from_slice(text)
+        let raw: &RawValue = serde_json::from_slice(text)?;
+        Self::from_raw(raw)
+    }
+
+    fn from_raw(raw: &RawValue) -> serde_json::Result<Self> {
+        let text = raw.get().trim();
+        match text.as_bytes().first().copied() {
+            Some(b'{') => {
+                struct RawObject;
+                impl<'de> Visitor<'de> for RawObject {
+                    type Value = Vec<(String, &'de RawValue)>;
+                    fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
+                        f.write_str("a JSON object")
+                    }
+                    fn visit_map<A: MapAccess<'de>>(
+                        self,
+                        mut map: A,
+                    ) -> Result<Self::Value, A::Error> {
+                        let mut pairs = Vec::new();
+                        while let Some((k, v)) = map.next_entry::<String, &'de RawValue>()? {
+                            pairs.push((k, v));
+                        }
+                        Ok(pairs)
+                    }
+                }
+                struct Pairs<'a>(Vec<(String, &'a RawValue)>);
+                impl<'de: 'a, 'a> Deserialize<'de> for Pairs<'a> {
+                    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+                        d.deserialize_map(RawObject).map(Self)
+                    }
+                }
+                let Pairs(pairs) = serde_json::from_str::<Pairs<'_>>(text)?;
+                let mut out = Vec::with_capacity(pairs.len());
+                for (k, v) in pairs {
+                    out.push((k, Self::from_raw(v)?));
+                }
+                Ok(Self::Object(out))
+            }
+            Some(b'[') => {
+                let items: Vec<&RawValue> = serde_json::from_str(text)?;
+                let mut out = Vec::with_capacity(items.len());
+                for item in items {
+                    out.push(Self::from_raw(item)?);
+                }
+                Ok(Self::Array(out))
+            }
+            Some(b'"') => Ok(Self::String(serde_json::from_str(text)?)),
+            Some(b't') => Ok(Self::Bool(true)),
+            Some(b'f') => Ok(Self::Bool(false)),
+            Some(b'n') => Ok(Self::Null),
+            Some(_) => Ok(Self::Number(Number::from_string_unchecked(text.to_owned()))),
+            None => serde_json::from_str(text),
+        }
     }
 
     pub fn str(text: impl Into<String>) -> Self {

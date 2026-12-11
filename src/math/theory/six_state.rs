@@ -10,8 +10,6 @@ use serde_json::{Map, Value, json};
 use super::num::{self, Q, invalid, need, q, qj};
 use crate::domain::StoreResult;
 
-const TRANSITIONS: [[i64; 2]; 6] = [[0, 1], [0, 2], [3, 4], [5, 4], [3, 4], [0, 1]];
-
 /// A readout interval `((low numerator, low denominator), (high numerator, high denominator))`.
 type Hull = ((i64, i64), (i64, i64));
 
@@ -49,7 +47,9 @@ fn state_of(value: &Value) -> StoreResult<i64> {
 
 fn transition(state: i64, symbol: &Value) -> StoreResult<i64> {
     let symbol = num::integer(symbol, "symbol", 0, 1)?;
-    Ok(TRANSITIONS[state as usize][symbol as usize])
+    let next = taskmem_scalar::six_state_step(state as u8, symbol as u8);
+    debug_assert_ne!(next, taskmem_scalar::SIX_STATE_INVALID);
+    Ok(i64::from(next))
 }
 
 fn encode(history: &Value) -> StoreResult<i64> {

@@ -27,14 +27,18 @@ impl Store {
         if let Some((seq, text, source, hash)) = row {
             out["witness"] = json!({"seq":seq,"request_hash":hash});
             let chars = text.chars().count();
-            if chars > budget_chars {
-                out["status"] = "abstain".into();
-                out["required_chars"] = chars.into()
-            } else {
-                out["status"] = "present".into();
-                out["text"] = text.into();
-                out["chars"] = chars.into();
-                out["source"] = source.into();
+            match taskmem_scalar::read_fact_status(true, chars as u64, budget_chars as u64) {
+                taskmem_scalar::READ_FACT_ABSTAIN => {
+                    out["status"] = "abstain".into();
+                    out["required_chars"] = chars.into()
+                }
+                taskmem_scalar::READ_FACT_PRESENT => {
+                    out["status"] = "present".into();
+                    out["text"] = text.into();
+                    out["chars"] = chars.into();
+                    out["source"] = source.into();
+                }
+                _ => {}
             }
         }
         Ok(out)

@@ -1,0 +1,16 @@
+[package]
+name = "taskmem-core"
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.97.1"
+license = "MIT"
+description = "Core evidence, dyadic summary, arena, profile, demand, and shift-register algorithms for TaskMem, verified with Verus"
+
+[dependencies]
+vstd = "=0.0.0-2026-12-06-0432"
+
+[package.metadata.verus]
+verify = true
+
+[lints]
+workspace = true

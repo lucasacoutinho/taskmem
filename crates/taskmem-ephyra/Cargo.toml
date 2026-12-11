@@ -1,0 +1,25 @@
+[package]
+name = "taskmem-ephyra"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.97.1"
+license = "MIT"
+description = "Coverage-guided property-based tests for TaskMem"
+publish = false
+
+[dependencies]
+taskmem = { path = "../.." }
+taskmem-core = { path = "../taskmem-core" }
+taskmem-scalar = { path = "../taskmem-scalar" }
+ephyra = "=0.0.1"
+ephyra-macros = "=0.0.1"
+
+[features]
+coverage = ["ephyra/coverage"]
+
+[dev-dependencies]
+serde_json = { version = "=1.0.154", features = ["arbitrary_precision", "float_roundtrip"] }
+tempfile = "=3.23.0"
+
+[lints]
+workspace = true
