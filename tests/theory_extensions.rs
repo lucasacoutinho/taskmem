@@ -115,7 +115,8 @@ fn all_reachable_folded_suffixes_satisfy_delayed_queries() {
 fn folded_boundaries_and_atomic_batches() {
     let mut args = spec(8, 2);
     let start = register("start", &args);
-    assert_eq!(start["plan"]["state_lower_bound"], 34);
+    assert_eq!(start["plan"]["state_lower_bound"], 62);
+    assert_eq!(start["plan"]["minimum_states"], 62);
     assert_eq!(start["plan"]["minimum_bits"], 6);
     let events: Vec<_> = (0..40).map(|i| json!(usize::from(i % 5 < 2))).collect();
     let mut model = create_model_state("register", &args).unwrap();
@@ -148,6 +149,7 @@ fn folded_boundaries_and_atomic_batches() {
     args["epsilon"] = json!("7/16");
     let endpoint = register("plan", &args);
     assert_eq!(endpoint["state_lower_bound"], 18);
+    assert!(endpoint["minimum_states"].is_null());
     assert!(endpoint["minimum_bits"].is_null());
     for eps in ["2/5", "1/2"] {
         args["epsilon"] = json!(eps);
@@ -155,6 +157,23 @@ fn folded_boundaries_and_atomic_batches() {
     }
     assert!(theory::run("register", "plan", &spec(7, 2)).is_err());
     assert!(theory::run("register", "plan", &spec(0, 2)).is_err());
+}
+
+#[test]
+fn pair_cover_minima_stay_inside_the_checked_band() {
+    for (d, expected) in [(2, 6), (4, 14), (6, 30), (8, 62)] {
+        for (rho, epsilon) in [("1/4", "13/32"), ("1/4", "27/64"), ("1/5", "21/50")] {
+            let args =
+                json!({"family":"folded","stride":2,"horizon":d,"rho":rho,"epsilon":epsilon});
+            let plan = register("plan", &args);
+            assert_eq!(plan["minimum_states"], expected);
+            assert_eq!(plan["state_lower_bound"], plan["state_count"]);
+        }
+    }
+    let beyond = register("plan", &spec(10, 2));
+    assert_eq!(beyond["state_lower_bound"], 66);
+    assert_eq!(beyond["minimum_bits"], 7);
+    assert!(beyond["minimum_states"].is_null());
 }
 
 #[test]

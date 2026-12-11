@@ -16,9 +16,9 @@ This checkout adds `family: "folded"` for `plan`, `start`, `step`, `query` and s
 taskmem theory register plan '{"family":"folded","rho":"1/4","epsilon":"13/32","stride":2,"horizon":8}'
 ```
 
-The example has `state_lower_bound=34`, `state_count=62` and `minimum_bits=6`. The state count describes the construction. The planner uses the analytic lower bound and reports a minimum **width** only when the bit bounds coincide. The payload encodes a sample word and countdown jointly. Only nonconstant words need a countdown. The two unused six-bit codes are rejected.
+The example has `state_lower_bound=62`, `state_count=62`, `minimum_states=62` and `minimum_bits=6`. In the stride-two band `1 - (1-rho)*rho <= 2*epsilon < 1 - 2*rho^2`, the [finite cover calculation](../manuscript/scripts/check_pair_covers.py) gives exact state counts of 6, 14, 30 and 62 for horizons 2, 4, 6 and 8. The planner reports a minimum **width** only when the bit bounds coincide. The payload encodes a sample word and countdown jointly. Only nonconstant words need a countdown. The two unused six-bit codes are rejected.
 
-For the exact coarse regime choose `stride = horizon`. Every valid folded plan with that choice uses the minimum `2*(horizon+1)` states. For example, `rho="1/4"`, `epsilon="61/128"` and `stride=horizon=3` give eight states in three bits. A null `minimum_states` means that the analytic lower bound and the constructed state count differ, even if the minimum width is known.
+For the exact coarse regime choose `stride = horizon`. Every valid folded plan with that choice uses the minimum `2*(horizon+1)` states. For example, `rho="1/4"`, `epsilon="61/128"` and `stride=horizon=3` give eight states in three bits. A null `minimum_states` means that the known lower bound and the constructed state count differ, even if the minimum width is known.
 
 ### Other register operations
 

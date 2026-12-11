@@ -246,11 +246,41 @@ cargo test --offline --locked --test grounding -- --nocapture
 TASKMEM_SHOW_PACKETS=1 cargo test --offline --locked --test grounding replay_blinded_reader_requests -- --nocapture
 ```
 
+## Agents choosing their own reads
+
+Four independent `gpt-6.1-terra` sessions with xhigh reasoning chose queries and submitted CI job configurations. Each pair of sessions received 16 synthetic requests with the same histories and reversed interface assignments. The first pair used seeds 412000–412015. The second pair used seeds 413000–413015 and received a search tip. Both interfaces offered lexical and hybrid search. One also offered single-key lookup at the frozen revision. The readers could see which tools were available.
+
+The [driver](../scripts/agent-pilot.py) creates a fresh Rust CLI archive for each request. Each project has a directory note, a reassigned route, a corrected pool and zero to three stale reports per key. A reader must identify the current pool, choose the minimum shard count for one wave or defer the job, and cite all three records in order. The scorer enumerates feasible shard counts from the generator inputs. It checks every cited sequence number against the records the reader actually received.
+
+| Interface | Correct | Abstained | Search records examined | Key probes | Query chars | Result chars |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Search | 8 | 8 | 768 | 0 | 897 | 8,298 |
+| Search and lookup | 16 | 0 | 256 | 32 | 765 | 4,830 |
+| Guided search | 16 | 0 | 768 | 0 | 1,045 | 8,089 |
+| Guided search and lookup | 16 | 0 | 256 | 32 | 853 | 4,829 |
+
+Every row used 48 calls. Each job allowed three adaptive calls, 100 query characters and 500 compact result characters per call. Search returned up to three current records. There were no wrong or unsupported answers. Lookup tied search on eight jobs and won eight in the first crossover, then tied all 16 in the second. Character counts omit protocol framing and model output. Record scans and exact probes are different work units.
+
+In the first crossover both readers searched for bare keys when lookup was unavailable. They abstained on every history with two or three stale reports per key. A post hoc search control used the project name, then the assignment key plus `pool`, then the pool key plus `runner`. Both lexical and hybrid search exposed every required record in 48 calls, using 6,230 and 6,256 result characters respectively. This control measures coverage only.
+
+In the second crossover both readers received the same search tip before seeing the new cases. They completed every job with either interface. This limits the evidence for a general accuracy advantage. The lookup arm still returned less text. The histories and readers changed between crossovers, so the difference cannot be attributed solely to the hint.
+
+### Replay the crossover
+
+The [first recording](../tests/fixtures/agent_pilot.json) and [guided recording](../tests/fixtures/agent_pilot_guided.json) contain packet digests, ordered queries, compact result digests, responses and work counts. Replay uses fresh local databases and makes no model calls. It checks the query limits, operations, hashes, citations and totals.
+
+```sh
+cargo build --locked --offline -p taskmem
+python3 -B scripts/agent-pilot.py replay
+```
+
+For a fresh session, use `prepare DIR READER` with a new directory and reader 0 or 1 for the first packet, 2 or 3 for the guided packet. Give the reader only `packet READER` output and access to `read DIR READER` with JSON on standard input. The sessions used instruction-based separation. The driver contains the answer generator and provides no access control.
+
 ## Remaining research work
 
 The studies leave open free-form extraction, unrestricted language answers,
-reader mistakes, relational joins, learned semantic retrieval, automatic Codex
-tool invocation, or real task completion. It does not benchmark FlexA-Mem,
+multi-table joins beyond this fixed schema, learned semantic retrieval, automatic Codex
+tool invocation on real repositories and production task completion. These studies do not benchmark FlexA-Mem,
 MemForest, LongMemEval, or official e-means. Those comparisons need their actual
 implementations, matched admission/readers and budgets, pinned datasets and
 models, and repeated trials where stochasticity matters.

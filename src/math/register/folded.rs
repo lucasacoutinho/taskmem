@@ -51,7 +51,13 @@ impl Sampler {
             && q_int(2) * &self.config.epsilon
                 < Q::one() - q_int(2) * power(&self.config.rho, self.stride)
         {
-            lower = lower.max(&self.mask + 3u32);
+            // The integer cover search in manuscript/scripts/check_pair_covers.py
+            // matches the folded construction at exactly these pair horizons.
+            lower = if self.stride == 2 && matches!(self.horizon, 2 | 4 | 6 | 8) {
+                self.count.clone()
+            } else {
+                lower.max(&self.mask + 3u32)
+            };
         }
         let exact_bits = (&lower - 1u32).bits() == self.width;
         Ok(json!({

@@ -90,6 +90,7 @@ pub(super) const PROOF: Files = &[
     manuscript!("scripts/AuditManuscript.lean"),
     manuscript!("scripts/AuditRefinement.lean"),
     manuscript!("scripts/check-wsl"),
+    manuscript!("scripts/check_pair_covers.py"),
     manuscript!("scripts/check_pair_minimum.py"),
     manuscript!("TaskMemManuscript/AdaptiveAddress.lean"),
     manuscript!("TaskMemManuscript/AddressCube.lean"),

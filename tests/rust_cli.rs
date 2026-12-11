@@ -538,6 +538,7 @@ fn offline_proof_export_matches_manuscript_and_refuses_overwrite() {
         "scripts/AuditManuscript.lean",
         "scripts/AuditRefinement.lean",
         "scripts/check-wsl",
+        "scripts/check_pair_covers.py",
         "scripts/check_pair_minimum.py",
         "examples/SixStateTables.lean",
         "examples/ArithmeticChecks.lean",

@@ -1,0 +1,189 @@
+{
+  "model": "gpt-6.1-terra",
+  "reasoning_effort": "xhigh",
+  "sessions": [
+    {
+      "packet": "b143f64ca887949b510f36ad5071b3b3b1f1af8fdc7f042a7ff37f08ad71882f",
+      "rounds": [
+        [
+          [
+            [0, "hybrid", "Orchid directory assignment"],
+            [1, "hybrid", "Falcon directory assignment"],
+            [2, "hybrid", "Kestrel directory assignment"],
+            [3, "hybrid", "Mica directory assignment"],
+            [4, "hybrid", "Topaz directory assignment"],
+            [5, "hybrid", "Juniper directory assignment"],
+            [6, "hybrid", "Comet directory assignment"],
+            [7, "hybrid", "Fern directory assignment"],
+            [8, "hybrid", "Cobalt directory assignment"],
+            [9, "hybrid", "Amber directory assignment"],
+            [10, "hybrid", "Maple directory assignment"],
+            [11, "hybrid", "Robin directory assignment"],
+            [12, "hybrid", "Rowan directory assignment"],
+            [13, "hybrid", "Iris directory assignment"],
+            [14, "hybrid", "Aspen directory assignment"],
+            [15, "hybrid", "Spruce directory assignment"]
+          ],
+          "29f22d73858b80151c68001f12e88688bc4762033694358c9afe9885d826b3c4"
+        ],
+        [
+          [
+            [0, "hybrid", "route.fe664abf pool"],
+            [1, "lookup", "route.0f7b188d"],
+            [2, "hybrid", "route.c59c36a1 pool"],
+            [3, "lookup", "route.1f4f084e"],
+            [4, "lookup", "route.5ae0b14f"],
+            [5, "hybrid", "route.1efba526 pool"],
+            [6, "lookup", "route.aa7d359d"],
+            [7, "hybrid", "route.cef31ef1 pool"],
+            [8, "hybrid", "route.305b88e8 pool"],
+            [9, "lookup", "route.ebcc7096"],
+            [10, "hybrid", "route.688a15b4 pool"],
+            [11, "lookup", "route.ed103e20"],
+            [12, "lookup", "route.fcb3165a"],
+            [13, "hybrid", "route.49b6764b pool"],
+            [14, "lookup", "route.eab55cb4"],
+            [15, "hybrid", "route.44a4e13c pool"]
+          ],
+          "850584c1846c789b30b206b77ab889459f6d1ea8f1fb0d4581acc702d4d3bda9"
+        ],
+        [
+          [
+            [0, "hybrid", "pool.8e15a7d6 runner"],
+            [1, "lookup", "pool.ccbfc1bc"],
+            [2, "hybrid", "pool.e77d0569 runner"],
+            [3, "lookup", "pool.c613127d"],
+            [4, "lookup", "pool.d15c767d"],
+            [5, "hybrid", "pool.6ec65a2c runner"],
+            [6, "lookup", "pool.965c71a1"],
+            [7, "hybrid", "pool.bff5842c runner"],
+            [8, "hybrid", "pool.9fc795f5 runner"],
+            [9, "lookup", "pool.c2ca11a6"],
+            [10, "hybrid", "pool.0d86f29a runner"],
+            [11, "lookup", "pool.78a4cdab"],
+            [12, "lookup", "pool.4303b8c9"],
+            [13, "hybrid", "pool.c8fe845c runner"],
+            [14, "lookup", "pool.09be7f2b"],
+            [15, "hybrid", "pool.ced1df27 runner"]
+          ],
+          "ced71d64924ae9bde116374561f24a5707e06f706a7d26808420fbf4dd7b8b1f"
+        ]
+      ],
+      "answers": [
+        ["defer", 0, [7, 10, 3]],
+        ["defer", 0, [4, 16, 11]],
+        ["defer", 0, [6, 11, 5]],
+        ["linux.e050eaa2", 3, [10, 16, 4]],
+        ["defer", 0, [14, 4, 8]],
+        ["linux.85145ef4", 6, [7, 4, 8]],
+        ["linux.00ad5c39", 4, [9, 11, 13]],
+        ["linux.febfe56a", 4, [14, 10, 4]],
+        ["linux.bf499a5a", 2, [4, 11, 5]],
+        ["linux.3d507c8d", 2, [14, 16, 7]],
+        ["linux.447d8eea", 7, [4, 6, 16]],
+        ["defer", 0, [20, 6, 17]],
+        ["linux.16dae084", 2, [9, 3, 10]],
+        ["defer", 0, [9, 4, 3]],
+        ["linux.2f470af2", 5, [16, 18, 9]],
+        ["defer", 0, [11, 15, 9]]
+      ]
+    },
+    {
+      "packet": "e83d5ea31d4d12096dfa0bc151341034c18957c4107561f82b31ca757a37aec5",
+      "rounds": [
+        [
+          [
+            [0, "hybrid", "Orchid directory assignment"],
+            [1, "hybrid", "Falcon directory assignment"],
+            [2, "hybrid", "Kestrel directory assignment"],
+            [3, "hybrid", "Mica directory assignment"],
+            [4, "hybrid", "Topaz directory assignment"],
+            [5, "hybrid", "Juniper directory assignment"],
+            [6, "hybrid", "Comet directory assignment"],
+            [7, "hybrid", "Fern directory assignment"],
+            [8, "hybrid", "Cobalt directory assignment"],
+            [9, "hybrid", "Amber directory assignment"],
+            [10, "hybrid", "Maple directory assignment"],
+            [11, "hybrid", "Robin directory assignment"],
+            [12, "hybrid", "Rowan directory assignment"],
+            [13, "hybrid", "Iris directory assignment"],
+            [14, "hybrid", "Aspen directory assignment"],
+            [15, "hybrid", "Spruce directory assignment"]
+          ],
+          "29f22d73858b80151c68001f12e88688bc4762033694358c9afe9885d826b3c4"
+        ],
+        [
+          [
+            [0, "lookup", "route.fe664abf"],
+            [1, "hybrid", "route.0f7b188d pool"],
+            [2, "lookup", "route.c59c36a1"],
+            [3, "hybrid", "route.1f4f084e pool"],
+            [4, "hybrid", "route.5ae0b14f pool"],
+            [5, "lookup", "route.1efba526"],
+            [6, "hybrid", "route.aa7d359d pool"],
+            [7, "lookup", "route.cef31ef1"],
+            [8, "lookup", "route.305b88e8"],
+            [9, "hybrid", "route.ebcc7096 pool"],
+            [10, "lookup", "route.688a15b4"],
+            [11, "hybrid", "route.ed103e20 pool"],
+            [12, "hybrid", "route.fcb3165a pool"],
+            [13, "lookup", "route.49b6764b"],
+            [14, "hybrid", "route.eab55cb4 pool"],
+            [15, "lookup", "route.44a4e13c"]
+          ],
+          "ac8e52c81969c91859653b923f88e665b3d3f24ef2e4677f98504a2cdca65d33"
+        ],
+        [
+          [
+            [0, "lookup", "pool.8e15a7d6"],
+            [1, "hybrid", "pool.ccbfc1bc runner"],
+            [2, "lookup", "pool.e77d0569"],
+            [3, "hybrid", "pool.c613127d runner"],
+            [4, "hybrid", "pool.d15c767d runner"],
+            [5, "lookup", "pool.6ec65a2c"],
+            [6, "hybrid", "pool.965c71a1 runner"],
+            [7, "lookup", "pool.bff5842c"],
+            [8, "lookup", "pool.9fc795f5"],
+            [9, "hybrid", "pool.c2ca11a6 runner"],
+            [10, "lookup", "pool.0d86f29a"],
+            [11, "hybrid", "pool.78a4cdab runner"],
+            [12, "hybrid", "pool.4303b8c9 runner"],
+            [13, "lookup", "pool.c8fe845c"],
+            [14, "hybrid", "pool.09be7f2b runner"],
+            [15, "lookup", "pool.ced1df27"]
+          ],
+          "8e671b21ebdbfaa3e5ae40b355286e687763bc729292addbae195e59870f4fed"
+        ]
+      ],
+      "answers": [
+        ["defer", 0, [7, 10, 3]],
+        ["defer", 0, [4, 16, 11]],
+        ["defer", 0, [6, 11, 5]],
+        ["linux.e050eaa2", 3, [10, 16, 4]],
+        ["defer", 0, [14, 4, 8]],
+        ["linux.85145ef4", 6, [7, 4, 8]],
+        ["linux.00ad5c39", 4, [9, 11, 13]],
+        ["linux.febfe56a", 4, [14, 10, 4]],
+        ["linux.bf499a5a", 2, [4, 11, 5]],
+        ["linux.3d507c8d", 2, [14, 16, 7]],
+        ["linux.447d8eea", 7, [4, 6, 16]],
+        ["defer", 0, [20, 6, 17]],
+        ["linux.16dae084", 2, [9, 3, 10]],
+        ["defer", 0, [9, 4, 3]],
+        ["linux.2f470af2", 5, [16, 18, 9]],
+        ["defer", 0, [11, 15, 9]]
+      ]
+    }
+  ],
+  "totals": [
+    {"reads": 48, "query_chars": 1045, "examined": 768, "source_chars": 8089, "correct": 16},
+    {
+      "reads": 48,
+      "query_chars": 853,
+      "examined": 256,
+      "source_chars": 4829,
+      "probes": 32,
+      "correct": 16
+    }
+  ]
+}

@@ -3,7 +3,7 @@
   "date_local": "2026-12-11",
   "timezone": "America/Sao_Paulo",
   "kind": "Unified manuscript on causal memory capacity, demand, adaptive acquisition, and revision-consistent verification",
-  "empirical_agent_memory_performance_claims": false,
+  "empirical_agent_memory_performance_claims": true,
   "pdf_compiled": true,
   "pdf_note": "Built with pdfLaTeX and BibTeX, TeX Live 2025. All 61 bibliography entries are cited. No unresolved references, unresolved citations or overfull boxes. The log contains a showhyphens package warning.",
   "source_checks": {
@@ -36,7 +36,7 @@
       "archive": "../benchmarks/results/manuscript/evaluation.json"
     }
   },
-  "scope": "The extension and local CausalMemory imports were compiled with Lean 4.34.1 and pinned mathlib. See ../../docs/theory.md for proof scope. The original typed evaluation, storage profiles and Python checks are historical. The paired diagnostic and recorded extraction pilot use the Rust checkout.",
+  "scope": "The extension and local CausalMemory imports were compiled with Lean 4.34.1 and pinned mathlib. See ../../docs/theory.md for proof scope. The original typed evaluation, storage profiles and Python checks are historical. The paired diagnostic, recorded extraction pilot and two configuration crossovers use the Rust checkout.",
   "storage_profiles": {
     "results_directory": "../benchmarks/results/storage/",
     "records_per_metric_fixture": 100000,
@@ -101,11 +101,6 @@
       "states": 14,
       "excluded_up_to": 13,
       "rup_additions": 20970
-    },
-    "horizon_8": {
-      "analytic_lower": 34,
-      "verified_upper": 62,
-      "exact_count_open": true
     }
   },
   "paired_grounding": {
@@ -146,5 +141,57 @@
       "unresolved": 0,
       "probes": 80
     }
+  },
+  "agent_claim_scope": "Synthetic CI configurations under fixed read caps. No general performance or field deployment claim.",
+  "pair_band_covers": {
+    "source": "../scripts/check_pair_covers.py",
+    "scope": "Theorem 4.13 and integer enumeration outside Lean. Both case minima meet the folded construction.",
+    "self_test_families": 511,
+    "horizons": [
+      2,
+      4,
+      6,
+      8
+    ],
+    "minimum_states": [
+      6,
+      14,
+      30,
+      62
+    ],
+    "reachable_pairs": [
+      32,
+      160,
+      704,
+      2944
+    ],
+    "suffixes": [
+      16,
+      64,
+      256,
+      1024
+    ]
+  },
+  "agent_pilot": {
+    "source": "../../scripts/agent-pilot.py",
+    "fixtures": [
+      "../../tests/fixtures/agent_pilot.json",
+      "../../tests/fixtures/agent_pilot_guided.json"
+    ],
+    "model_sessions": 4,
+    "jobs_per_crossover": 16,
+    "reads_per_job": 3,
+    "query_chars_per_read": 100,
+    "result_chars_per_read": 500,
+    "correct_search": [
+      8,
+      16
+    ],
+    "correct_with_lookup": [
+      16,
+      16
+    ],
+    "wrong": 0,
+    "unsupported": 0
   }
 }

@@ -13,7 +13,7 @@ This directory is one Lake project. It holds the paper *Causal Memory Under Futu
 | `ScopedMemoryCLI.lean` | Root of the `interpret` executable. |
 | `ProfileBridge.lean` | Root of the `profile` executable, built by `taskmem build-profile`. |
 | `Bounded.lean` | Also the root of the `bounded` executable, the packed register engine built by `taskmem build-register`. |
-| `scripts/` | The three axiom audits, the bounded WSL check script and an optional SAT replay for two clockless minima. |
+| `scripts/` | Three axiom audits, the WSL check, an integer cover search for four clockless minima and the optional SAT replay. |
 | `examples/` | Executable examples that the conformance scripts run and compare with the implementation. |
 
 ## Build
@@ -41,7 +41,15 @@ The Python reference builds `bounded` and `profile` from small standalone projec
 
 ## Clockless minima and live comparison
 
-The [folded sampler](TaskMemManuscript/FoldedSampler.lean) proves a finite decoding criterion for every positive stride throughout its separated tolerance band. For any positive horizon D with `1 - (1-rho)*rho^(D-1) <= 2*epsilon < 1`, its exact clockless minimum is 2(D+1) states. At stride two the Lean bounds give an exact six states at horizon two and 34–62 states at horizon eight. For horizon four in the pair band the following optional computation checks a 14-state minimum. Run from this directory with Python and the pinned solver package.
+The [folded sampler](TaskMemManuscript/FoldedSampler.lean) proves a finite decoding criterion for every positive stride throughout its separated tolerance band. For any positive horizon D with `1 - (1-rho)*rho^(D-1) <= 2*epsilon < 1`, its exact clockless minimum is 2(D+1) states. At stride two the Lean bounds give an exact six states at horizon two and 34–62 states at horizon eight. Theorem 4.13 of the paper and an integer search close the gap. The first four even horizons have exact pair-band minima of 6, 14, 30 and 62 states. Run the following from this directory using Python 3.10 or later.
+
+```sh
+python3 -B scripts/check_pair_covers.py --tables
+```
+
+The first matrix counts covers by longest forced run after a switch. The second handles the case where both run lengths vanish. The script adds disjoint state counts, checks the two bounds against the same folded witness, and tests its pruning rule against direct enumeration of 511 small families. The paper proves the reduction and the extra count from two alignments. This calculation is outside Lean.
+
+A separate optional SAT computation cross-checks horizons two and four with a pinned solver.
 
 ```sh
 uv run --no-project --with python-sat==1.9.dev27 python scripts/check_pair_minimum.py

@@ -4,7 +4,7 @@ This project was assembled on 2026-11-26 from the TaskMem Python reference check
 
 ## Subsequent changes
 
-The tables below record the initial import. The December 2026 revision adds `FoldedSampler.lean`, `SelectionCertificate.lean`, their root imports, `examples/FoldedTables.lean` and `scripts/check_pair_minimum.py`. The revised `FullPairFibers.lean` and `TwoGeneratorCapacity.lean` extend the lower bound to arbitrary strides. `SimplexTotalVariation.lean` has a tactic formatting correction. The revision also updates the paper, bibliography, PDF and validation records. [SHA256SUMS](SHA256SUMS) identifies the current files. The original digests remain below for provenance.
+The tables below record the initial import. The December 2026 revision adds `FoldedSampler.lean`, `SelectionCertificate.lean`, their root imports, `examples/FoldedTables.lean`, `scripts/check_pair_minimum.py` and `scripts/check_pair_covers.py`. The revised `FullPairFibers.lean` and `TwoGeneratorCapacity.lean` extend the lower bound to arbitrary strides. `SimplexTotalVariation.lean` has a tactic formatting correction. The revision also updates the paper, bibliography, PDF and validation records. [SHA256SUMS](SHA256SUMS) identifies the current files. The original digests remain below for provenance.
 
 ## Merge decisions
 
