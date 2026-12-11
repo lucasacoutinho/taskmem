@@ -20,6 +20,6 @@ private def emit (m n : ℕ) : IO Unit := do
 
 def main : IO Unit := do
   emit 1 0
-  for m in [1, 2, 3, 4] do emit m 1
+  for m in [1, 2, 3, 4, 5, 6] do emit m 1
   emit 1 2
   emit 2 2

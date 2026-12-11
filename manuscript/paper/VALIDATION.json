@@ -51,7 +51,7 @@
     "register_trials_per_mode": 3,
     "scope": "Single WSL2 host. Warm metric reads and durable single-step or batched register updates."
   },
-  "pdf_pages": 49,
+  "pdf_pages": 55,
   "lean_extension": {
     "modules": 46,
     "theorem_declarations_including_generated": 1414,
@@ -74,10 +74,10 @@
       "invalid_arguments": 16
     },
     "folded_comparison": {
-      "configurations": 7,
-      "states": 144,
-      "transitions": 288,
-      "age_labels": 1036,
+      "configurations": 9,
+      "states": 524,
+      "transitions": 1048,
+      "age_labels": 5724,
       "source": "../examples/FoldedTables.lean",
       "test": "../../tests/theory_extensions.rs"
     }
@@ -143,9 +143,18 @@
     }
   },
   "agent_claim_scope": "Synthetic CI configurations under fixed read caps. No general performance or field deployment claim.",
+  "pair_band_packing": {
+    "source": "../scripts/check_pair_packing.py",
+    "scope": "Theorem 4.13 gives an analytic lower bound for every positive even horizon outside Lean. This replay checks the pattern constructions and folded witnesses at the listed horizons.",
+    "cases": 2436,
+    "horizons": [4, 6, 8, 10, 12, 14, 16],
+    "minimum_states": [14, 30, 62, 126, 254, 510, 1022],
+    "reachable_pairs": [160, 704, 2944, 12032, 48640, 195584, 784384],
+    "suffixes": [64, 256, 1024, 4096, 16384, 65536, 262144]
+  },
   "pair_band_covers": {
     "source": "../scripts/check_pair_covers.py",
-    "scope": "Theorem 4.13 and integer enumeration outside Lean. Both case minima meet the folded construction.",
+    "scope": "Appendix D and integer enumeration outside Lean. Both case minima meet the folded construction.",
     "self_test_families": 511,
     "horizons": [
       2,

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Integer-only finite part of the pair-band proof in causal_memory.tex.
+"""Independent integer enumeration in Appendix D of causal_memory.tex.
 
 Run with python3 -B manuscript/scripts/check_pair_covers.py [--tables].
 A pattern is newest first. A star imposes no requirement. For states with

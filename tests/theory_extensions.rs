@@ -16,12 +16,14 @@ fn register(op: &str, args: &Value) -> Value {
 }
 
 // Horizon, stride, alphabet size and reachable state/suffix pairs.
-const CASES: [(usize, usize, usize, usize); 7] = [
+const CASES: [(usize, usize, usize, usize); 9] = [
     (1, 1, 4, 4),
     (2, 2, 6, 32),
     (4, 2, 14, 160),
     (6, 2, 30, 704),
     (8, 2, 62, 2944),
+    (10, 2, 126, 12032),
+    (12, 2, 254, 48640),
     (3, 3, 8, 176),
     (6, 3, 20, 1920),
 ];
@@ -160,20 +162,28 @@ fn folded_boundaries_and_atomic_batches() {
 }
 
 #[test]
-fn pair_cover_minima_stay_inside_the_checked_band() {
-    for (d, expected) in [(2, 6), (4, 14), (6, 30), (8, 62)] {
+fn exact_pair_minima_stay_inside_the_separated_band() {
+    for m in 1..=32 {
+        let d = 2 * m;
+        let expected = (1u64 << (m + 2)) - 2;
         for (rho, epsilon) in [("1/4", "13/32"), ("1/4", "27/64"), ("1/5", "21/50")] {
             let args =
                 json!({"family":"folded","stride":2,"horizon":d,"rho":rho,"epsilon":epsilon});
             let plan = register("plan", &args);
             assert_eq!(plan["minimum_states"], expected);
             assert_eq!(plan["state_lower_bound"], plan["state_count"]);
+            assert_eq!(plan["minimum_bits"], m + 2);
         }
     }
-    let beyond = register("plan", &spec(10, 2));
-    assert_eq!(beyond["state_lower_bound"], 66);
-    assert_eq!(beyond["minimum_bits"], 7);
-    assert!(beyond["minimum_states"].is_null());
+    let large = register("plan", &spec(128, 2));
+    assert_eq!(large["minimum_states"].to_string(), "73786976294838206462");
+    assert_eq!(large["minimum_bits"], 66);
+    let mut outside = spec(10, 2);
+    outside["epsilon"] = json!("7/16");
+    let plan = register("plan", &outside);
+    assert_eq!(plan["state_lower_bound"], 22);
+    assert!(plan["minimum_states"].is_null());
+    assert!(plan["minimum_bits"].is_null());
 }
 
 #[test]

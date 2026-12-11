@@ -540,6 +540,7 @@ fn offline_proof_export_matches_manuscript_and_refuses_overwrite() {
         "scripts/check-wsl",
         "scripts/check_pair_covers.py",
         "scripts/check_pair_minimum.py",
+        "scripts/check_pair_packing.py",
         "examples/SixStateTables.lean",
         "examples/ArithmeticChecks.lean",
         "examples/FoldedTables.lean",

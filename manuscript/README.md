@@ -41,13 +41,18 @@ The Python reference builds `bounded` and `profile` from small standalone projec
 
 ## Clockless minima and live comparison
 
-The [folded sampler](TaskMemManuscript/FoldedSampler.lean) proves a finite decoding criterion for every positive stride throughout its separated tolerance band. For any positive horizon D with `1 - (1-rho)*rho^(D-1) <= 2*epsilon < 1`, its exact clockless minimum is 2(D+1) states. At stride two the Lean bounds give an exact six states at horizon two and 34–62 states at horizon eight. Theorem 4.13 of the paper and an integer search close the gap. The first four even horizons have exact pair-band minima of 6, 14, 30 and 62 states. Run the following from this directory using Python 3.10 or later.
+The [folded sampler](TaskMemManuscript/FoldedSampler.lean) proves a finite decoding criterion for every positive stride throughout its separated tolerance band. For any positive horizon D with `1 - (1-rho)*rho^(D-1) <= 2*epsilon < 1`, its exact clockless minimum is 2(D+1) states. At stride two the Lean bounds give an exact six states at horizon two and 34–62 states at horizon eight.
+
+[Theorem 4.13](paper/causal_memory.pdf#page=18) proves the exact clockless minimum `2^(m+2) - 2` throughout `1 - (1-rho)*rho <= 2*epsilon < 1 - 2*rho^2` at every positive even horizon `D = 2m`. The proof counts incompatible requirements on the states of any feasible machine. It is outside Lean and uses no finite search. To check the constructions on small instances, run these commands from this directory with Python 3.10 or later.
 
 ```sh
+python3 -B scripts/check_pair_packing.py
 python3 -B scripts/check_pair_covers.py --tables
 ```
 
-The first matrix counts covers by longest forced run after a switch. The second handles the case where both run lengths vanish. The script adds disjoint state counts, checks the two bounds against the same folded witness, and tests its pruning rule against direct enumeration of 511 small families. The paper proves the reduction and the extra count from two alignments. This calculation is outside Lean.
+The packing replay checks 2,436 cases over even horizons 4 through 16. For each pattern it checks that the assumed runs and the input pairs justify the required bits or gap. It checks incompatibility across each family and traverses every reachable pair of folded state and suffix. These finite checks exercise the proof constructions. The general claim relies on the paper argument.
+
+The cover replay follows Appendix D. The first matrix counts covers by longest forced run after a switch. The second handles the case where both run lengths vanish. It checks horizons 2 through 8 and compares the pruning rule with direct enumeration of 511 small families.
 
 A separate optional SAT computation cross-checks horizons two and four with a pinned solver.
 

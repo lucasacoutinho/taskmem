@@ -51,9 +51,9 @@ impl Sampler {
             && q_int(2) * &self.config.epsilon
                 < Q::one() - q_int(2) * power(&self.config.rho, self.stride)
         {
-            // The integer cover search in manuscript/scripts/check_pair_covers.py
-            // matches the folded construction at exactly these pair horizons.
-            lower = if self.stride == 2 && matches!(self.horizon, 2 | 4 | 6 | 8) {
+            // The pair packing theorem applies at every positive multiple
+            // of two. Parsing already checks divisibility and positivity.
+            lower = if self.stride == 2 {
                 self.count.clone()
             } else {
                 lower.max(&self.mask + 3u32)
