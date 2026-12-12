@@ -1,4 +1,4 @@
-# TaskMem 1.0.0
+# TaskMem 1.1.0
 
 **Local source-preserving, multiscale memory for coding agents, written in Rust.**
 

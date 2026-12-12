@@ -1,8 +1,15 @@
 # Changes
 
-## 1.0.0
+## 1.1.0 (12 December 2026)
 
-- A resident MCP server now rebuilds its namespace's metric snapshot in the background. Before, a snapshot was published only by an explicit `consolidate`, so long-running namespaces drifted `stale` or stayed `absent`. A rebuild is due after 32 source-state changes, or once the snapshot is 10 minutes old and any change behind. It runs on a separate connection, yields to other writers, and is cancelled and joined at shutdown. Library callers use `Store::metric_refresh_due` and `Store::refresh_metric_snapshot`.
+- Compact MCP tool responses and reserved wake evidence budget (#5): MCP responses omit duplicate text framing when structured content is returned, and `wake` reserves budget for high-signal evidence before filling trailing history.
+- Resident MCP sidecar snapshot auto-refresh (#3): a resident MCP server rebuilds its namespace's metric snapshot in the background after 32 source-state changes, or once the snapshot is 10 minutes old and any change behind, on a separate short-lived connection that yields to writers and cancels and joins cleanly at shutdown. Library callers use `Store::metric_refresh_due` and `Store::refresh_metric_snapshot`.
+- Passive recall feedback (#2): when MCP `zoom` or `verify` follows a returned `seq`, the resident session replays the matching recent `wake` or `recall` query through the existing recall-learning path without requiring explicit `learn_recall` calls.
+- Stale read-count marker cleanup (#1): `synchronize` reaps `.live` and `.request` read-count marker files left behind by killed MCP servers.
+- Verification stack (#6): added the `taskmem-scalar` Anneal Lean 4 kernels, `taskmem-core` Verus proofs, `taskmem-ephyra` property suite, and `taskmem-tear-host` stateful simulation suite, plus deterministic `RecallCache` pinning in parallel service tests (#4).
+
+## 1.0.0 (29 November 2026)
+
 - Schema v5 assigns an integer ID to each namespace. The external-content FTS5 index reads source text from the event table. The store computes feature vectors on demand and writes consolidated vectors to metric sidecars. Consolidation collects unreferenced `.tmidx` generations for the namespace.
 - Startup reads stream evidence into the character budget. Repeated metric queries reuse validation of the current `.tmidx` generation. A change of generation requires fresh validation.
 - MCP keeps database connections open across requests. It records daily read counts outside the request path. The default catalog exposes eight tools for ordinary project memory. Start `taskmem mcp --tools full` for summary, theory, model and attached-conversation operations.

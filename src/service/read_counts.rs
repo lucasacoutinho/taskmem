@@ -47,32 +47,60 @@ fn marker_id<'a>(name: &'a OsStr, prefix: &str, suffix: &str) -> Option<&'a str>
 
 /// `true` when `path` is still the directory entry for the open file.
 fn same_entry(file: &File, path: &Path) -> io::Result<bool> {
-    let open_meta = file.metadata()?;
-    let path_meta = match fs::symlink_metadata(path) {
-        Ok(meta) if meta.is_file() => meta,
-        Ok(_) => return Ok(false),
-        Err(error) if missing(&error) => return Ok(false),
-        Err(error) => return Err(error),
-    };
-    Ok(same_file(&open_meta, &path_meta))
-}
-
-fn same_file(open_meta: &fs::Metadata, path_meta: &fs::Metadata) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        open_meta.dev() == path_meta.dev() && open_meta.ino() == path_meta.ino()
+        let open_meta = file.metadata()?;
+        let path_meta = match fs::symlink_metadata(path) {
+            Ok(meta) if meta.is_file() => meta,
+            Ok(_) => return Ok(false),
+            Err(error) if missing(&error) => return Ok(false),
+            Err(error) => return Err(error),
+        };
+        Ok(open_meta.dev() == path_meta.dev() && open_meta.ino() == path_meta.ino())
     }
     #[cfg(windows)]
     {
-        use std::os::windows::fs::MetadataExt;
-        open_meta.volume_serial_number() == path_meta.volume_serial_number()
-            && open_meta.file_index() == path_meta.file_index()
+        use std::os::windows::{
+            fs::{MetadataExt, OpenOptionsExt},
+            io::AsRawHandle,
+        };
+        use windows_sys::Win32::Storage::FileSystem::{
+            BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_OPEN_REPARSE_POINT,
+            GetFileInformationByHandle,
+        };
+        let file_id = |handle: &File| -> io::Result<(u32, u32, u32)> {
+            let mut info = BY_HANDLE_FILE_INFORMATION::default();
+            // SAFETY: handle owns a live file handle and info is a writable output structure.
+            if unsafe { GetFileInformationByHandle(handle.as_raw_handle(), &mut info) } == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            Ok((
+                info.dwVolumeSerialNumber,
+                info.nFileIndexHigh,
+                info.nFileIndexLow,
+            ))
+        };
+        let mut options = File::options();
+        options
+            .read(true)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+        let path_file = match options.open(path) {
+            Ok(opened) => opened,
+            Err(error) if missing(&error) => return Ok(false),
+            Err(error) => return Err(error),
+        };
+        let path_meta = path_file.metadata()?;
+        if !path_meta.is_file() || (path_meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0
+        {
+            return Ok(false);
+        }
+        Ok(file_id(file)? == file_id(&path_file)?)
     }
     #[cfg(not(any(unix, windows)))]
     {
-        let _ = (open_meta, path_meta);
-        false
+        let _ = (file, path);
+        Ok(false)
     }
 }
 

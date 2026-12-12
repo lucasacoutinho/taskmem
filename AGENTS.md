@@ -1,6 +1,6 @@
 ## TaskMem project memory
 
-TaskMem 1.0.0 exposes eight MCP tools by default: `wake`, `recall`, `note`, `fact`, `lookup`, `verify`, `zoom`, and `stats`. When the host exposes only `profile`, use it for the configured repository. Keep memory calls within the selected database and namespace.
+TaskMem 1.1.0 exposes eight MCP tools by default: `wake`, `recall`, `note`, `fact`, `lookup`, `verify`, `zoom`, and `stats`. When the host exposes only `profile`, use it for the configured repository. Keep memory calls within the selected database and namespace.
 
 1. Call `wake` at task startup with a short query. Include the canonical repository ID for a scoped profile. Start with the default character budget. Very small `budget_chars` values can truncate even the highest-ranked source.
 2. Before a decision that depends on earlier work, call `recall`. Check the cited source with `zoom` if an excerpt is incomplete. Use `lookup` for known fact keys or `verify` for exact text or existence claims. Reuse the returned `revision` across related reads. An unresolved key requires more evidence. `max_reads` counts distinct authoritative key probes, including probes for missing keys.
