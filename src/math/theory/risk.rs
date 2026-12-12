@@ -329,8 +329,8 @@ fn quantize(args: &Args) -> StoreResult<Value> {
 
 struct Selected {
     result: Map<String, Value>,
-    /// Number of candidates (rows of `losses`).
-    candidates: usize,
+    raw: Vec<Q>,
+    choice: usize,
     /// Number of observations (columns of `losses`).
     observations: usize,
     risk_error_bound_upper: Q,
@@ -492,7 +492,8 @@ fn select(args: &Args, with_delta: bool) -> StoreResult<Selected> {
     }
     Ok(Selected {
         result,
-        candidates: obs.len(),
+        raw,
+        choice,
         observations: obs[0].len(),
         risk_error_bound_upper: upper,
         precision,
@@ -734,9 +735,40 @@ fn drifting_aggregate(args: &Args) -> StoreResult<Value> {
     }))
 }
 
+/// Simultaneous coverage concerns the uncompressed losses. The choice can be
+/// data-dependent, including an encoded minimizer that reverses the raw order.
+fn selection_certificate(raw: &[Q], choice: usize, radius: &Q) -> Value {
+    let intervals: Vec<_> = raw
+        .iter()
+        .map(|score| {
+            (
+                (score - radius).max(Q::zero()),
+                (score + radius).min(Q::one()),
+            )
+        })
+        .collect();
+    let upper = &intervals[choice].1;
+    let excess = intervals
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| *i != choice)
+        .map(|(_, (lower, _))| upper - lower)
+        .fold(Q::zero(), Q::max);
+    json!({
+        "raw_radius_upper": qj(radius),
+        "intervals": intervals.iter().map(|(lo, hi)| [qj(lo), qj(hi)]).collect::<Vec<_>>(),
+        "excess_risk_bound_upper": qj(&excess),
+        "vacuous": excess >= Q::one(),
+    })
+}
+
 /// `anytime_demand.run("anytime_select", args)`.
 fn anytime_select(args: &Args) -> StoreResult<Value> {
     let t = num::integer(need(args, "time")?, "time", 1, 100_000)?;
+    let spending_scale = args
+        .get("spending_scale")
+        .map(|s| num::integer(s, "spending_scale", 1, 100_000))
+        .transpose()?;
     let delta = rational(need(args, "delta")?, "delta")?;
     if !(delta.is_positive() && delta < Q::one()) {
         return Err(invalid("delta must lie in (0, 1)"));
@@ -750,7 +782,8 @@ fn anytime_select(args: &Args) -> StoreResult<Value> {
     // compression distortion, and finite-precision error without its old bound.
     let Selected {
         mut result,
-        candidates,
+        raw,
+        choice,
         observations,
         risk_error_bound_upper,
         precision,
@@ -779,10 +812,12 @@ fn anytime_select(args: &Args) -> StoreResult<Value> {
         .iter()
         .zip(&times)
         .fold(Q::zero(), |acc, (x, &i)| acc + x * num::q_int(t + 1 - i));
-    let budget = &delta / num::q_int(t * (t + 1));
-    let log = log_upper(&(num::q_int(2 * candidates as i64) / &budget))?;
+    let s = spending_scale.unwrap_or(1);
+    let budget = &delta * num::q_int(s) / num::q_int((s + t - 1) * (s + t));
+    let log = log_upper(&(num::q_int(2 * raw.len() as i64) / &budget))?;
     let noise = root_upper(&(&squares * log / num::q_int(2)))?;
-    let raw_radius = &drift * &age + &noise + &risk_error_bound_upper + &precision;
+    let empirical_radius = &drift * &age + &noise;
+    let raw_radius = &empirical_radius + &risk_error_bound_upper + &precision;
     let raw_excess = num::q_int(2) * &raw_radius + &xi;
     let one = Q::one();
     let capped = |x: &Q| if x < &one { x.clone() } else { one.clone() };
@@ -797,7 +832,18 @@ fn anytime_select(args: &Args) -> StoreResult<Value> {
     result.insert("uncapped_risk_radius_upper".into(), qj(&raw_radius));
     result.insert("uncapped_excess_risk_bound_upper".into(), qj(&raw_excess));
     result.insert("vacuous".into(), Value::Bool(raw_excess >= one));
-    result.insert("assumptions".into(), json!(ANYTIME_ASSUMPTIONS));
+    if let Some(scale) = spending_scale {
+        result.insert("spending_scale".into(), uj(scale));
+        result.insert(
+            "selection_certificate".into(),
+            selection_certificate(&raw, choice, &empirical_radius),
+        );
+        result.insert("assumptions".into(), json!(
+            "Fixed finite candidates with adapted losses in [0,1]. Set the scale s and deterministic weights in advance. Conditional risk drift is at most the supplied rate. All-time allocation is delta*s/((s+t-1)*(s+t))."
+        ));
+    } else {
+        result.insert("assumptions".into(), json!(ANYTIME_ASSUMPTIONS));
+    }
     result.insert("arithmetic".into(), json!(ANYTIME_ARITHMETIC));
     Ok(Value::Object(result))
 }

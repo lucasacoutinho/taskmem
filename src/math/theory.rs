@@ -162,57 +162,14 @@ const LEAN_MODULES: &[&str] = &[
     "TaskStatus",
 ];
 
-const MANUSCRIPT_LEAN_MODULES: &[&str] = &[
-    "AdaptiveAddress",
-    "AddressCube",
-    "AggregateCertificates",
-    "AnytimeDemand",
-    "AnytimeSelection",
-    "BinaryStrideCount",
-    "CenteredMoments",
-    "ClocklessFibers",
-    "ConditionalEntropy",
-    "ConditionalHoeffding",
-    "DyadicEntropy",
-    "EditedRevision",
-    "EntropyWindowConverse",
-    "FullPairFibers",
-    "GridAccuracy",
-    "HistoryEntropyChain",
-    "LazyMigration",
-    "OverlapCapacityUpper",
-    "OverlapPacking",
-    "OverlappingCapacity",
-    "PrefixEntropy",
-    "PrefixEntropyEndpoints",
-    "PrefixEntropyIncrement",
-    "ProbeOrdering",
-    "RiskNumerics",
-    "SamplerConditionalVariance",
-    "SignedViews",
-    "SimplexMassBound",
-    "SimplexQuantization",
-    "SimplexRank",
-    "SimplexTotalVariation",
-    "SingleGeneratorAllWidths",
-    "SixState",
-    "SixStateExact",
-    "SixStateMinimum",
-    "StationaryInfiniteMMSE",
-    "StationaryLaw",
-    "StationaryProductLaw",
-    "StationarySampling",
-    "StochasticConverseRisk",
-    "StochasticRecall",
-    "StrideFibers",
-    "TaylorCertificate",
-    "TwoGeneratorCapacity",
-];
-
 const INTERFACE: &str = include_str!("../../docs/operations.md");
 
 /// The static theory catalog (`taskmem theory catalog`).
 pub fn catalog() -> Value {
+    let manuscript_modules: Vec<_> = include_str!("../../manuscript/TaskMemManuscript.lean")
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("import TaskMemManuscript."))
+        .collect();
     let operations: serde_json::Map<String, Value> = OPERATIONS
         .iter()
         .map(|(family, ops)| ((*family).to_string(), json!(ops)))
@@ -222,7 +179,7 @@ pub fn catalog() -> Value {
         "families": FAMILIES,
         "operations": operations,
         "lean_modules": LEAN_MODULES,
-        "manuscript_lean_modules": MANUSCRIPT_LEAN_MODULES,
+        "manuscript_lean_modules": manuscript_modules,
         "interface": INTERFACE,
     })
 }

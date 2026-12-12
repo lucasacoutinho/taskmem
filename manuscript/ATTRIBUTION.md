@@ -2,6 +2,10 @@
 
 This project was assembled on 2026-11-26 from the TaskMem Python reference checkout at commit `8e6d12c` plus its uncommitted working tree. The `taskmem/manuscript/` tree and the latest paper revision were not yet committed, so the origin digests below identify the exact inputs. Copyright and license follow the repository's MIT [LICENSE](../LICENSE).
 
+## Subsequent changes
+
+The tables below record the initial import. The December 2026 revision adds `FoldedSampler.lean`, `FoldedPacking.lean`, `SelectionCertificate.lean`, the seven `Pair` modules for Theorem 4.13, their root imports, `examples/FoldedTables.lean`, `scripts/check_pair_minimum.py`, `scripts/check_pair_covers.py` and `scripts/check_pair_packing.py`. The revised `FullPairFibers.lean` and `TwoGeneratorCapacity.lean` extend the lower bound to arbitrary strides. `SimplexTotalVariation.lean` has a tactic formatting correction. The revision also updates the manuscript audit, paper, bibliography, PDF and validation records. [SHA256SUMS](SHA256SUMS) identifies the current files. The original digests remain below for provenance.
+
 ## Merge decisions
 
 - `taskmem/formal/` supplies the `CausalMemory` library, the `interpret` executable, `lean-toolchain` and `lake-manifest.json`. All four Lean trees pinned the same toolchain, `leanprover/lean4:v4.34.1`.

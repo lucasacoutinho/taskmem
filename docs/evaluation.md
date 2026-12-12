@@ -213,11 +213,74 @@ The register profile reports individual trial rates for durable single-step and
 batch writes on both backends, with all six final register reads checked for
 agreement. Section 8.1 discusses the differences across workloads. [Manuscript](../manuscript/paper/causal_memory.pdf)
 
+## Finding the key before verification
+
+The [paired Rust diagnostic](../tests/grounding.rs) uses 32 seeded histories. Each history redirects an alias, corrects a service color and includes competing reports. Four questions ask about the old and current colors, registration and a missing key. The correct Boolean values come from the generator. The supplied-key control receives the current target directly. Other verified readers must find an opaque alias key and check the answer at the lookup revision.
+
+| Reader | Correct | Wrong | Unresolved | Key probes | Source chars | Verification chars |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Supplied key | 128 | 0 | 0 | 128 | 0 | 10,112 |
+| Recent report | 14 | 48 | 66 | 0 | 36,892 | 0 |
+| Recent with verification | 52 | 0 | 76 | 130 | 36,892 | 8,285 |
+| Lexical with verification | 44 | 0 | 84 | 100 | 28,234 | 6,700 |
+| Hybrid with verification | 60 | 0 | 68 | 135 | 29,165 | 9,298 |
+| Catalog query with verification | 128 | 0 | 0 | 320 | 39,143 | 20,386 |
+
+Each question allowed four records, 944 compact source characters, 256 verification characters and three logical key probes. Source text includes the key and truncation flag. Verification text includes the revision, latest revision, read count and lookup value or verification result. The counts exclude protocol framing and the question. Each ranked policy examined 2,176 eligible records in total. Recent readers fetched the last four directly. These are work counters with common caps. Actual context and probes differ.
+
+Hybrid beat lexical on 16 histories, tied on five and lost on 11. The last row uses the same hybrid ranker with the query `Catalog <alias> key` derived from the question. It beat raw hybrid on 29 histories and tied on three. The template supplies knowledge of the record format. Its improvement depends on that convention. Of the 48 wrong recent reports, 32 agreed with the previous color.
+
+### Blinded reader pilot
+
+Two separate model sessions received question and source packets without answer keys or treatment labels. The next 32 seeds each supplied one question. Assignment balanced all four question types and reversed search strategies between readers. Each reader saw a given history once. The [recorded task, model, packet hashes and responses](../tests/fixtures/grounding_readers.json) pin the input and requests used for replay. The host ran retrieval and revision-pinned verification. The model extracted the alias key and predicate or abstained.
+
+| Hybrid query | Correct | Wrong | Unresolved | Key probes | Source chars | Verification chars |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original question | 13 | 0 | 19 | 30 | 7,216 | 1,999 |
+| Catalog entry | 32 | 0 | 0 | 80 | 9,791 | 5,104 |
+
+Both strategies examined 544 eligible records. Every visible target catalog entry yielded a matching request. All 19 abstentions came from missing target entries. This is a small crossover pilot with two batches of correlated model outputs. It tests extraction in a fixed grammar. Replaying the recorded requests makes no model calls.
+
+```sh
+cargo test --offline --locked --test grounding -- --nocapture
+TASKMEM_SHOW_PACKETS=1 cargo test --offline --locked --test grounding replay_blinded_reader_requests -- --nocapture
+```
+
+## Agents choosing their own reads
+
+Four independent `gpt-6.1-terra` sessions with xhigh reasoning chose queries and submitted CI job configurations. Each pair of sessions received 16 synthetic requests with the same histories and reversed interface assignments. The first pair used seeds 412000–412015. The second pair used seeds 413000–413015 and received a search tip. Both interfaces offered lexical and hybrid search. One also offered single-key lookup at the frozen revision. The readers could see which tools were available.
+
+The [driver](../scripts/agent-pilot.py) creates a fresh Rust CLI archive for each request. Each project has a directory note, a reassigned route, a corrected pool and zero to three stale reports per key. A reader must identify the current pool, choose the minimum shard count for one wave or defer the job, and cite all three records in order. The scorer enumerates feasible shard counts from the generator inputs. It checks every cited sequence number against the records the reader actually received.
+
+| Interface | Correct | Abstained | Search records examined | Key probes | Query chars | Result chars |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Search | 8 | 8 | 768 | 0 | 897 | 8,298 |
+| Search and lookup | 16 | 0 | 256 | 32 | 765 | 4,830 |
+| Guided search | 16 | 0 | 768 | 0 | 1,045 | 8,089 |
+| Guided search and lookup | 16 | 0 | 256 | 32 | 853 | 4,829 |
+
+Every row used 48 calls. Each job allowed three adaptive calls, 100 query characters and 500 compact result characters per call. Search returned up to three current records. There were no wrong or unsupported answers. Lookup tied search on eight jobs and won eight in the first crossover, then tied all 16 in the second. Character counts omit protocol framing and model output. Record scans and exact probes are different work units.
+
+In the first crossover both readers searched for bare keys when lookup was unavailable. They abstained on every history with two or three stale reports per key. A post hoc search control used the project name, then the assignment key plus `pool`, then the pool key plus `runner`. Both lexical and hybrid search exposed every required record in 48 calls, using 6,230 and 6,256 result characters respectively. This control measures coverage only.
+
+In the second crossover both readers received the same search tip before seeing the new cases. They completed every job with either interface. This limits the evidence for a general accuracy advantage. The lookup arm still returned less text. The histories and readers changed between crossovers, so the difference cannot be attributed solely to the hint.
+
+### Replay the crossover
+
+The [first recording](../tests/fixtures/agent_pilot.json) and [guided recording](../tests/fixtures/agent_pilot_guided.json) contain packet digests, ordered queries, compact result digests, responses and work counts. Replay uses fresh local databases and makes no model calls. It checks the query limits, operations, hashes, citations and totals.
+
+```sh
+cargo build --locked --offline -p taskmem
+python3 -B scripts/agent-pilot.py replay
+```
+
+For a fresh session, use `prepare DIR READER` with a new directory and reader 0 or 1 for the first packet, 2 or 3 for the guided packet. Give the reader only `packet READER` output and access to `read DIR READER` with JSON on standard input. The sessions used instruction-based separation. The driver contains the answer generator and provides no access control.
+
 ## Remaining research work
 
-The evaluation does not measure extraction errors, unrestricted language answers,
-reader mistakes, relational joins, learned semantic retrieval, automatic Codex
-tool invocation, or real task completion. It does not benchmark FlexA-Mem,
+The studies leave open free-form extraction, unrestricted language answers,
+multi-table joins beyond this fixed schema, learned semantic retrieval, automatic Codex
+tool invocation on real repositories and production task completion. These studies do not benchmark FlexA-Mem,
 MemForest, LongMemEval, or official e-means. Those comparisons need their actual
 implementations, matched admission/readers and budgets, pinned datasets and
 models, and repeated trials where stochasticity matters.
@@ -228,9 +291,10 @@ resource/accuracy frontier beyond appropriate database and archive baselines.
 
 ### Checking the Lean correspondence
 
-The proof-to-runtime arithmetic and six-state table comparisons run directly through Cargo:
+Cargo checks the arithmetic and six-state fixtures. With a built Lean project it also regenerates those exports and compares the folded sampler directly.
 
 ```sh
 cargo test --offline --locked --test proof_correspondence
 cargo test --offline --locked --test register_refinement
+TASKMEM_LEAN_PROJECT="$PWD/manuscript" cargo test --offline --locked --test theory_extensions --test proof_correspondence --test register_refinement -- --include-ignored --test-threads=1
 ```

@@ -301,7 +301,8 @@ example (d : Nat) (xs : List Nat) (hd : 0 < d) (hn : xs.sum = d)
     (hk : xs.length = 4) : totalVariation d 1 xs ≤ 3 / 4 := by
   have h := totalVariation_le_normalized d 1 xs hd (by decide) hn
   rw [hk, show massBudget 4 1 = 3 by decide] at h
-  norm_num at h ⊢ <;> exact h
+  norm_num at h ⊢
+  exact h
 
 #print axioms totalVariation_le_normalized
 #print axioms totalVariation_eq_bumped_prefix

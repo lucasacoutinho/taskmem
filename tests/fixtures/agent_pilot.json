@@ -1,0 +1,200 @@
+{
+  "model": "gpt-6.1-terra",
+  "reasoning_effort": "xhigh",
+  "sessions": [
+    {
+      "packet": "6c430568ed7b205983841b5c4f5509c175e065fc727bb1fbf22cff072ab08f0c",
+      "rounds": [
+        [
+          [
+            [0, "lexical", "Orchid directory assignment"],
+            [1, "lexical", "Falcon directory assignment"],
+            [2, "lexical", "Kestrel directory assignment"],
+            [3, "lexical", "Mica directory assignment"],
+            [4, "lexical", "Topaz directory assignment"],
+            [5, "lexical", "Juniper directory assignment"],
+            [6, "lexical", "Comet directory assignment"],
+            [7, "lexical", "Fern directory assignment"],
+            [8, "lexical", "Cobalt directory assignment"],
+            [9, "lexical", "Amber directory assignment"],
+            [10, "lexical", "Maple directory assignment"],
+            [11, "lexical", "Robin directory assignment"],
+            [12, "lexical", "Rowan directory assignment"],
+            [13, "lexical", "Iris directory assignment"],
+            [14, "lexical", "Aspen directory assignment"],
+            [15, "lexical", "Spruce directory assignment"]
+          ],
+          "49c8e9b338ef66b863a31a9835fb688be7a636ace3bf0f5a8ce69b7f5eabef70"
+        ],
+        [
+          [
+            [0, "lexical", "route.7a83fe13"],
+            [1, "lookup", "route.ff9a44eb"],
+            [2, "lexical", "route.27e0d2aa"],
+            [3, "lookup", "route.91bca7e6"],
+            [4, "lookup", "route.6bee4a72"],
+            [5, "lexical", "route.e4c35fd5"],
+            [6, "lookup", "route.c58ff9e9"],
+            [7, "lexical", "route.07de5ecf"],
+            [8, "lexical", "route.0bc0442f"],
+            [9, "lookup", "route.78133b82"],
+            [10, "lexical", "route.1418c163"],
+            [11, "lookup", "route.f7bdd1d3"],
+            [12, "lookup", "route.19809f2e"],
+            [13, "lexical", "route.6aed1e90"],
+            [14, "lookup", "route.f42ce04e"],
+            [15, "lexical", "route.ac3f8536"]
+          ],
+          "3a7d5f0354f0ee630e5f531fd9498f77c51bf883a413a59ff3f1a446f7b41d4b"
+        ],
+        [
+          [
+            [0, "lexical", "pool.b21ccc3e"],
+            [1, "lookup", "pool.6872c975"],
+            [2, "hybrid", "route.27e0d2aa"],
+            [3, "lookup", "pool.c9f1e2bf"],
+            [4, "lookup", "pool.4dbd73ae"],
+            [5, "lexical", "pool.50cd24ed"],
+            [6, "lookup", "pool.17bcfbb5"],
+            [7, "hybrid", "route.07de5ecf"],
+            [8, "lexical", "pool.b715b138"],
+            [9, "lookup", "pool.45232305"],
+            [10, "hybrid", "route.1418c163"],
+            [11, "lookup", "pool.b5ef7e98"],
+            [12, "lookup", "pool.685ca3ce"],
+            [13, "lexical", "pool.77383e31"],
+            [14, "lookup", "pool.3983d03d"],
+            [15, "hybrid", "route.ac3f8536"]
+          ],
+          "366b291de5895e65da58cad090e9b2447726bfdf9b26d4bac99fc3d788aad57b"
+        ]
+      ],
+      "answers": [
+        ["linux.f731e10c", 4, [8, 3, 7]],
+        ["linux.823e5daf", 3, [16, 9, 6]],
+        null,
+        ["defer", 0, [17, 8, 19]],
+        ["linux.37fe7aa4", 2, [6, 11, 10]],
+        ["linux.5165fef1", 4, [8, 4, 16]],
+        ["linux.41ecc472", 2, [3, 18, 9]],
+        null,
+        ["linux.19e22f8f", 4, [3, 8, 7]],
+        ["linux.20fff83f", 6, [11, 16, 3]],
+        null,
+        ["defer", 0, [10, 3, 13]],
+        ["defer", 0, [13, 10, 12]],
+        ["linux.667c6876", 4, [15, 16, 11]],
+        ["defer", 0, [4, 18, 7]],
+        null
+      ]
+    },
+    {
+      "packet": "326421e2db13f211407ae681fdae4a170bbe1e9676ebaec764db8922f5d90a6c",
+      "rounds": [
+        [
+          [
+            [0, "lexical", "Orchid directory"],
+            [1, "lexical", "Falcon directory"],
+            [2, "lexical", "Kestrel directory"],
+            [3, "lexical", "Mica directory"],
+            [4, "lexical", "Topaz directory"],
+            [5, "lexical", "Juniper directory"],
+            [6, "lexical", "Comet directory"],
+            [7, "lexical", "Fern directory"],
+            [8, "lexical", "Cobalt directory"],
+            [9, "lexical", "Amber directory"],
+            [10, "lexical", "Maple directory"],
+            [11, "lexical", "Robin directory"],
+            [12, "lexical", "Rowan directory"],
+            [13, "lexical", "Iris directory"],
+            [14, "lexical", "Aspen directory"],
+            [15, "lexical", "Spruce directory"]
+          ],
+          "49c8e9b338ef66b863a31a9835fb688be7a636ace3bf0f5a8ce69b7f5eabef70"
+        ],
+        [
+          [
+            [0, "lookup", "route.7a83fe13"],
+            [1, "lexical", "route.ff9a44eb"],
+            [2, "lookup", "route.27e0d2aa"],
+            [3, "lexical", "route.91bca7e6"],
+            [4, "lexical", "route.6bee4a72"],
+            [5, "lookup", "route.e4c35fd5"],
+            [6, "lexical", "route.c58ff9e9"],
+            [7, "lookup", "route.07de5ecf"],
+            [8, "lookup", "route.0bc0442f"],
+            [9, "lexical", "route.78133b82"],
+            [10, "lookup", "route.1418c163"],
+            [11, "lexical", "route.f7bdd1d3"],
+            [12, "lexical", "route.19809f2e"],
+            [13, "lookup", "route.6aed1e90"],
+            [14, "lexical", "route.f42ce04e"],
+            [15, "lookup", "route.ac3f8536"]
+          ],
+          "23e3dba515acbbe9c4389bcd5974b089764a46785ddcde9ad6290b52690f663f"
+        ],
+        [
+          [
+            [0, "lookup", "pool.b21ccc3e"],
+            [1, "lexical", "pool.6872c975"],
+            [2, "lookup", "pool.9fceb0ca"],
+            [3, "hybrid", "route.91bca7e6 current assignment pool runner"],
+            [4, "lexical", "pool.4dbd73ae"],
+            [5, "lookup", "pool.50cd24ed"],
+            [6, "hybrid", "route.c58ff9e9 current assignment pool runner"],
+            [7, "lookup", "pool.deed006c"],
+            [8, "lookup", "pool.b715b138"],
+            [9, "lexical", "pool.45232305"],
+            [10, "lookup", "pool.01ff69c3"],
+            [11, "hybrid", "route.f7bdd1d3 current assignment pool runner"],
+            [12, "lexical", "pool.685ca3ce"],
+            [13, "lookup", "pool.77383e31"],
+            [14, "hybrid", "route.f42ce04e current assignment pool runner"],
+            [15, "lookup", "pool.73287981"]
+          ],
+          "7657c5349267043924c9ebb8ca8871f1627a6f84c222521cb943114e72e1641e"
+        ]
+      ],
+      "answers": [
+        ["linux.f731e10c", 4, [8, 3, 7]],
+        ["linux.823e5daf", 3, [16, 9, 6]],
+        ["defer", 0, [17, 15, 16]],
+        null,
+        ["linux.37fe7aa4", 2, [6, 11, 10]],
+        ["linux.5165fef1", 4, [8, 4, 16]],
+        null,
+        ["defer", 0, [8, 12, 7]],
+        ["linux.19e22f8f", 4, [3, 8, 7]],
+        ["linux.20fff83f", 6, [11, 16, 3]],
+        ["defer", 0, [9, 12, 15]],
+        null,
+        ["defer", 0, [13, 10, 12]],
+        ["linux.667c6876", 4, [15, 16, 11]],
+        null,
+        ["defer", 0, [5, 3, 6]]
+      ]
+    }
+  ],
+  "controls": {
+    "lexical": {"covered": 16, "reads": 48, "query_chars": 709, "examined": 768, "source_chars": 6230},
+    "hybrid": {"covered": 16, "reads": 48, "query_chars": 709, "examined": 768, "source_chars": 6256}
+  },
+  "totals": [
+    {
+      "reads": 48,
+      "query_chars": 897,
+      "examined": 768,
+      "source_chars": 8298,
+      "correct": 8,
+      "abstained": 8
+    },
+    {
+      "reads": 48,
+      "query_chars": 765,
+      "examined": 256,
+      "source_chars": 4830,
+      "probes": 32,
+      "correct": 16
+    }
+  ]
+}

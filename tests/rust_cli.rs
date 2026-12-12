@@ -383,6 +383,32 @@ fn persistent_model_processes_and_retries() {
 }
 
 #[test]
+fn folded_payload_and_countdown_survive_reopen_and_retry() {
+    let h = Harness::new();
+    let spec = r#"{"family":"folded","stride":2,"horizon":128,"rho":"1/4","epsilon":"13/32"}"#;
+    let created = h.json(&["model-create", "pair", "register", spec], "");
+    assert_eq!(created["payload_bits"], 66);
+    assert_eq!(created["payload_bytes"], 9);
+    let mut events = vec![0; 129];
+    events[0] = 1;
+    let events = serde_json::to_string(&events).unwrap();
+    let batch = ["model-advance-batch", "pair", "0", "--stdin"];
+    assert_eq!(h.json(&batch, &events)["version"], 129);
+    assert_eq!(h.json(&batch, &events)["duplicate"], true);
+
+    // The oldest sample crosses the first limb boundary. The next zero
+    // consumes the countdown, then another zero shifts the sample out.
+    let oldest = || h.json(&["model-read", "pair", "128"], "")["answer"]["value"].clone();
+    let high = json!({"numerator":19, "denominator":32});
+    assert_eq!(oldest(), high);
+    h.expect(&["model-advance-batch", "pair", "129", "[0,2]"], "", 2);
+    h.json(&["model-advance", "pair", "129", "0"], "");
+    assert_eq!(oldest(), high);
+    h.json(&["model-advance", "pair", "130", "0"], "");
+    assert_eq!(oldest(), json!({"numerator":13, "denominator":32}));
+}
+
+#[test]
 fn global_defaults_environment_and_initialization() {
     let h = Harness::new();
     h.seed();
@@ -521,6 +547,23 @@ fn offline_proof_export_matches_manuscript_and_refuses_overwrite() {
         })
     );
     let manuscript = Path::new(ROOT).join("manuscript");
+    let catalog = h.json(&["theory", "catalog"], "");
+    let mut modules = Vec::new();
+    for entry in fs::read_dir(manuscript.join("TaskMemManuscript")).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_some_and(|ext| ext == "lean") {
+            let rel = path.strip_prefix(&manuscript).unwrap();
+            assert_eq!(
+                fs::read(proof_dir.join(rel)).unwrap(),
+                fs::read(&path).unwrap(),
+                "{}",
+                rel.display()
+            );
+            modules.push(path.file_stem().unwrap().to_str().unwrap().to_owned());
+        }
+    }
+    modules.sort();
+    assert_eq!(catalog["manuscript_lean_modules"], json!(modules));
     for rel in [
         "lakefile.toml",
         "lake-manifest.json",
@@ -536,8 +579,12 @@ fn offline_proof_export_matches_manuscript_and_refuses_overwrite() {
         "scripts/AuditManuscript.lean",
         "scripts/AuditRefinement.lean",
         "scripts/check-wsl",
+        "scripts/check_pair_covers.py",
+        "scripts/check_pair_minimum.py",
+        "scripts/check_pair_packing.py",
         "examples/SixStateTables.lean",
         "examples/ArithmeticChecks.lean",
+        "examples/FoldedTables.lean",
     ] {
         assert_eq!(
             fs::read(proof_dir.join(rel)).unwrap(),

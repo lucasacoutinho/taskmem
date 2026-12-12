@@ -1,6 +1,14 @@
 import TaskMemManuscript
 import Lean.Util.CollectAxioms
 
+-- Check the public theorem at the first horizon beyond the finite cover
+-- search, including the lower endpoint of the tolerance band.
+open TaskMemManuscript.TagBand in
+example : HasMachine (1/4) (13/32) 10 126 ∧ ¬ HasMachine (1/4) (13/32) 10 125 := by
+  obtain ⟨witness, minimal⟩ := exact_pairs (r := 1/4) (ε := 13/32) 5 (by decide)
+    (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+  exact ⟨witness, fun machine => (by decide : ¬ (126 : ℕ) ≤ 125) (minimal 125 machine)⟩
+
 open Lean in
 run_cmd do
   let env ← getEnv
