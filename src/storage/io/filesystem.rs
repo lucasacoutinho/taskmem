@@ -11,6 +11,21 @@ pub struct SidecarDir {
     directory: File,
 }
 
+/// Return true when `meta` describes a symlink or Windows reparse point.
+pub(crate) fn is_symlink_or_reparse(meta: &std::fs::Metadata) -> bool {
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if meta.file_attributes()
+            & windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT
+            != 0
+        {
+            return true;
+        }
+    }
+    meta.file_type().is_symlink()
+}
+
 /// Create an exclusive, owner-only destination for a database or snapshot file.
 pub fn create_private_file(path: &Path) -> io::Result<File> {
     let mut options = File::options();
@@ -165,60 +180,113 @@ impl SidecarDir {
                 result => result?,
             };
             let mut stage = StagedFile {
-                file,
                 dir: self,
-                #[cfg(unix)]
-                temp,
-                name: name.to_owned(),
-                renamed: false,
+                state: Pending {
+                    inner: Some(PendingInner {
+                        #[cfg(unix)]
+                        dir: self,
+                        file,
+                        #[cfg(unix)]
+                        temp,
+                        name: name.to_owned(),
+                        #[cfg(not(unix))]
+                        _marker: std::marker::PhantomData,
+                    }),
+                },
             };
-            stage.file.write_all(data)?;
-            stage.file.sync_data()?;
+            stage.state.file_mut().write_all(data)?;
+            stage.state.file_mut().sync_data()?;
             self.sync()?;
             return Ok(stage);
         }
     }
 }
 
-pub struct StagedFile<'a> {
+struct PendingInner<'a> {
+    #[cfg(unix)]
     dir: &'a SidecarDir,
     file: File,
     #[cfg(unix)]
     temp: String,
     name: String,
-    renamed: bool,
+    #[cfg(not(unix))]
+    _marker: std::marker::PhantomData<&'a SidecarDir>,
 }
-impl StagedFile<'_> {
-    pub fn publish(mut self) -> io::Result<()> {
-        #[cfg(feature = "failpoints")]
-        crate::platform::failpoints::stop("index_before_rename")?;
-        #[cfg(unix)]
-        rustix::fs::renameat(
-            &self.dir.directory,
-            self.temp.as_str(),
-            &self.dir.directory,
-            self.name.as_str(),
-        )?;
-        #[cfg(windows)]
-        win::rename(&self.file, &self.dir.directory, &self.name)?;
-        #[cfg(feature = "failpoints")]
-        crate::platform::failpoints::stop("index_after_rename")?;
-        self.renamed = true;
-        self.dir.sync()
+
+/// Unrenamed staging file that unlinks itself automatically on drop.
+pub struct Pending<'a> {
+    inner: Option<PendingInner<'a>>,
+}
+
+impl Pending<'_> {
+    fn file_mut(&mut self) -> &mut File {
+        &mut self.inner.as_mut().expect("pending file active").file
     }
 }
-impl Drop for StagedFile<'_> {
+
+impl Drop for Pending<'_> {
     fn drop(&mut self) {
-        if !self.renamed {
+        if let Some(inner) = self.inner.take() {
             #[cfg(unix)]
             let _ = rustix::fs::unlinkat(
-                &self.dir.directory,
-                self.temp.as_str(),
+                &inner.dir.directory,
+                inner.temp.as_str(),
                 rustix::fs::AtFlags::empty(),
             );
             #[cfg(windows)]
-            win::delete_on_close(&self.file);
+            win::delete_on_close(&inner.file);
         }
+    }
+}
+
+/// Marker state for a staging file that has already been atomically renamed.
+pub struct Published;
+
+/// Typestate handle for an atomic sidecar file publication (`Pending -> Published`).
+pub struct StagedFile<'a, S = Pending<'a>> {
+    dir: &'a SidecarDir,
+    #[allow(dead_code)]
+    state: S,
+}
+
+impl<'a> StagedFile<'a, Pending<'a>> {
+    /// Atomically rename the staged file into place and disarm drop cleanup.
+    fn rename(mut self) -> io::Result<StagedFile<'a, Published>> {
+        let dir = self.dir;
+        #[cfg(feature = "failpoints")]
+        crate::platform::failpoints::stop("index_before_rename")?;
+        {
+            let inner = self.state.inner.as_ref().expect("pending file active");
+            #[cfg(unix)]
+            rustix::fs::renameat(
+                &dir.directory,
+                inner.temp.as_str(),
+                &dir.directory,
+                inner.name.as_str(),
+            )?;
+            #[cfg(windows)]
+            win::rename(&inner.file, &dir.directory, &inner.name)?;
+        }
+        // Ownership of the target name has transferred; disarm pending unlink cleanup
+        // and drop the file handle cleanly.
+        drop(self.state.inner.take());
+        #[cfg(feature = "failpoints")]
+        crate::platform::failpoints::stop("index_after_rename")?;
+        Ok(StagedFile {
+            dir,
+            state: Published,
+        })
+    }
+
+    pub fn publish(self) -> io::Result<()> {
+        let published = self.rename()?;
+        published.sync_dir()
+    }
+}
+
+impl StagedFile<'_, Published> {
+    fn sync_dir(self) -> io::Result<()> {
+        self.dir.sync()
     }
 }
 

@@ -1,4 +1,4 @@
-# TaskMem 1.0.0 architecture
+# TaskMem 2.0.0 architecture
 
 TaskMem stores evidence locally. SQLite holds source events, keyed history, summaries and model metadata. Some finite models also need a register arena for recovery. Metric indexes can be rebuilt from source data. Section 7 describes a possible distributed backend.
 
@@ -17,7 +17,10 @@ Each namespace has an ordered sequence of source events. A keyed fact replaces t
 | `src/storage/`, `src/platform/` | Migrate SQLite, query evidence and model state, operate register slots and metric generations, and implement filesystem locking and publication. |
 | `src/features/`, `src/math/` | Tokenize and encode sources, compute distances and run the finite theory families. `taskmem::math::theory::run` accepts a family, an operation and JSON arguments. |
 | `src/skills.rs`, `assets/skills/taskmem/` | Install bundled instructions, track owned files and check for local edits. |
-| `manuscript/` | Build the Lean libraries, audits and reference executables used for proof correspondence. |
+| `crates/taskmem-scalar/`, `proofs/anneal/` | `#![no_std]` zero-dependency scalar kernels verified at the Rust MIR level via Google Anneal. |
+| `crates/taskmem-core/` | Verus-verified evidence, dyadic, arena, profile, demand, shift-register, and folded clockless register algorithms. |
+| `crates/taskmem-ephyra/`, `crates/taskmem-tear-host/` | Coverage-guided property tests (Ephyra) and deterministic stateful lifecycle simulations (Tear). |
+| `manuscript/paper/` | Accompanying mathematical paper PDF and LaTeX source. |
 
 Both binaries link the Rust library. The default MCP catalog contains eight tools for everyday evidence reads and writes. `taskmem mcp --tools full` also exposes summary maintenance, source feedback, theory and model operations. The CLI places global scope options before the subcommand. [CLI and MCP contracts](api.md)
 
@@ -47,7 +50,7 @@ Use `Store::export_archive` to write a checksummed gzip archive of the source ta
 
 A memory space should outlive the machine that stores its hot copy. The design target is a storage service that many bots, applications and devices can use independently. One logical history belongs to a **space**. Serving nodes can move, disappear, or be added without changing the space ID, rewriting citations, or assigning a permanent VM to every user.
 
-TaskMem 1.0.0 commits through its local Rust store. The following design would move the point of commitment to shared storage and allow another host to recover the same history. It requires a publication protocol, authenticated clients and qualification on the storage provider.
+TaskMem 2.0.0 commits through its local Rust store. The following design would move the point of commitment to shared storage and allow another host to recover the same history. It requires a publication protocol, authenticated clients and qualification on the storage provider.
 
 ### Three systems and the design choice
 

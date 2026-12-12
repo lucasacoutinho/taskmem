@@ -105,9 +105,9 @@ For a durable model, use a file path and reopen the same database and namespace.
 
 **Storage and backups.** In schema v5, eligible file-backed register and machine payloads of up to 256 bits can use per-namespace `.tmreg` slots. In-memory stores, temporal models and wider payloads use SQLite. Previously allocated arena models need their matching files. Use `taskmem backup DIRECTORY` and `taskmem restore DIRECTORY NEW_DIRECTORY --manifest-sha256 HEX` to preserve and verify both kinds of state. [Platform support](../README.md#platform-support)
 
-## Evidence and Lean reference
+## Evidence and Rust verification
 
-The evidence store handles notes, facts, retrieval and summaries independently of the stateless theory dispatcher. `taskmem export-theory NEW_DIRECTORY` copies the pinned Lean project. Run `lake build` there to build the libraries and reference executables. TaskMem evaluates its finite operations in Rust. The Lean register kernel and reference tables are used by the Rust refinement and correspondence tests. [Manuscript project](../manuscript/README.md)
+The evidence store handles notes, facts, retrieval, and summaries independently of the stateless theory dispatcher. TaskMem evaluates all finite operations natively in Rust, backed by Google Anneal (`crates/taskmem-scalar/`, `proofs/anneal/`), Verus (`crates/taskmem-core/`), Ephyra, Tear, and checked-in reference fixtures under `tests/fixtures/`. [Theory map](theory.md)
 
 ## Manuscript constructions
 
@@ -124,7 +124,7 @@ Use `taskmem theory FAMILY OPERATION JSON`, Rust's `taskmem::math::theory::run`,
 | `probe_ordering` | `plan` takes distinct-key `claims`, positive `costs`, and independent `pass_probabilities` in [0,1). It returns the permutation, ordered claims and expected cost to finish the conjunction. Pass the ordered claims to the usual verifier. |
 | `signed_views` | A bag is an array of `{"record":{"type":"T","fields":{"key":"A"}},"weight":1}` entries with integer multiplicities. `add` takes `left,right`. `select` takes `bag,type,equals`. `project` takes `bag,output_type,fields`. `join` takes `left,right,output_type,on`, where `on` lists pairs of field names. `join_delta` also takes `left_delta,right_delta` and includes simultaneous changes on both sides. |
 
-For example, `taskmem theory six_state read '{"state":3,"age":2,"elapsed":3}'` returns `{"value":"3/5"}`. The exported proof project contains the original `CausalMemory` library and the `TaskMemManuscript` extension. After `taskmem export-theory proofs`, run `lake build TaskMemManuscript` and `lake env lean scripts/AuditManuscript.lean` from `proofs/` with the pinned toolchain. From the checkout, run `cargo test --locked --test proof_correspondence --test register_refinement --test theory_extensions` to compare Rust with the exported arithmetic, six-state and packed-register fixtures.
+For example, `taskmem theory six_state read '{"state":3,"age":2,"elapsed":3}'` returns `{"value":"3/5"}`. From the checkout, run `cargo test --locked --test proof_correspondence --test register_refinement --test theory_extensions` to check Rust against the reference arithmetic, six-state, and packed-register fixtures.
 
 ### Observed-gap certificate
 

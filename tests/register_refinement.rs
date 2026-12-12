@@ -17,12 +17,9 @@
 mod common;
 
 use std::collections::HashMap;
-use std::path::PathBuf;
-use std::process::Command;
 
 use common::{
     KeyedError, Rejection, assert_fixture_sizes, check_keyed, fixture_text, json_int, json_nat,
-    lean_project, sync_fixture,
 };
 use num_bigint::{BigInt, BigUint};
 use num_rational::BigRational;
@@ -87,10 +84,9 @@ fn call_of<T: ToString>(parts: &[T]) -> Key {
 
 enum Source<'a> {
     Fixture(&'a HashMap<Key, Out>),
-    Live(PathBuf),
 }
 
-/// Every distinct Lean call in first-use order, answered by a fixture or the executable.
+/// Every distinct fixture call in first-use order.
 struct Recorder<'a> {
     source: Source<'a>,
     rows: Vec<(Key, Out)>,
@@ -115,7 +111,6 @@ impl<'a> Recorder<'a> {
                 .get(&key)
                 .cloned()
                 .ok_or_else(|| Rejection::Keyed(KeyedError::Missing { key: key.clone() }))?,
-            Source::Live(binary) => run_bounded(binary, &expand_all(&key)),
         };
         self.index.insert(key.clone(), self.rows.len());
         self.rows.push((key, out.clone()));
@@ -124,31 +119,6 @@ impl<'a> Recorder<'a> {
 
     fn keys(&self) -> Vec<Key> {
         self.rows.iter().map(|(k, _)| k.clone()).collect()
-    }
-
-    fn text(&self) -> String {
-        self.rows
-            .iter()
-            .map(|(key, out)| format!("{}\n", json!({"in": key, "out": out})))
-            .collect()
-    }
-}
-
-fn run_bounded(binary: &PathBuf, args: &[String]) -> Out {
-    let output = Command::new(binary)
-        .args(args)
-        .output()
-        .expect("run bounded");
-    match output.status.code() {
-        Some(0) => Some(
-            String::from_utf8(output.stdout)
-                .expect("UTF-8 output")
-                .split_whitespace()
-                .map(str::to_owned)
-                .collect(),
-        ),
-        Some(1) => None,
-        status => panic!("bounded {:?} exited with {status:?}", &args[..1]),
     }
 }
 
@@ -1087,24 +1057,4 @@ fn recipes_expand_to_exact_arguments() {
 #[test]
 fn fixtures_are_at_most_64_kib() {
     assert!(assert_fixture_sizes(TARGET) >= 2);
-}
-
-/// Run the built `bounded` executable for every call and compare with the fixtures and Rust.
-/// Set `TASKMEM_LEAN_PROJECT` to the manuscript directory after `lake build`; add
-/// `TASKMEM_WRITE_FIXTURES=1` to rewrite the checked-in chunks instead of comparing.
-#[test]
-#[ignore = "needs a built Lean project in TASKMEM_LEAN_PROJECT"]
-fn live_lean_kernel_matches_fixtures() {
-    let binary = lean_project().join(".lake/build/bin/bounded");
-    assert!(
-        binary.is_file(),
-        "{} is missing; run lake build",
-        binary.display()
-    );
-    let mut recorder = Recorder::new(Source::Live(binary.clone()));
-    check_kernel(&mut recorder).expect("live kernel refinement");
-    sync_fixture(TARGET, KERNEL, &recorder.text());
-    let mut recorder = Recorder::new(Source::Live(binary));
-    check_bridge(&mut recorder).expect("live bridge refinement");
-    sync_fixture(TARGET, BRIDGE, &recorder.text());
 }

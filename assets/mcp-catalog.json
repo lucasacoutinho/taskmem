@@ -120,22 +120,6 @@
         }
       ]
     },
-    "export-theory": {
-      "args": {
-        "help": {
-          "kind": "Help",
-          "options": [
-            "-h",
-            "--help"
-          ],
-          "nargs": 0
-        },
-        "directory": {
-          "kind": "Store",
-          "required": true
-        }
-      }
-    },
     "model-list": {
       "args": {
         "help": {
@@ -332,31 +316,7 @@
         }
       }
     },
-    "build-register": {
-      "args": {
-        "help": {
-          "kind": "Help",
-          "options": [
-            "-h",
-            "--help"
-          ],
-          "nargs": 0
-        }
-      }
-    },
     "build-metric": {
-      "args": {
-        "help": {
-          "kind": "Help",
-          "options": [
-            "-h",
-            "--help"
-          ],
-          "nargs": 0
-        }
-      }
-    },
-    "build-profile": {
       "args": {
         "help": {
           "kind": "Help",

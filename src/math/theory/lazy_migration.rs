@@ -52,12 +52,7 @@ fn fraction(value: &Q) -> Value {
 }
 
 fn power(base: &Q, exponent: i64) -> Q {
-    let e = exponent as usize;
-    // A reduced fraction stays reduced under integer powers.
-    Q::new_raw(
-        num_traits::pow(base.numer().clone(), e),
-        num_traits::pow(base.denom().clone(), e),
-    )
+    num::q_power(base, exponent as usize)
 }
 
 fn excess_bound(rho: &Q, known: i64, width: i64, age: i64) -> Q {

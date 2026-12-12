@@ -113,11 +113,6 @@ pub(super) enum Command {
         #[command(flatten)]
         input: Input,
     },
-    /// Export the complete pinned Lean proof project
-    ExportTheory {
-        #[arg(allow_negative_numbers = true)]
-        directory: String,
-    },
     /// List the named streams in this namespace
     ModelList {
         #[arg(long = "after", default_value = "", allow_negative_numbers = true)]
@@ -168,18 +163,14 @@ pub(super) enum Command {
         #[arg(value_parser=sequence, allow_negative_numbers=true)]
         query: Option<CliInteger>,
     },
-    /// Build the optional pinned Lean packed-register engine
-    BuildRegister,
-    /// Build the optional C metric candidate filter in the user cache
+    /// Build the optional Rust metric candidate filter in the user cache
     BuildMetric,
-    /// Build the optional pinned Lean engine in the user cache
-    BuildProfile,
     /// Read effective instructions for one repository
     Profile {
         #[arg(allow_negative_numbers = true)]
         repository: String,
     },
-    /// Interpret one attributed turn with the scoped Lean engine
+    /// Interpret one attributed turn with the scoped profile reducer
     Interpret {
         /// Canonical active repository ID
         #[arg(long = "repository", allow_negative_numbers = true)]

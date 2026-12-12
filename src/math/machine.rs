@@ -112,33 +112,7 @@ fn number_text(value: &Value) -> Option<String> {
 
 /// A JSON string literal with `ensure_ascii=True` escapes.
 pub(crate) fn write_json_str(out: &mut String, text: &str) {
-    out.push('"');
-    for c in text.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            '\u{8}' => out.push_str("\\b"),
-            '\u{c}' => out.push_str("\\f"),
-            ' '..='~' => out.push(c),
-            c => {
-                let code = c as u32;
-                if code >= 0x10000 {
-                    let v = code - 0x10000;
-                    out.push_str(&format!(
-                        "\\u{:04x}\\u{:04x}",
-                        0xd800 | (v >> 10),
-                        0xdc00 | (v & 0x3ff)
-                    ));
-                } else {
-                    out.push_str(&format!("\\u{code:04x}"));
-                }
-            }
-        }
-    }
-    out.push('"');
+    crate::features::digest::write_json_string(out, text, true);
 }
 
 /// `json.loads(json.dumps(value))` for a value `dumps` accepted: ints and

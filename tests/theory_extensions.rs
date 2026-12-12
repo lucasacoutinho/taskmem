@@ -1,5 +1,4 @@
 //! Extensions beyond the frozen Python oracle.
-mod common;
 
 use num_bigint::BigUint;
 use num_rational::BigRational;
@@ -63,18 +62,6 @@ fn table() -> BTreeSet<Vec<usize>> {
         }
     }
     rows
-}
-
-#[test]
-#[ignore = "needs a built Lean project in TASKMEM_LEAN_PROJECT"]
-fn live_folded_tables_match_lean() {
-    let text = common::lean_run(&common::lean_project(), "examples/FoldedTables.lean");
-    let rows: BTreeSet<Vec<usize>> = text
-        .lines()
-        .map(|line| serde_json::from_str(line).unwrap())
-        .collect();
-    assert_eq!(rows.len(), text.lines().count());
-    assert_eq!(rows, table());
 }
 
 #[test]

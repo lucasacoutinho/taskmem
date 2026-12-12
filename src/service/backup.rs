@@ -3,11 +3,14 @@
 use super::Store;
 use crate::{
     domain::{StoreError, StoreResult},
-    features::digest::sha256_hex,
+    features::digest::{is_lower_hex as lower_hex, sha256_hex},
     platform::locks::ExclusiveFile,
     storage::{
         arena,
-        io::{filesystem::SidecarDir, sqlite},
+        io::{
+            filesystem::{SidecarDir, create_private_file, is_symlink_or_reparse},
+            sqlite,
+        },
     },
 };
 use rusqlite::Connection;
@@ -74,11 +77,6 @@ fn sidecars(path: &Path) -> PathBuf {
     let mut p = path.as_os_str().to_owned();
     p.push(".sidecars");
     p.into()
-}
-fn lower_hex(s: &str, len: usize) -> bool {
-    s.len() == len
-        && s.bytes()
-            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
 }
 fn inspect_source(path: &Path, write: bool) -> StoreResult<Connection> {
     use rusqlite::OpenFlags as F;
@@ -361,40 +359,135 @@ macro_rules! barrier {
     }};
 }
 
-fn finish(
-    #[cfg(feature = "failpoints")] op: &str,
+/// Typestate for staged snapshot/restore directories: `Staging -> Verified -> Sealed`.
+/// Enforces at compile time that an unverified or unsynced tree can never be published.
+struct Staging;
+struct Verified;
+struct Sealed {
+    manifest_sha256: String,
+}
+
+struct StagedBundle<'a, S> {
     stage: tempfile::TempDir,
-    dest: &Path,
-    hash: String,
-) -> StoreResult<Value> {
-    barrier!(op, "staging_root", ".", sync_dir(stage.path()))?;
-    barrier!(op, "publish", ".", publish_dir(stage.path(), dest))?;
-    // The name is externally visible. A failed barrier can no longer prove rollback.
-    barrier!(op, "published_root", ".", sync_dir(dest))
-        .and_then(|_| {
-            barrier!(
-                op,
-                "destination_parent",
-                "..",
-                sync_dir(dest.parent().unwrap())
-            )
-        })
-        .map_err(|e| StoreError::from(e).with_unknown_outcome())?;
-    Ok(json!({"directory":dest,"manifest_sha256":hash}))
+    dest: &'a Path,
+    manifest: Manifest,
+    #[cfg(feature = "failpoints")]
+    op: &'static str,
+    state: S,
 }
-fn private_file(path: &Path) -> io::Result<File> {
-    let mut options = File::options();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
+
+impl<'a> StagedBundle<'a, Staging> {
+    fn new(
+        stage: tempfile::TempDir,
+        dest: &'a Path,
+        manifest: Manifest,
+        #[cfg(feature = "failpoints")] op: &'static str,
+    ) -> Self {
+        Self {
+            stage,
+            dest,
+            manifest,
+            #[cfg(feature = "failpoints")]
+            op,
+            state: Staging,
+        }
     }
-    options.open(path)
+
+    fn verify(self) -> StoreResult<StagedBundle<'a, Verified>> {
+        verify_image(self.stage.path(), &self.manifest)?;
+        Ok(StagedBundle {
+            stage: self.stage,
+            dest: self.dest,
+            manifest: self.manifest,
+            #[cfg(feature = "failpoints")]
+            op: self.op,
+            state: Verified,
+        })
+    }
 }
+
+impl<'a> StagedBundle<'a, Verified> {
+    fn seal_backup(self) -> StoreResult<StagedBundle<'a, Sealed>> {
+        let raw = serde_json::to_vec(&self.manifest)?;
+        let mut temp = tempfile::NamedTempFile::new_in(self.stage.path())?;
+        temp.write_all(&raw)?;
+        barrier!(
+            "backup",
+            "manifest_file",
+            MANIFEST,
+            temp.as_file().sync_all()
+        )?;
+        temp.persist_noclobber(self.stage.path().join(MANIFEST))
+            .map_err(|e| e.error)?;
+        Ok(StagedBundle {
+            stage: self.stage,
+            dest: self.dest,
+            manifest: self.manifest,
+            #[cfg(feature = "failpoints")]
+            op: self.op,
+            state: Sealed {
+                manifest_sha256: sha256_hex(&raw),
+            },
+        })
+    }
+
+    fn seal_restore(
+        self,
+        manifest_sha256: String,
+        has_arena: bool,
+    ) -> StoreResult<StagedBundle<'a, Sealed>> {
+        for f in &self.manifest.files {
+            let file = File::options()
+                .write(true)
+                .open(self.stage.path().join(&f.path))?;
+            barrier!("restore", "file", &f.path, file.sync_all())?;
+        }
+        if has_arena {
+            barrier!(
+                "restore",
+                "nested_directory",
+                SIDECARS,
+                sync_dir(&self.stage.path().join(SIDECARS))
+            )?;
+        }
+        Ok(StagedBundle {
+            stage: self.stage,
+            dest: self.dest,
+            manifest: self.manifest,
+            #[cfg(feature = "failpoints")]
+            op: self.op,
+            state: Sealed { manifest_sha256 },
+        })
+    }
+}
+
+impl StagedBundle<'_, Sealed> {
+    fn publish(self) -> StoreResult<Value> {
+        barrier!(self.op, "staging_root", ".", sync_dir(self.stage.path()))?;
+        barrier!(
+            self.op,
+            "publish",
+            ".",
+            publish_dir(self.stage.path(), self.dest)
+        )?;
+        // The name is externally visible. A failed barrier can no longer prove rollback.
+        barrier!(self.op, "published_root", ".", sync_dir(self.dest))
+            .and_then(|_| {
+                barrier!(
+                    self.op,
+                    "destination_parent",
+                    "..",
+                    sync_dir(self.dest.parent().unwrap())
+                )
+            })
+            .map_err(|e| StoreError::from(e).with_unknown_outcome())?;
+        Ok(json!({"directory": self.dest, "manifest_sha256": self.state.manifest_sha256}))
+    }
+}
+
 fn staged_image(source: &Connection, root: &Path, locks: &Locks) -> StoreResult<Vec<Entry>> {
     let db = root.join(DB);
-    drop(private_file(&db)?);
+    drop(create_private_file(&db)?);
     let mut image = Connection::open(&db)?;
     if source.is_autocommit() {
         sqlite::online_backup(source, &mut image)?;
@@ -506,25 +599,16 @@ fn capture(source: &Connection, db: Option<&Path>, dest: &Path) -> StoreResult<V
         source_export_sha256,
         models,
     };
-    verify_image(stage.path(), &manifest)?;
-    let raw = serde_json::to_vec(&manifest)?;
-    let mut temp = tempfile::NamedTempFile::new_in(stage.path())?;
-    temp.write_all(&raw)?;
-    barrier!(
-        "backup",
-        "manifest_file",
-        MANIFEST,
-        temp.as_file().sync_all()
-    )?;
-    temp.persist_noclobber(stage.path().join(MANIFEST))
-        .map_err(|e| e.error)?;
-    finish(
-        #[cfg(feature = "failpoints")]
-        "backup",
+    StagedBundle::new(
         stage,
         dest,
-        sha256_hex(&raw),
+        manifest,
+        #[cfg(feature = "failpoints")]
+        "backup",
     )
+    .verify()?
+    .seal_backup()?
+    .publish()
 }
 pub fn backup(db_path: &Path, dest_dir: &Path) -> StoreResult<Value> {
     // Validate without migrations before acquiring a writer or touching the destination.
@@ -568,15 +652,8 @@ fn valid_entry(e: &Entry) -> bool {
         && lower_hex(&e.sha256, 64)
 }
 fn reject_link(meta: &fs::Metadata) -> StoreResult<()> {
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        if meta.file_attributes() & 0x400 != 0 {
-            return Err(invalid("bundle contains a reparse point"));
-        }
-    }
-    if meta.file_type().is_symlink() {
-        return Err(invalid("bundle contains a symlink"));
+    if is_symlink_or_reparse(meta) {
+        return Err(invalid("bundle contains a symlink or reparse point"));
     }
     Ok(())
 }
@@ -776,35 +853,23 @@ pub fn restore(backup_dir: &Path, dest_dir: &Path, manifest_sha256: &str) -> Sto
                 .regular(entry.path.rsplit('/').next().unwrap())?
         };
         let path = stage.path().join(&entry.path);
-        let mut output = private_file(&path)?;
+        let mut output = create_private_file(&path)?;
         let bytes = io::copy(&mut file, &mut output)?;
         drop(output);
         if bytes != entry.bytes || file_hash(&mut File::open(path)?)?.1 != entry.sha256 {
             return Err(invalid("backup file size or SHA-256 mismatch"));
         }
     }
-    verify_image(stage.path(), &m)?;
-    for f in &m.files {
-        let file = File::options()
-            .write(true)
-            .open(stage.path().join(&f.path))?;
-        barrier!("restore", "file", &f.path, file.sync_all())?;
-    }
-    if has_arena {
-        barrier!(
-            "restore",
-            "nested_directory",
-            SIDECARS,
-            sync_dir(&stage.path().join(SIDECARS))
-        )?;
-    }
-    finish(
-        #[cfg(feature = "failpoints")]
-        "restore",
+    StagedBundle::new(
         stage,
         &dest,
-        manifest_sha256.to_owned(),
+        m,
+        #[cfg(feature = "failpoints")]
+        "restore",
     )
+    .verify()?
+    .seal_restore(manifest_sha256.to_owned(), has_arena)?
+    .publish()
 }
 
 // The format fixes the table and column order at schema 5. Blob and binary64

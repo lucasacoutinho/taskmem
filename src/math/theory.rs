@@ -135,41 +135,10 @@ pub const OPERATIONS: [(&str, &[&str]); 12] = [
     ),
 ];
 
-const LEAN_MODULES: &[&str] = &[
-    "Binary",
-    "BinaryPacking",
-    "Capacity",
-    "ClocklessCapacity",
-    "Concentration",
-    "Demand",
-    "Evidence",
-    "Hankel",
-    "IndexedRecall",
-    "LogLoss",
-    "Migration",
-    "ObservableWindow",
-    "OnlineMigration",
-    "Prototypes",
-    "RecallSelection",
-    "Register",
-    "ScopedInterpretation",
-    "ScopedProfile",
-    "Similarities",
-    "SparseRegister",
-    "StableCover",
-    "StrideCapacity",
-    "Sufficiency",
-    "TaskStatus",
-];
-
 const INTERFACE: &str = include_str!("../../docs/operations.md");
 
 /// The static theory catalog (`taskmem theory catalog`).
 pub fn catalog() -> Value {
-    let manuscript_modules: Vec<_> = include_str!("../../manuscript/TaskMemManuscript.lean")
-        .lines()
-        .filter_map(|line| line.trim().strip_prefix("import TaskMemManuscript."))
-        .collect();
     let operations: serde_json::Map<String, Value> = OPERATIONS
         .iter()
         .map(|(family, ops)| ((*family).to_string(), json!(ops)))
@@ -178,8 +147,6 @@ pub fn catalog() -> Value {
         "edition": EDITION,
         "families": FAMILIES,
         "operations": operations,
-        "lean_modules": LEAN_MODULES,
-        "manuscript_lean_modules": manuscript_modules,
         "interface": INTERFACE,
     })
 }

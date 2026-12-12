@@ -1,6 +1,6 @@
 # Using TaskMem with Codex
 
-Register the TaskMem 1.0.0 stdio server and install the project instructions or portable skill. Codex can then read evidence at startup, retrieve sources before a decision, and record a durable result.
+Register the TaskMem 2.0.0 stdio server and install the project instructions or portable skill. Codex can then read evidence at startup, retrieve sources before a decision, and record a durable result.
 
 The slim MCP catalog includes `wake`, `recall`, `note`, `fact`, `lookup`, `verify`, `zoom`, and `stats`. Register `taskmem mcp --tools full` for summary maintenance, attached-source tools or finite models. The CLI can also perform these operations against the same database and namespace. Use default character budgets on an initial read and omit `thread_id` for ordinary project memory.
 

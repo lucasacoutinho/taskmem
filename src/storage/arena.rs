@@ -215,14 +215,29 @@ pub mod failpoints {
         })
     }
 }
-fn durable_half(file: &File, off: u64, raw: &[u8; 64], protection: bool) -> StoreResult<()> {
+trait HalfWrite {
+    #[cfg(feature = "failpoints")]
+    const IS_PROTECTION: bool;
+}
+struct ProtectionHalf;
+impl HalfWrite for ProtectionHalf {
+    #[cfg(feature = "failpoints")]
+    const IS_PROTECTION: bool = true;
+}
+struct SuccessorHalf;
+impl HalfWrite for SuccessorHalf {
+    #[cfg(feature = "failpoints")]
+    const IS_PROTECTION: bool = false;
+}
+
+fn durable_half<W: HalfWrite>(file: &File, off: u64, raw: &[u8; HALF_SIZE]) -> StoreResult<()> {
     #[cfg(not(feature = "failpoints"))]
     {
-        let _ = protection;
         write_all_at(file, off, raw)?;
     }
     #[cfg(feature = "failpoints")]
     {
+        let protection = W::IS_PROTECTION;
         let (write, sync) = if protection {
             (Phase::ProtectionWrite, Phase::ProtectionSync)
         } else {
@@ -263,11 +278,78 @@ fn durable_half(file: &File, off: u64, raw: &[u8; 64], protection: bool) -> Stor
     // Neither a replay nor a fresh successor may acknowledge until sync succeeds.
     file.sync_data()?;
     #[cfg(feature = "failpoints")]
-    if !protection {
+    if !W::IS_PROTECTION {
         crate::platform::failpoints::stop("arena_after_sync")?;
     }
     Ok(())
 }
+
+/// Typestate for a locked two-half arena record (`SelectedRecord -> ProtectedRecord`).
+/// In production builds, the successor half can only be written after `protect()` completes.
+struct SelectedRecord {
+    selected: Selected,
+}
+struct ProtectedRecord {
+    active_half: usize,
+}
+struct LockedRecord<'a, S> {
+    file: &'a File,
+    off: u64,
+    state: S,
+}
+impl<'a> LockedRecord<'a, SelectedRecord> {
+    fn open(file: &'a File, index: u64, bits: u32) -> StoreResult<Self> {
+        let off = offset(index)?;
+        let selected = read_locked(file, index, bits)?;
+        Ok(Self {
+            file,
+            off,
+            state: SelectedRecord { selected },
+        })
+    }
+    fn selected(&self) -> &Selected {
+        &self.state.selected
+    }
+    fn active_offset(&self) -> u64 {
+        self.off + (HALF_SIZE as u64) * self.state.selected.half as u64
+    }
+    fn protect(self) -> StoreResult<LockedRecord<'a, ProtectedRecord>> {
+        let active = self.active_offset();
+        durable_half::<ProtectionHalf>(self.file, active, &self.state.selected.raw)?;
+        Ok(LockedRecord {
+            file: self.file,
+            off: self.off,
+            state: ProtectedRecord {
+                active_half: self.state.selected.half,
+            },
+        })
+    }
+    fn replay_duplicate(self) -> StoreResult<Advance> {
+        let active = self.active_offset();
+        durable_half::<ProtectionHalf>(self.file, active, &self.state.selected.raw)?;
+        Ok(Advance {
+            slot: self.state.selected.slot,
+            duplicate: true,
+        })
+    }
+    #[cfg(feature = "failpoints")]
+    fn skip_protection_for_fault_test(self) -> LockedRecord<'a, ProtectedRecord> {
+        LockedRecord {
+            file: self.file,
+            off: self.off,
+            state: ProtectedRecord {
+                active_half: self.state.selected.half,
+            },
+        }
+    }
+}
+impl LockedRecord<'_, ProtectedRecord> {
+    fn commit_successor(self, encoded: &[u8; HALF_SIZE]) -> StoreResult<()> {
+        let successor_off = self.off + (HALF_SIZE as u64) * (1 - self.state.active_half) as u64;
+        durable_half::<SuccessorHalf>(self.file, successor_off, encoded)
+    }
+}
+
 #[expect(
     clippy::too_many_arguments,
     reason = "Preserve the public Rust calling convention for existing callers"
@@ -288,38 +370,33 @@ pub fn advance(
         .filter(|v| count > 0 && *v <= i64::MAX as u64)
         .ok_or_else(|| StoreError::invalid("invalid advance length or version"))?;
     let receipt = receipt(Some(request))?;
-    let off = offset(index)?;
     let dir = SidecarDir::open(db, false)?;
     let lock = ExclusiveFile::lock(dir.file(&filename(namespace), true, false)?)?;
-    let file = lock.file();
-    let selected = read_locked(file, index, bits)?;
-    let active = off + 64 * selected.half as u64;
-    if selected.slot.generation == generation && selected.slot.receipt == receipt {
-        durable_half(file, active, &selected.raw, true)?;
-        return Ok(Advance {
-            slot: selected.slot,
-            duplicate: true,
-        });
+    let record = LockedRecord::open(lock.file(), index, bits)?;
+    if record.selected().slot.generation == generation && record.selected().slot.receipt == receipt
+    {
+        return record.replay_duplicate();
     }
-    if selected.slot.generation != expected {
+    if record.selected().slot.generation != expected {
         return Err(StoreError::conflict("stale model version"));
     }
     let next = Slot {
         generation,
-        payload: transition(&selected.slot)?,
+        payload: transition(&record.selected().slot)?,
         receipt,
     };
     let bytes = encode(bits, &next)?;
     #[cfg(feature = "failpoints")]
-    let protect = !crate::platform::failpoints::mutation(
+    let protected = if crate::platform::failpoints::mutation(
         crate::platform::failpoints::Mutation::SkipProtection,
-    );
+    ) {
+        record.skip_protection_for_fault_test()
+    } else {
+        record.protect()?
+    };
     #[cfg(not(feature = "failpoints"))]
-    let protect = true;
-    if protect {
-        durable_half(file, active, &selected.raw, true)?;
-    }
-    durable_half(file, off + 64 * (1 - selected.half) as u64, &bytes, false)?;
+    let protected = record.protect()?;
+    protected.commit_successor(&bytes)?;
     Ok(Advance {
         slot: next,
         duplicate: false,

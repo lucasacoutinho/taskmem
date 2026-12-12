@@ -18,7 +18,7 @@ experiment supports using a typed lookup when the query already supplies a
 precise key. It does not establish a novel retrieval policy or improved
 language-agent memory.
 
-## Checking the contract in TaskMem 1.0.0
+## Checking the contract in TaskMem 2.0.0
 
 Run the Rust store and service tests from the checkout:
 
@@ -248,7 +248,7 @@ TASKMEM_SHOW_PACKETS=1 cargo test --offline --locked --test grounding replay_bli
 
 ## Agents choosing their own reads
 
-Four independent `gpt-6.1-terra` sessions with xhigh reasoning chose queries and submitted CI job configurations. Each pair of sessions received 16 synthetic requests with the same histories and reversed interface assignments. The first pair used seeds 412000–412015. The second pair used seeds 413000–413015 and received a search tip. Both interfaces offered lexical and hybrid search. One also offered single-key lookup at the frozen revision. The readers could see which tools were available.
+Four independent `gpt-6.1-terra` sessions with xhigh reasoning chose queries and submitted CI job configurations. Each pair of sessions received 16 synthetic requests with the same histories and reversed interface assignments. The first pair used seeds 412000 to 412015. The second pair used seeds 413000 to 413015 and received a search tip. Both interfaces offered lexical and hybrid search. One also offered single-key lookup at the frozen revision. The readers could see which tools were available.
 
 The [driver](../scripts/agent-pilot.py) creates a fresh Rust CLI archive for each request. Each project has a directory note, a reassigned route, a corrected pool and zero to three stale reports per key. A reader must identify the current pool, choose the minimum shard count for one wave or defer the job, and cite all three records in order. The scorer enumerates feasible shard counts from the generator inputs. It checks every cited sequence number against the records the reader actually received.
 
@@ -289,9 +289,9 @@ The present result is a narrow executable contract and a transparent diagnostic.
 A stronger contribution would need an algorithm that improves a fully accounted
 resource/accuracy frontier beyond appropriate database and archive baselines.
 
-### Checking the Lean correspondence
+### Checking the reference correspondence
 
-Cargo checks the arithmetic and six-state fixtures. With a built Lean project it also regenerates those exports and compares the folded sampler directly.
+Cargo checks the arithmetic, six-state, and packed-register reference fixtures via `tests/proof_correspondence.rs`, `tests/register_refinement.rs`, and `tests/theory_extensions.rs`.
 
 ```sh
 cargo test --offline --locked --test proof_correspondence

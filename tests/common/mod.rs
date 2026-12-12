@@ -1,25 +1,20 @@
 //! Shared support for the `proof_correspondence` and `register_refinement` targets:
-//! keyed-case checks, chunked fixtures and the optional live Lean project.
+//! keyed-case checks and chunked checked-in fixtures.
 //!
-//! Each fixture is the verbatim output of a Lean executable, split at line boundaries into
-//! `STEM.N.jsonl` files of at most `MAX_FIXTURE_BYTES`. The ignored live tests regenerate
-//! the text from the Lean project named by `TASKMEM_LEAN_PROJECT` and compare it with the
-//! checked-in files, or rewrite them when `TASKMEM_WRITE_FIXTURES=1`.
+//! Each fixture is split at line boundaries into `STEM.N.jsonl` files of at most
+//! `MAX_FIXTURE_BYTES`.
 #![allow(dead_code)]
 
 use std::collections::{HashMap, HashSet};
 use std::fmt::Debug;
 use std::hash::Hash;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use num_bigint::{BigInt, BigUint};
 use serde_json::Value;
 
 /// Size limit for one checked-in fixture file.
 pub const MAX_FIXTURE_BYTES: usize = 64 * 1024;
-/// Chunk target, leaving room below the limit.
-const CHUNK_BYTES: usize = 60 * 1024;
 
 /// Why a keyed case list differs from the expected sequence.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -164,74 +159,6 @@ pub fn assert_fixture_sizes(target: &str) -> usize {
         count += 1;
     }
     count
-}
-
-/// Split at line boundaries into chunks of at most `CHUNK_BYTES`.
-pub fn split_chunks(text: &str) -> Vec<String> {
-    let mut chunks = vec![String::new()];
-    for line in text.split_inclusive('\n') {
-        assert!(line.len() <= CHUNK_BYTES, "one line exceeds the chunk size");
-        if chunks.last().expect("one chunk").len() + line.len() > CHUNK_BYTES {
-            chunks.push(String::new());
-        }
-        chunks.last_mut().expect("one chunk").push_str(line);
-    }
-    chunks
-}
-
-/// Compare regenerated executable output with the checked-in chunks, or rewrite them when
-/// `TASKMEM_WRITE_FIXTURES=1`.
-pub fn sync_fixture(target: &str, stem: &str, text: &str) {
-    let dir = fixture_dir(target);
-    if std::env::var("TASKMEM_WRITE_FIXTURES").as_deref() == Ok("1") {
-        std::fs::create_dir_all(&dir).expect("create fixture directory");
-        let prefix = format!("{stem}.");
-        for entry in std::fs::read_dir(&dir).expect("fixture directory") {
-            let entry = entry.expect("directory entry");
-            if entry.file_name().to_string_lossy().starts_with(&prefix) {
-                std::fs::remove_file(entry.path()).expect("remove old chunk");
-            }
-        }
-        for (index, chunk) in split_chunks(text).iter().enumerate() {
-            std::fs::write(chunk_path(&dir, stem, index + 1), chunk).expect("write chunk");
-        }
-        return;
-    }
-    let stored = fixture_text(target, stem);
-    assert!(
-        stored == text,
-        "checked-in fixture {target}/{stem} differs from the live Lean output; \
-         rerun with TASKMEM_WRITE_FIXTURES=1 after reviewing the change"
-    );
-}
-
-/// The built Lean manuscript project, or a panic naming the variable to set.
-pub fn lean_project() -> PathBuf {
-    let path = std::env::var_os("TASKMEM_LEAN_PROJECT").unwrap_or_else(|| {
-        panic!("set TASKMEM_LEAN_PROJECT to the built manuscript directory to run this test")
-    });
-    let path = PathBuf::from(path);
-    assert!(
-        path.join("lakefile.toml").is_file(),
-        "{} is not the Lean manuscript project",
-        path.display()
-    );
-    path
-}
-
-/// Stdout of `lake env lean -j1 --run FILE` in the Lean project.
-pub fn lean_run(project: &Path, file: &str) -> String {
-    let output = Command::new("lake")
-        .args(["env", "lean", "-j1", "--run", file])
-        .current_dir(project)
-        .output()
-        .expect("run lake");
-    assert!(
-        output.status.success(),
-        "lean --run {file} failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    String::from_utf8(output.stdout).expect("UTF-8 Lean output")
 }
 
 /// A JSON integer (never a boolean, float or string) as an arbitrary-precision value.

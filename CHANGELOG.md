@@ -1,5 +1,12 @@
 # Changes
 
+## 2.0.0 (12 December 2026)
+
+- Breaking: removed the standalone `manuscript/` Lean 4 proof project and the legacy `export-theory`, `build-register`, and `build-profile` CLI commands. Rust executes every register, profile, and finite-theory kernel natively. Formal verification now lives in the four-layer Rust stack: Google Anneal (`crates/taskmem-scalar`, `proofs/anneal`), Verus (`crates/taskmem-core`), Ephyra (`crates/taskmem-ephyra`), and Tear (`crates/taskmem-tear-host`). The paper PDF and LaTeX source remain under `manuscript/paper/`.
+- Clockless register and grounding additions: added the Verus-verified packed folded clockless register (`crates/taskmem-core/src/folded.rs`, `pair_codec.rs`, `src/math/register/folded.rs`), updated selection certificates and grounding evaluations (`tests/grounding.rs`, `tests/theory_extensions.rs`), and updated `manuscript/paper/causal_memory.pdf`.
+- Typestate and structural cleanup: moved the two-half arena commit protocol (`src/storage/arena.rs`), atomic sidecar staging (`src/storage/io/filesystem.rs`), backup/restore verification-to-publish staging (`src/service/backup.rs`), MCP connection pool readiness (`src/mcp/database.rs`), and skill lock handling (`src/skills.rs`) to compile-time typestate transitions; deduplicated shared JSON, hex, symlink/reparse, and exact-rational helpers.
+- Publishing and install: added crates.io packaging metadata for `taskmem`, `taskmem-scalar`, and `taskmem-core`, a unified tag-driven GitHub Release + crates.io workflow (`.github/workflows/release.yml`), root `install.sh`, and a shorter `README.md`.
+
 ## 1.1.0 (12 December 2026)
 
 - Compact MCP tool responses and reserved wake evidence budget (#5): MCP responses omit duplicate text framing when structured content is returned, and `wake` reserves budget for high-signal evidence before filling trailing history.

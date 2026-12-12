@@ -150,7 +150,7 @@ impl Node {
             Self::Null => out.push_str("null"),
             Self::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
             Self::Number(n) => out.push_str(&n.to_string()),
-            Self::String(s) => write_str(out, s, ensure_ascii),
+            Self::String(s) => crate::features::digest::write_json_string(out, s, ensure_ascii),
             Self::Array(items) => {
                 out.push('[');
                 for (i, item) in items.iter().enumerate() {
@@ -167,7 +167,7 @@ impl Node {
                     if i > 0 {
                         out.push_str(", ");
                     }
-                    write_str(out, k, ensure_ascii);
+                    crate::features::digest::write_json_string(out, k, ensure_ascii);
                     out.push_str(": ");
                     v.write_compact(out, ensure_ascii);
                 }
@@ -177,29 +177,16 @@ impl Node {
     }
 }
 
-/// A JSON string literal with Python's escapes.
-fn write_str(out: &mut String, text: &str, ensure_ascii: bool) {
-    out.push('"');
-    for c in text.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            '\u{8}' => out.push_str("\\b"),
-            '\u{c}' => out.push_str("\\f"),
-            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
-            c if !ensure_ascii || (' '..='~').contains(&c) => out.push(c),
-            c => {
-                let mut units = [0u16; 2];
-                for unit in c.encode_utf16(&mut units) {
-                    out.push_str(&format!("\\u{unit:04x}"));
-                }
-            }
-        }
+/// Python-style truthiness for optional JSON values.
+pub(super) fn truthy(v: Option<&Value>) -> bool {
+    match v {
+        None | Some(Value::Null) => false,
+        Some(Value::Bool(b)) => *b,
+        Some(Value::Number(n)) => n.as_f64().is_some_and(|f| f != 0.0),
+        Some(Value::String(s)) => !s.is_empty(),
+        Some(Value::Array(a)) => !a.is_empty(),
+        Some(Value::Object(o)) => !o.is_empty(),
     }
-    out.push('"');
 }
 
 impl From<&Value> for Node {

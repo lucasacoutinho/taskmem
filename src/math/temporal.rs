@@ -291,11 +291,7 @@ fn matrix(value: &Value, name: &str, maximum: usize) -> StoreResult<Vec<Vec<Q>>>
 }
 
 fn nonnegative(value: &Value, name: &str) -> StoreResult<Q> {
-    let result = rational(value, name)?;
-    if result.is_negative() {
-        return Err(invalid(format!("{name} must be nonnegative")));
-    }
-    Ok(result)
+    num::ensure_nonnegative(rational(value, name)?, name)
 }
 
 /// `_returned_vector`: a realization or previous state can carry exact

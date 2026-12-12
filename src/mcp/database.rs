@@ -15,11 +15,64 @@ use std::{
     sync::{Mutex, OnceLock},
 };
 
-#[derive(Default)]
-struct Connections {
-    initialized: bool,
+struct ReadyPool {
     writer: Option<Store>,
     readers: Vec<Store>,
+}
+
+impl ReadyPool {
+    fn take(&mut self, read: bool) -> Option<Store> {
+        if read {
+            self.readers.pop()
+        } else {
+            self.writer.take()
+        }
+    }
+
+    fn put(&mut self, read: bool, store: Store) {
+        if read {
+            self.readers.push(store);
+        } else {
+            self.writer = Some(store);
+        }
+    }
+}
+
+#[derive(Default)]
+enum Connections {
+    #[default]
+    Uninitialized,
+    Ready(ReadyPool),
+}
+
+impl Connections {
+    fn is_initialized(&self) -> bool {
+        matches!(self, Self::Ready(_))
+    }
+
+    fn ensure_ready(
+        &mut self,
+        open_initial: impl FnOnce() -> StoreResult<Store>,
+    ) -> StoreResult<&mut ReadyPool> {
+        if matches!(self, Self::Uninitialized) {
+            let store = open_initial()?;
+            *self = Self::Ready(ReadyPool {
+                writer: Some(store),
+                readers: Vec::new(),
+            });
+        }
+        match self {
+            Self::Ready(pool) => Ok(pool),
+            Self::Uninitialized => unreachable!("pool initialized above"),
+        }
+    }
+
+    fn ready_mut(&mut self) -> Option<&mut ReadyPool> {
+        match self {
+            Self::Ready(pool) => Some(pool),
+            Self::Uninitialized => None,
+        }
+    }
 }
 
 // The server fixes the namespace. A scoped wake can select its own repository.
@@ -71,7 +124,7 @@ impl Database {
         self.connections
             .lock()
             .expect("connection pool")
-            .initialized
+            .is_initialized()
     }
 
     pub fn config(&self) -> &StoreConfig {
@@ -92,37 +145,33 @@ impl Database {
         read: bool,
         run: impl FnOnce(&mut Store) -> StoreResult<T>,
     ) -> StoreResult<T> {
-        let mut idle = self.connections.lock().expect("connection pool");
-        if !idle.initialized {
-            let store = Store::open(self.config.clone()).map_err(|e| {
-                if self.config.mode == OpenMode::ReadWriteExisting
-                    && e.class == ErrorClass::NotFound
+        let cached = {
+            let mut idle = self.connections.lock().expect("connection pool");
+            let pool = idle.ensure_ready(|| {
+                let store = Store::open(self.config.clone()).map_err(|e| {
+                    if self.config.mode == OpenMode::ReadWriteExisting
+                        && e.class == ErrorClass::NotFound
+                    {
+                        StoreError::not_found(format!(
+                            "No TaskMem database at {}; initialize it first",
+                            self.config.path.display()
+                        ))
+                    } else {
+                        e
+                    }
+                })?;
+                if self.account_reads
+                    && self.registration.get().is_none()
+                    && let Some(path) = store.path()
                 {
-                    StoreError::not_found(format!(
-                        "No TaskMem database at {}; initialize it first",
-                        self.config.path.display()
-                    ))
-                } else {
-                    e
+                    self.registration
+                        .set(Registration::new(path)?)
+                        .expect("initialized under pool mutex");
                 }
+                Ok(store)
             })?;
-            if self.account_reads
-                && self.registration.get().is_none()
-                && let Some(path) = store.path()
-            {
-                self.registration
-                    .set(Registration::new(path)?)
-                    .expect("initialized under pool mutex");
-            }
-            idle.writer = Some(store);
-            idle.initialized = true;
-        }
-        let cached = if read {
-            idle.readers.pop()
-        } else {
-            idle.writer.take()
+            pool.take(read)
         };
-        drop(idle);
         let mut store = match cached {
             Some(store) => store,
             None => {
@@ -142,10 +191,8 @@ impl Database {
             .is_err_and(|e| matches!(e.class, ErrorClass::Database | ErrorClass::Io));
         if self.in_memory() || (!failed && store.raw_conn().is_autocommit()) {
             let mut idle = self.connections.lock().expect("connection pool");
-            if read {
-                idle.readers.push(store);
-            } else {
-                idle.writer = Some(store);
+            if let Some(pool) = idle.ready_mut() {
+                pool.put(read, store);
             }
         }
         result

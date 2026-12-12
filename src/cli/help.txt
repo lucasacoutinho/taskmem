@@ -1,17 +1,16 @@
 @@ taskmem
 usage: taskmem [-h] [--db PATH] [--namespace NAMESPACE]
                [--profile-owner PROFILE_OWNER] [--no-create] [--version]
-               {read-fact,theory,export-theory,model-list,model-create,model-advance,model-advance-batch,model-read,build-register,build-metric,build-profile,profile,interpret,note,fact,lookup,verify,recall,read-task-source,task-status,learn-recall,wake,nap,merge,zoom,consolidate,stats,usage,export,init,codex-block,mcp,revise,redact,scrub,forget-summary,skills,backup,restore,namespace,archive,gc}
+               {read-fact,theory,model-list,model-create,model-advance,model-advance-batch,model-read,build-metric,profile,interpret,note,fact,lookup,verify,recall,read-task-source,task-status,learn-recall,wake,nap,merge,zoom,consolidate,stats,usage,export,init,codex-block,mcp,revise,redact,scrub,forget-summary,skills,backup,restore,namespace,archive,gc}
                ...
 
 Local source-preserving memory. Options --db/--namespace precede the command.
 
 positional arguments:
-  {read-fact,theory,export-theory,model-list,model-create,model-advance,model-advance-batch,model-read,build-register,build-metric,build-profile,profile,interpret,note,fact,lookup,verify,recall,read-task-source,task-status,learn-recall,wake,nap,merge,zoom,consolidate,stats,usage,export,init,codex-block,mcp,revise,redact,scrub,forget-summary,skills,backup,restore,namespace,archive,gc}
+  {read-fact,theory,model-list,model-create,model-advance,model-advance-batch,model-read,build-metric,profile,interpret,note,fact,lookup,verify,recall,read-task-source,task-status,learn-recall,wake,nap,merge,zoom,consolidate,stats,usage,export,init,codex-block,mcp,revise,redact,scrub,forget-summary,skills,backup,restore,namespace,archive,gc}
     read-fact           Check one exact current fact key in the selected
                         namespace
-    theory              Evaluate finite instances of the v0.8 memory theory
-    export-theory       Export the complete pinned Lean proof project
+    theory              Evaluate finite instances of the memory theory
     model-list          List the named streams in this namespace
     model-create        Initialize a register, machine portfolio or finite
                         temporal realization
@@ -20,14 +19,11 @@ positional arguments:
                         Apply a batch of events to a named model
     model-read          Read a temporal statistic, inspect a model, or decode
                         an age or candidate
-    build-register      Build the optional pinned Lean packed-register engine
     build-metric        Build the optional Rust metric candidate filter in the
                         user cache
-    build-profile       Build the optional pinned Lean engine in the user
-                        cache
     profile             Read effective instructions for one repository
-    interpret           Interpret one attributed turn with the scoped Lean
-                        engine
+    interpret           Interpret one attributed turn with the scoped profile
+                        reducer
     note                Append a source event
     fact                Write/revise a keyed fact while retaining prior
                         versions
@@ -107,15 +103,6 @@ options:
   --file PATH  Read text from a UTF-8 file; '-' means stdin
   --stdin      Read text from standard input
 
-@@ export-theory
-usage: taskmem export-theory [-h] directory
-
-positional arguments:
-  directory
-
-options:
-  -h, --help  show this help message and exit
-
 @@ model-list
 usage: taskmem model-list [-h] [--after AFTER] [--limit LIMIT]
 
@@ -176,20 +163,8 @@ positional arguments:
 options:
   -h, --help  show this help message and exit
 
-@@ build-register
-usage: taskmem build-register [-h]
-
-options:
-  -h, --help  show this help message and exit
-
 @@ build-metric
 usage: taskmem build-metric [-h]
-
-options:
-  -h, --help  show this help message and exit
-
-@@ build-profile
-usage: taskmem build-profile [-h]
 
 options:
   -h, --help  show this help message and exit

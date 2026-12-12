@@ -234,11 +234,7 @@ fn number(value: &Value, name: &str) -> StoreResult<Q> {
 
 /// `_nonnegative(value, name)`
 fn nonnegative(value: &Value, name: &str) -> StoreResult<Q> {
-    let x = number(value, name)?;
-    if x.is_negative() {
-        return Err(invalid(format!("{name} must be nonnegative")));
-    }
-    Ok(x)
+    super::num::ensure_nonnegative(number(value, name)?, name)
 }
 
 /// `_integer(value, name, maximum, minimum)`
@@ -656,15 +652,7 @@ impl Model {
     }
 }
 
-fn first_min<T: Ord>(values: &[T]) -> usize {
-    let mut best = 0;
-    for (i, value) in values.iter().enumerate() {
-        if value < &values[best] {
-            best = i;
-        }
-    }
-    best
-}
+use super::num::first_min;
 
 fn first_max<T: Ord>(values: &[T]) -> usize {
     let mut best = 0;

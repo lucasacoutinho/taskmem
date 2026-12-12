@@ -1,13 +1,13 @@
 # Causal Memory in TaskMem
 
-TaskMem 1.0.0 ships the unified Lean project in `manuscript/` and executes finite models through its theory API. Choose a model by specifying the events, admissible queries, loss, and available resources. These choices determine which histories the implementation can distinguish. [Paper](../manuscript/paper/causal_memory.pdf) · [Executable interface](operations.md)
+TaskMem 2.0.0 executes the finite models from *Causal Memory Under Future Tasks* natively in Rust, verified with Google Anneal (`crates/taskmem-scalar/`, `proofs/anneal/`), Verus (`crates/taskmem-core/`), Ephyra, and Tear. Choose a model by specifying the events, admissible queries, loss, and available resources. These choices determine which histories the implementation can distinguish. [Paper](../manuscript/paper/causal_memory.pdf) · [Executable interface](operations.md)
 
 ## What runs
 
-- `profile` and host-attributed `interpret` execute the scoped reducer natively in Rust, matching the scoped Lean definitions. The owner can share review preferences across repositories. A standing grant for X leaves Y unspecified. SQLite replays durable profile events and suppresses duplicate one-change requests. The host supplies identity and enforces tool permissions. [Profile bridge](../manuscript/ProfileBridge.lean)
-- `build-register` builds the optional Lean packed-bit kernel from `manuscript/`. Full-register reads use an integer numerator and denominator for the paper's midpoint at rational decay. Sparse reads use the bit kernel and a rational calculation. The multi-symbol register uses a bounded integer rank, a native update and chronological decode. Lean proves the finite capacity formula, both encoding round trips on their stated domains, and the metric retrospective error bound for the native computation. The response identifies the backend used (`rust`). The store maintains the payload, catalogue, monotone version and latest retry receipt. Eligible file-backed models can store their payload in a register arena. [Kernel and paper refinement](../manuscript/PaperRefinement.lean)
-- `theory_run` in the full MCP catalog and `taskmem theory` on the CLI evaluate supplied finite instances. The Rust optimizers use exact rational arithmetic for discrete decisions. Numerical estimates and rational upper bounds have distinct output fields. [Operations and examples](operations.md)
-- `export-theory` exports the standalone pinned Lean project from `manuscript/`. The whole-project checkers audit the declarations and report the axioms they depend on. The runtime has separate integration, proof-correspondence, and register-refinement tests in `tests/`. [Lean project](../manuscript/README.md)
+- `profile` and host-attributed `interpret` execute the Verus-verified scoped reducer natively in Rust (`crates/taskmem-core/src/profile.rs`). The owner can share review preferences across repositories. A standing grant for X leaves Y unspecified. SQLite replays durable profile events and suppresses duplicate one-change requests. The host supplies identity and enforces tool permissions.
+- Packed registers execute natively in Rust (`crates/taskmem-core/src/shift.rs`, `folded.rs`, `pair_codec.rs`, verified in Verus, and `src/math/register.rs`). Full-register reads use exact rational midpoints. Sparse and folded clockless reads use bit-packed words with Verus-checked round-trip and index invariants. The multi-symbol register uses a bounded integer rank, a native update, and chronological decode. The response identifies the backend (`rust`). Eligible file-backed models can store their payload in a register arena.
+- `theory_run` in the full MCP catalog and `taskmem theory` on the CLI evaluate supplied finite instances with exact rational arithmetic for discrete decisions. Numerical estimates and rational upper bounds have distinct output fields. [Operations and examples](operations.md)
+- Reference fixtures under `tests/fixtures/` check exact arithmetic, six-state tables, and packed-register refinement in `tests/proof_correspondence.rs`, `tests/register_refinement.rs`, and `tests/theory_extensions.rs`.
 
 ## Paper-to-code map
 
@@ -20,7 +20,7 @@ TaskMem 1.0.0 ships the unified Lean project in `manuscript/` and executes finit
 | §5. Future demand | `risk` quantizes a finite task-loss pseudometric, scores candidate designs under exact or encoded masses, and handles a supplied family of alternative demand laws. | `select` assumes independence for its fixed-time estimate. `anytime_select` allows bounded adapted losses with deterministic weights and conditional drift control. The optional interval certificate needs raw losses for every candidate. |
 | §6. Allocation and migration | `risk.allocation` charges data, demand and controller bits. `machine.static_migration` computes fibers over supplied pairs. Online migration computes all reachable candidate-state vectors and encodes them relative to the retained state. | The exact online auxiliary width applies to readiness for the fixed catalogue. Choosing a design after information has been discarded requires preserving the distinctions needed for that design. |
 | §7. Evidence | `evidence` computes Bayes decisions, finite acquisition policies, compatible answers, a four-stage log-loss decomposition, and costed reads. `read_fact` checks an exact current archive key. | Soundness depends on which worlds and observations are admissible. Acquisition can price complementary sources. Logarithmic estimates use floating point. |
-| §8–9. Scientific scope | The finite APIs expose witnesses, state counts, decisions and costs for reproducible instances. | A comparative claim on future coding tasks requires measured performance and matched resources. |
+| Sections 8 and 9. Scientific scope | The finite APIs expose witnesses, state counts, decisions and costs for reproducible instances. | A comparative claim on future coding tasks requires measured performance and matched resources. |
 | Appendix A. Prototypes | `risk.moments` computes exact weighted centers, distortion and pairwise merge costs. `drifting_aggregate` returns current-time tracking bounds. | Smoothness, variance and drift constants apply to a specified aggregate. The SQLite retrieval index itself uses binary64 lexical features. |
 | Appendix B. Decisions | `evidence.decision_bound` evaluates conditional discounted or finite-horizon policy regret. Given two explicit finite models and a state map, it also derives the reward and transition errors, computes the optimal policies, and returns the actual worst regret of the lifted policy. `robust_reader` finds the worst regret over a convex hull and returns a witness vertex. | Reward and transition errors must hold uniformly. The true full-history posterior must lie inside the declared hull for the reading certificate to apply. |
 | Appendix C. Restricted optimization | `evidence.frontier` solves a fixed forest under one budget. `planning.joint_plans` selects shared views and deterministic or randomized whole plans. | Costs and loss are supplied. The expected-read cap applies to the mixture. Each retained branch must independently satisfy the context limit. |
@@ -35,25 +35,21 @@ TaskMem 1.0.0 ships the unified Lean project in `manuscript/` and executes finit
 
 **Exact coarse capacity.** For any decay in (0,1) and tolerance below one half, `TagBand.delay_lower` gives at least 2(D+1) states. Start with a long run of zeros and then switch to ones. For the first D+1 positions including the switch point, the age-D answer still indicates zero. If the machine repeats a state there, the same answer will recur arbitrarily late, when it must indicate one. Reversing the bits produces D+1 disjoint states. For every positive D with `1 - (1-rho)*rho^(D-1) <= 2*epsilon < 1`, `TagBand.exact_coarse` meets that lower bound by folding at stride D. The minimum width is 1 + ⌈log₂(D+1)⌉ bits.
 
-For stride L and horizon D, the [finite reduction](../manuscript/TaskMemManuscript/FoldedSampler.lean) applies when `1 - (1-rho)*rho^(L-1) <= 2*epsilon < 1 - 2*rho^L`. Every state and age must select a bit present in the corresponding L-input window for **every** history reaching that query. Pre-start bits are zero. Tracking D+L bits, the machine state and the valid ages suffices to check arbitrary stream lengths.
+For stride L and horizon D, the finite reduction applies when `1 - (1-rho)*rho^(L-1) <= 2*epsilon < 1 - 2*rho^L`. Every state and age must select a bit present in the corresponding L-input window for **every** history reaching that query. Pre-start bits are zero. Tracking D+L bits, the machine state and the valid ages suffices to check arbitrary stream lengths.
 
-When D = mL, the sampler records m+1 bits. Constant words need no countdown, yielding `2 + L*(2^(m+1) - 2)` states. In the separated band with m ≥ 1 and L ≥ 2, `TwoGeneratorCapacity.accurate_stride_lower` requires at least 2^(m+1) + 2 states even when several states share one label. For stride two, [Theorem 4.13](../manuscript/paper/causal_memory.pdf#page=18) gives **exactly `2^(m+2) - 2` states and `m+2` bits for every positive even horizon `D = 2m`**. The Lean proof [`TagBand.exact_pairs`](../manuscript/TaskMemManuscript/PairCapacity.lean) supplies a machine of that size and rules out every smaller one. Its lower bound `TagBand.pair_lower` applies to any finite state type whenever `2*epsilon < 1 - 2*rho^2`. The construction also needs the lower tolerance inequality.
+When D = mL, the sampler records m+1 bits. Constant words need no countdown, yielding `2 + L*(2^(m+1) - 2)` states. In the separated band with m >= 1 and L >= 2, the lower bound requires at least `2^(m+1) + 2` states even when several states share one label. For stride two, [Theorem 4.13](../manuscript/paper/causal_memory.pdf#page=18) gives **exactly `2^(m+2) - 2` states and `m+2` bits for every positive even horizon `D = 2m`**. Its lower bound applies to any finite state type whenever `2*epsilon < 1 - 2*rho^2`. The construction also needs the lower tolerance inequality.
 
-| Horizon | General stride bounds | Exact pair minimum in Lean | Minimum bits |
+| Horizon | General stride bounds | Exact pair minimum | Minimum bits |
 | ---: | ---: | --- | ---: |
 | 2 | 6 | 6 | 3 |
-| 4 | 10–14 | 14 | 4 |
-| 6 | 18–30 | 30 | 5 |
-| 8 | 34–62 | 62 | 6 |
-| 10 | 66–126 | 126 | 7 |
-| 12 | 130–254 | 254 | 8 |
-| 16 | 514–1,022 | 1,022 | 10 |
+| 4 | 10-14 | 14 | 4 |
+| 6 | 18-30 | 30 | 5 |
+| 8 | 34-62 | 62 | 6 |
+| 10 | 66-126 | 126 | 7 |
+| 12 | 130-254 | 254 | 8 |
+| 16 | 514-1,022 | 1,022 | 10 |
 
-**Why the formula extends to every even horizon.** A pair of equal inputs forces a bit at its age. That requirement survives each update until it leaves the horizon. Each direction of a switch either permits adjacent opposite forced bits or leaves a gap where no history forces a bit. The proof counts conflicting patterns in all three cases, including the asymmetric case. The resulting lower bound matches the folded sampler even when several states have the same labels.
-
-The [packing replay](../manuscript/scripts/check_pair_packing.py) checks the patterns, their pairwise conflicts and the construction at every even horizon from 4 through 16. At 16 it visits 784,384 reachable state and suffix pairs. The earlier [integer enumeration](../manuscript/scripts/check_pair_covers.py) independently checks horizons 2 through 8. [Replay instructions](../manuscript/README.md#clockless-minima-and-live-comparison)
-
-At horizons two and four a separate [SAT replay](../manuscript/scripts/check_pair_minimum.py) generates the transition constraints, checks the solver trace by reverse unit propagation and exhausts each upper-bound witness. The encoding and checker are outside Lean.
+**Why the formula extends to every even horizon.** A pair of equal inputs forces a bit at its age. That requirement survives each update until it leaves the horizon. Each direction of a switch either permits adjacent opposite forced bits or leaves a gap where no history forces a bit. Counting conflicting patterns in all three cases (including the asymmetric case) matches the folded sampler even when several states share labels.
 
 ### How the packed register implements the sampler
 
@@ -61,11 +57,9 @@ The [Rust register](../src/math/register/folded.rs) stores a single integer betw
 
 | Claim | Evidence |
 | --- | --- |
-| Every accepted code has exactly one abstract state. Any split of an event batch gives the same result. The returned estimate is within tolerance for every valid age. | [Lean](../manuscript/TaskMemManuscript/FoldedPacking.lean) proves `payload_bijective`, `advance_append` and `packed_accurate` for every positive stride and whole number of strides, under the sampler's tolerance hypothesis for accuracy. |
 | Limb shifts preserve the retained bits. A constant result resets the countdown. Reading selects bit `(age + wait) / stride` using integer division. | Verus checks the Rust [shift register](../crates/taskmem-core/src/shift.rs) and [folded register](../crates/taskmem-core/src/folded.rs), including index and arithmetic bounds, under their input contracts. |
-| At stride two the bit layout determines the integer uniquely, including at limb boundaries. | Lean proves `pair_code_iff`, `pair_decode` and `pair_spare`. Verus checks the corresponding per-bit contracts of the [Rust codec](../crates/taskmem-core/src/pair_codec.rs). |
-
-The two proof systems check their contracts separately. The [live comparison](../tests/theory_extensions.rs) checks 524 states, 1,048 transitions and 5,724 age labels across nine configurations, including horizons ten and twelve. Additional tests check the planner at every supported even horizon for decay 1/4 and tolerance 13/32, compare wide states with a Boolean reference, and [reopen a stored model](../tests/rust_cli.rs) across retries. These tests cover the connection between the implementations. They do not formally verify the Rust parser, arbitrary-precision conversions, storage, or the translation between Lean and Verus.
+| At stride two the bit layout determines the integer uniquely, including at limb boundaries. | Verus checks the per-bit round-trip and validity contracts of the [Rust codec](../crates/taskmem-core/src/pair_codec.rs). |
+| Packed arithmetic and transitions agree with the paper's reference tables and Boolean semantics. | The [extension tests](../tests/theory_extensions.rs) check 524 states, 1,048 transitions, and 5,724 age labels across nine configurations, including horizons 10 and 12, plus wide-state Boolean comparisons and persisted model reopens in [tests/rust_cli.rs](../tests/rust_cli.rs). |
 
 ## Open questions from the paper
 
@@ -73,20 +67,16 @@ The paper leaves open the exact state cost for larger strides, horizons between 
 
 The [keyed evidence contract](revisions.md) describes revision-pinned lookup, verification and their read budgets.
 
-## Manuscript proof coverage
+## Rust verification coverage
 
-The extension lives in [TaskMemManuscript](../manuscript/TaskMemManuscript). The table identifies the strongest conclusion currently available from each group and the hypothesis or implementation boundary that matters when using it.
+TaskMem 2.0.0 verifies its Rust implementation directly instead of shipping a standalone mathlib Lean project:
 
-| Manuscript argument | Lean result and implementation boundary |
-| --- | --- |
-| Clockless binary machines | `SixStateExact.six_states` and `six_states_attained` establish a minimum of six states at horizon two, decay 1/4 and tolerance 13/32. The decoder’s worst error is exactly 2/5. The Rust correspondence test compares the Lean and Rust tables on all states and valid age indices. `SingleGeneratorAllWidths` constructs the general barrier, and `BinaryStrideCount` proves the singleton-fiber stride bound. `TwoGeneratorCapacity.accurate_two_generator_lower` covers both generators throughout the pair-separation band at every positive even horizon. `TagBand.feasible_iff` reduces real decoding to delayed Boolean labels. `TagBand.exact_two` extends the six-state minimum to the whole pair band. `TagBand.pair_lower` proves the bound for any finite clockless machine. `TagBand.exact_pairs` matches it with the folded sampler at every positive even horizon. |
-| Overlapping binary dynamics | `OverlapPacking.clocked_bits_lower_bound` gives the public-clock lower bound under the stated fine-error condition for positive horizons. `OverlapCapacityUpper.overlapping_upper` supplies an actual clockless bit machine of the upper width for real decay. `GridAccuracy.grid_accuracy` checks the rational grid model throughout startup and delayed queries. |
-| Stochastic recall | `EntropyWindowConverse.uniform_age_mse_converse` proves the uniform-age lower bound for finite randomized encoders. `DyadicEntropy` proves the integer comparison used by the public dyadic calculation. `StationaryInfiniteMMSE.stationary_separation` establishes the suffix optimum and parity-dependent sampler gain on the two-sided iid product measure. The proof passes to the infinite discounted sum and allows arbitrary nonlinear decoders of the retained finite observations. |
-| Demand under drift | `AnytimeSelection.anytime_selection` combines conditional Hoeffding concentration, a union bound over time and candidates, drift, and approximate selection. By default the paper and runtime spend `delta / (t*(t+1))` per time. The theorem assumes the stated compression and choice inequalities. `SelectionCertificate.anytime_excess` compares the actual choice with every distinct competitor using simultaneous raw-risk intervals. The optional scale is fixed before observation. `RiskNumerics` proves the modeled rational logarithm and upward-rounded square root bound the ideal radius on a grid of step 2⁻⁴⁰. |
-| Finite simplex encoding | `SimplexQuantization.massErrorBound` in `SimplexTotalVariation.lean` gives a uniform upper bound on total variation for the executable largest-remainder quantizer on normalized common-denominator rationals. For dimension K and scale M, the rounding deficit satisfies 0 ≤ r ≤ min(M, K−1). Its quadratic r(K−r) peaks on this range at t = min(M, ⌊K/2⌋), so TV ≤ t(K−t)/(KM). For four equal coordinates and scale one the error and the bound are both 3/4. The paper’s finite-precision proposition gives the looser bound ⌊K²/4⌋/(KM). Rust returns that value in `simplex.masses.total_variation_bound` for compatibility. `SimplexRank` proves the binomial count, both inverse identities and the binary search used to decode each coordinate. |
-| Switching suffix width | `LazyMigration` proves nesting, midpoint loss and cumulative burn-in bounds on a common history. The pure state returned by the API represents unavailable bits explicitly. |
-| Probe ordering and addressing | `ProbeOrdering` proves optimal expected full-conjunction work under independent passes and positive costs. `AddressCube` proves the two-read advantage on a uniform full archive for arbitrary archive size and finite randomized mixtures. Independent noise enters through its conditional error rate. |
-| Revisions and derived views | `EditedRevision` proves soundness and probe bounds for accepted pins, with explicit edits and tombstones. SQLite is checked against a separate store oracle in tests. `SignedViews.join_incremental` proves the simultaneous-update rule including the cross term. |
-| Aggregate distortion and interval moments | `TaylorCertificate.mean_smooth_aggregate` gives the Hessian bound times half the distortion at weighted means under ambient C² regularity along each segment. `CenteredMoments` proves a scalar merge under enclosing arithmetic. The binary64 sidecar certifies its represented weights, including any zeros produced during exponential weight generation. |
+| Verification layer | Location | What it verifies |
+| --- | --- | --- |
+| Google Anneal | `crates/taskmem-scalar/`, `proofs/anneal/` | 16 `#![no_std]` zero-dependency scalar decision kernels at the Rust MIR level (untainted Receipt v3). |
+| Verus | `crates/taskmem-core/` | Evidence lookup/verify planning, dyadic interval scheduling, two-half register arena codec/selection, scoped profile reducer, demand/Smith probe ordering, `BitShiftRegister`, folded clockless register, and stride-two pair codec (zero `external_body`, `admit`, or `assume`). |
+| Ephyra | `crates/taskmem-ephyra/` | Coverage-guided property testing across 6 generators and 26 properties. |
+| Tear | `crates/taskmem-tear-host/`, `tear.pins.json` | Deterministic stateful simulation across 7 TaskMem lifecycles with pinned replay tokens. |
+| Correspondence fixtures | `tests/proof_correspondence.rs`, `tests/register_refinement.rs`, `tests/theory_extensions.rs` | Checked-in arithmetic, six-state, and packed-register reference vectors verified on every `cargo test` run. |
 
-To reproduce the library and audit every extension declaration, export the sources with `taskmem export-theory proofs`, enter the new directory, and run `lake build TaskMemManuscript` followed by `lake env lean scripts/AuditManuscript.lean`. The audit permits Lean's standard `propext`, `Classical.choice` and `Quot.sound` axioms. The Rust implementations are checked against exported Lean tables and kernel outputs in `tests/proof_correspondence.rs` and `tests/register_refinement.rs`. [API and examples](operations.md)
+See [API and examples](operations.md) for CLI and MCP invocation examples.

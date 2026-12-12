@@ -116,7 +116,7 @@ See [the manuscript](../manuscript/paper/causal_memory.pdf) and its
 The next research objective is the cost of obtaining a valid task certificate
 under storage, maintenance, context and read limits. The additive aggregate
 selection model is covering knapsack; relational evidence requires complete
-witness plans. A nontrivial policy bound and an agent-level accuracy–cost
+witness plans. A nontrivial policy bound and an agent-level accuracy-cost
 improvement remain open. Future comparisons must match extraction/admission,
 reader, evidence, budgets and update costs, and must test the agent's actual
 choice to invoke memory.

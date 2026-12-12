@@ -12,7 +12,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use common::{
     KeyedError, Rejection, assert_fixture_sizes, check_keyed, fixture_text, int_json, json_int,
-    lean_project, lean_run, sync_fixture,
 };
 use num_bigint::{BigInt, BigUint};
 use num_rational::BigRational;
@@ -945,19 +944,4 @@ fn keyed_check_reports_each_failure_kind() {
 #[test]
 fn fixtures_are_at_most_64_kib() {
     assert_eq!(assert_fixture_sizes(TARGET), 3);
-}
-
-/// Regenerate both exports from a built Lean project and compare them with the fixtures
-/// and with Rust. Set `TASKMEM_LEAN_PROJECT` to the manuscript directory; add
-/// `TASKMEM_WRITE_FIXTURES=1` to rewrite the checked-in chunks instead of comparing.
-#[test]
-#[ignore = "needs a built Lean project in TASKMEM_LEAN_PROJECT"]
-fn live_lean_exports_match_fixtures() {
-    let project = lean_project();
-    let six = lean_run(&project, "examples/SixStateTables.lean");
-    check_six_state(&six).expect("live six-state correspondence");
-    let arithmetic = lean_run(&project, "examples/ArithmeticChecks.lean");
-    check_arithmetic(&arithmetic).expect("live arithmetic correspondence");
-    sync_fixture(TARGET, SIX_STATE, &six);
-    sync_fixture(TARGET, ARITHMETIC, &arithmetic);
 }

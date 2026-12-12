@@ -21,12 +21,23 @@ unexpected_cfgs = { level = "warn", check-cfg = [
 
 [package]
 name = "taskmem"
-version = "1.1.0"
+version = "2.0.0"
 edition = "2024"
 rust-version = "1.97.1"
 license = "MIT"
 description = "Local source-preserving, multiscale memory for coding agents"
 readme = "README.md"
+repository = "https://github.com/lucasacoutinho/taskmem"
+homepage = "https://github.com/lucasacoutinho/taskmem"
+keywords = ["memory", "agent", "mcp", "sqlite", "cli"]
+categories = ["command-line-utilities", "database"]
+exclude = [
+    "manuscript/**",
+    "proofs/**",
+    ".github/**",
+    "tear.pins.json",
+    "scripts/check-tear-pins.py",
+]
 
 [lib]
 name = "taskmem"
@@ -45,31 +56,31 @@ default = []
 failpoints = []
 
 [dependencies]
-taskmem-scalar = { path = "crates/taskmem-scalar", version = "=1.1.0" }
-taskmem-core = { path = "crates/taskmem-core", version = "=1.1.0" }
-rmcp = { version = "=3.5.1", default-features = false, features = ["server", "transport-io"] }
-tokio = { version = "=1.54.1", features = ["io-util", "macros", "rt", "sync", "time"] }
-schemars = "=1.2.3"
-thiserror = "=2.0.21"
-hex = "=0.4.3"
-rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled", "backup", "hooks", "limits", "fallible_uint"] }
-clap = { version = "=4.5.53", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
-serde = { version = "=1.0.230", features = ["derive"] }
-serde_json = { version = "=1.0.154", features = ["arbitrary_precision", "float_roundtrip", "raw_value"] }
-sha2 = "=0.10.9"
-blake2b_simd = "=1.0.4"
-crc32c = "=0.6.8"
-num-bigint = "=0.4.6"
-num-rational = "=0.4.2"
-num-traits = "=0.2.19"
-tempfile = "=3.23.0"
-flate2 = { version = "=1.1.5", default-features = false, features = ["rust_backend"] }
+taskmem-scalar = { path = "crates/taskmem-scalar", version = "=2.0.0" }
+taskmem-core = { path = "crates/taskmem-core", version = "=2.0.0" }
+rmcp = { version = "3.5.1", default-features = false, features = ["server", "transport-io"] }
+tokio = { version = "1.54.1", features = ["io-util", "macros", "rt", "sync", "time"] }
+schemars = "1.2.3"
+thiserror = "2.0.21"
+hex = "0.4.3"
+rusqlite = { version = "0.43.0", default-features = false, features = ["bundled", "backup", "hooks", "limits", "fallible_uint"] }
+clap = { version = "4.5.53", default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.154", features = ["arbitrary_precision", "float_roundtrip", "raw_value"] }
+sha2 = "0.10.9"
+blake2b_simd = "1.0.4"
+crc32c = "0.6.8"
+num-bigint = "0.4.6"
+num-rational = "0.4.2"
+num-traits = "0.2.19"
+tempfile = "3.23.0"
+flate2 = { version = "1.1.5", default-features = false, features = ["rust_backend"] }
 
 [target.'cfg(unix)'.dependencies]
-rustix = { version = "=1.1.2", features = ["fs", "process"] }
+rustix = { version = "1.1.2", features = ["fs", "process"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "=0.61.2", features = [
+windows-sys = { version = "0.61.2", features = [
     "Win32_Foundation",
     "Win32_Storage_FileSystem",
     "Win32_Security",

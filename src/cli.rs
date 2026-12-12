@@ -157,9 +157,6 @@ fn run(command: Command, config: StoreConfig) -> StoreResult<Value> {
             }
             theory::run(&family, operation.as_deref().unwrap_or_default(), &args)
         }
-        ExportTheory { directory } => artifacts::export(&directory),
-        BuildRegister => artifacts::build_register(),
-        BuildProfile => artifacts::build_profile(),
         BuildMetric => artifacts::build_metric(),
         Skills { action } => {
             let cwd = std::env::current_dir()?;

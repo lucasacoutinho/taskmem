@@ -1,15 +1,18 @@
 //! Black-box tests for the `taskmem` CLI binary.
 //! Each test runs isolated fresh processes over synthetic records and temporary directories.
 use serde_json::{Value, json};
+#[cfg(unix)]
+use std::path::Path;
 use std::{
     collections::BTreeMap,
     env, fs,
     io::Write,
-    path::{Path, PathBuf},
+    path::PathBuf,
     process::{Command, Output, Stdio},
 };
 use tempfile::TempDir;
 
+#[cfg(unix)]
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
 const BIN: &str = env!("CARGO_BIN_EXE_taskmem");
 const FUTURE: &str = "2100-01-01T02:00:00+02:00";
@@ -535,81 +538,6 @@ fn syntax_and_domain_failures_return_expected_exit_codes() {
 }
 
 #[test]
-fn offline_proof_export_matches_manuscript_and_refuses_overwrite() {
-    let h = Harness::new();
-    let exported = h.json(&["export-theory", "proof"], "");
-    let proof_dir = h.dir().join("proof");
-    assert_eq!(
-        exported,
-        json!({
-            "directory": proof_dir,
-            "lean_toolchain": include_str!("../manuscript/lean-toolchain").trim()
-        })
-    );
-    let manuscript = Path::new(ROOT).join("manuscript");
-    let catalog = h.json(&["theory", "catalog"], "");
-    let mut modules = Vec::new();
-    for entry in fs::read_dir(manuscript.join("TaskMemManuscript")).unwrap() {
-        let path = entry.unwrap().path();
-        if path.extension().is_some_and(|ext| ext == "lean") {
-            let rel = path.strip_prefix(&manuscript).unwrap();
-            assert_eq!(
-                fs::read(proof_dir.join(rel)).unwrap(),
-                fs::read(&path).unwrap(),
-                "{}",
-                rel.display()
-            );
-            modules.push(path.file_stem().unwrap().to_str().unwrap().to_owned());
-        }
-    }
-    modules.sort();
-    assert_eq!(catalog["manuscript_lean_modules"], json!(modules));
-    for rel in [
-        "lakefile.toml",
-        "lake-manifest.json",
-        "lean-toolchain",
-        "CausalMemory.lean",
-        "TaskMemManuscript.lean",
-        "Bounded.lean",
-        "WordPacking.lean",
-        "PaperRefinement.lean",
-        "ProfileBridge.lean",
-        "ScopedMemoryCLI.lean",
-        "scripts/Audit.lean",
-        "scripts/AuditManuscript.lean",
-        "scripts/AuditRefinement.lean",
-        "scripts/check-wsl",
-        "scripts/check_pair_covers.py",
-        "scripts/check_pair_minimum.py",
-        "scripts/check_pair_packing.py",
-        "examples/SixStateTables.lean",
-        "examples/ArithmeticChecks.lean",
-        "examples/FoldedTables.lean",
-    ] {
-        assert_eq!(
-            fs::read(proof_dir.join(rel)).unwrap(),
-            fs::read(manuscript.join(rel)).unwrap(),
-            "{rel}"
-        );
-    }
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        assert_eq!(
-            proof_dir
-                .join("scripts/check-wsl")
-                .metadata()
-                .unwrap()
-                .permissions()
-                .mode()
-                & 0o111,
-            0o111
-        );
-    }
-    h.expect(&["export-theory", "proof"], "", 2);
-}
-
-#[test]
 fn skills_resolve_scopes_and_preserve_edited_files() {
     let h = Harness::new();
     let root = h.dir();
@@ -669,7 +597,7 @@ fn mcp_stdio_initializes_server() {
 
 #[test]
 fn profile_attribution_and_missing_lean_toolchain() {
-    let mut h = Harness::new();
+    let h = Harness::new();
     let direct = [
         "interpret",
         "--repository",
@@ -715,24 +643,6 @@ fn profile_attribution_and_missing_lean_toolchain() {
         "",
     );
     assert_eq!(wake["profile"]["push"], "unspecified");
-
-    h.environment.insert(
-        "PATH".into(),
-        h.root.path().join("no-programs").display().to_string(),
-    );
-    h.environment.insert(
-        "XDG_CACHE_HOME".into(),
-        h.root.path().join("empty-cache").display().to_string(),
-    );
-    for verb in ["build-profile", "build-register"] {
-        let out = h.expect(&[verb], "", 2);
-        assert!(
-            parse_err(&out)["error"]
-                .as_str()
-                .unwrap()
-                .contains("manuscript/lean-toolchain")
-        );
-    }
 }
 
 #[cfg(unix)]

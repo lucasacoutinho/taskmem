@@ -239,12 +239,34 @@ pub(crate) fn matrix(value: &Value, name: &str, maximum: usize) -> StoreResult<V
     Ok(rows)
 }
 
-pub(crate) fn nonnegative(value: &Value, name: &str) -> StoreResult<Q> {
-    let v = rational(value, name)?;
+pub(crate) fn ensure_nonnegative(v: Q, name: &str) -> StoreResult<Q> {
     if v.is_negative() {
         return Err(invalid(format!("{name} must be nonnegative")));
     }
     Ok(v)
+}
+
+pub(crate) fn nonnegative(value: &Value, name: &str) -> StoreResult<Q> {
+    ensure_nonnegative(rational(value, name)?, name)
+}
+
+/// First index of a minimum in a non-empty slice.
+pub(crate) fn first_min<T: Ord>(values: &[T]) -> usize {
+    let mut best = 0;
+    for (i, value) in values.iter().enumerate() {
+        if value < &values[best] {
+            best = i;
+        }
+    }
+    best
+}
+
+/// `base ** exponent` for a reduced fraction (powers of coprime parts stay coprime).
+pub(crate) fn q_power(base: &Q, exponent: usize) -> Q {
+    Q::new_raw(
+        num_traits::pow(base.numer().clone(), exponent),
+        num_traits::pow(base.denom().clone(), exponent),
+    )
 }
 
 // ---------------------------------------------------------------------------

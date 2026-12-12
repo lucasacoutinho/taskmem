@@ -284,10 +284,7 @@ fn fraction(value: &Q) -> StoreResult<Value> {
 
 /// `base ** exponent` for a reduced fraction (powers of coprime parts stay coprime).
 fn power(base: &Q, exponent: u32) -> Q {
-    Q::new_raw(
-        num_traits::pow(base.numer().clone(), exponent as usize),
-        num_traits::pow(base.denom().clone(), exponent as usize),
-    )
+    crate::math::theory::num::q_power(base, exponent as usize)
 }
 
 /// `_bounded_sum(values)`: the reduced running total is checked after every addition.

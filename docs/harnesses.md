@@ -1,4 +1,4 @@
-# TaskMem 1.0.0 host harnesses
+# TaskMem 2.0.0 host harnesses
 
 The harness resolves the repository, database and profile owner for each host. `TASKMEM_DB` selects the database for hook capture and attached-conversation reads. For a checkout under the system temporary directory, `/tmp`, `/var/tmp` or `lcode-evals`, provide an explicit database. Set `TASKMEM_ALLOW_TMP=1` only to opt into writing from those checkouts to the home store.
 

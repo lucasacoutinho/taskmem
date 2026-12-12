@@ -3,6 +3,7 @@ use crate::{
     domain::{StoreError, StoreResult},
     features::digest::sha256_hex,
     service::backup::{publish_dir, sync_dir},
+    storage::io::filesystem::is_symlink_or_reparse,
 };
 use serde_json::{Value, json};
 use std::{
@@ -51,7 +52,7 @@ fn destination(target: &str, scope: &str, project_root: &Path) -> StoreResult<Pa
     for leaf in [dot, "skills", "taskmem"] {
         dest.push(leaf);
         match fs::symlink_metadata(&dest) {
-            Ok(m) if !m.is_dir() || is_link(&m) => {
+            Ok(m) if !m.is_dir() || is_symlink_or_reparse(&m) => {
                 return Err(StoreError::conflict(
                     "skill path contains a link or non-directory",
                 ));
@@ -62,20 +63,10 @@ fn destination(target: &str, scope: &str, project_root: &Path) -> StoreResult<Pa
     }
     Ok(dest)
 }
-fn is_link(m: &fs::Metadata) -> bool {
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        if m.file_attributes() & 0x400 != 0 {
-            return true;
-        }
-    }
-    m.file_type().is_symlink()
-}
 fn owned_file(p: &Path) -> StoreResult<Option<Vec<u8>>> {
     match fs::symlink_metadata(p) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-        Ok(m) if !m.is_file() || is_link(&m) => Ok(None),
+        Ok(m) if !m.is_file() || is_symlink_or_reparse(&m) => Ok(None),
         Err(e) => Err(e.into()),
         Ok(_) => Ok(Some(fs::read(p)?)),
     }
@@ -143,40 +134,128 @@ fn synced_file(p: &Path, bytes: &[u8]) -> StoreResult<()> {
     f.sync_all()?;
     Ok(())
 }
-// All mutators share a stable lock even when the destination directory is removed.
-fn mutation_lock(dest: &Path, dry_run: bool, create_parent: bool) -> StoreResult<Option<File>> {
-    if dry_run {
-        return Ok(None);
+/// Read-only or lock-holding typestate for a skill destination directory.
+/// Filesystem mutations are only available on `SkillTarget<Locked>`.
+struct Unlocked;
+struct Locked {
+    _lock: File,
+}
+
+struct SkillTarget<S> {
+    dest: PathBuf,
+    _state: S,
+}
+
+impl SkillTarget<Unlocked> {
+    fn resolve(target: &str, scope: &str, project_root: &Path) -> StoreResult<Self> {
+        Ok(Self {
+            dest: destination(target, scope, project_root)?,
+            _state: Unlocked,
+        })
     }
-    let parent = dest.parent().unwrap();
-    if create_parent {
-        fs::create_dir_all(parent)?;
-    } else if !parent.try_exists()? {
-        return Ok(None);
+
+    fn state(&self) -> StoreResult<State> {
+        state(&self.dest)
     }
-    let mut options = File::options();
-    options.create(true).truncate(false).read(true).write(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600).custom_flags(
-            (rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32,
-        );
+
+    // All mutators share a stable lock even when the destination directory is removed.
+    fn lock(self, create_parent: bool) -> StoreResult<Option<SkillTarget<Locked>>> {
+        let parent = self.dest.parent().unwrap();
+        if create_parent {
+            fs::create_dir_all(parent)?;
+        } else if !parent.try_exists()? {
+            return Ok(None);
+        }
+        let mut options = File::options();
+        options.create(true).truncate(false).read(true).write(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600).custom_flags(
+                (rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32,
+            );
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            options.custom_flags(
+                windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT,
+            );
+        }
+        let lock = options.open(parent.join(".taskmem-skill.lock"))?;
+        let metadata = lock.metadata()?;
+        if !metadata.is_file() || is_symlink_or_reparse(&metadata) {
+            return Err(StoreError::conflict(
+                "skill lock path is not a regular file",
+            ));
+        }
+        lock.lock()?;
+        Ok(Some(SkillTarget {
+            dest: self.dest,
+            _state: Locked { _lock: lock },
+        }))
     }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt;
-        options.custom_flags(windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT);
+}
+
+impl SkillTarget<Locked> {
+    fn state(&self) -> StoreResult<State> {
+        state(&self.dest)
     }
-    let lock = options.open(parent.join(".taskmem-skill.lock"))?;
-    let metadata = lock.metadata()?;
-    if !metadata.is_file() || is_link(&metadata) {
-        return Err(StoreError::conflict(
-            "skill lock path is not a regular file",
-        ));
+
+    fn upgrade(&self, previous_digest: &str, latest: &Value) -> StoreResult<()> {
+        let mut transition = latest.clone();
+        transition["upgrading_from"] = json!(previous_digest);
+        replace_owned_file(
+            &self.dest,
+            MANIFEST,
+            &serde_json::to_vec_pretty(&transition)?,
+        )?;
+        replace_owned_file(&self.dest, ASSET, SKILL.as_bytes())?;
+        replace_owned_file(&self.dest, MANIFEST, &serde_json::to_vec_pretty(latest)?)?;
+        Ok(())
     }
-    lock.lock()?;
-    Ok(Some(lock))
+
+    /// Returns `true` if a new skill directory was published, or `false` if a peer installed first.
+    fn fresh_install(&self, latest: &Value) -> StoreResult<bool> {
+        let parent = self.dest.parent().unwrap();
+        let stage = tempfile::Builder::new()
+            .prefix(".taskmem-install-")
+            .tempdir_in(parent)?;
+        synced_file(&stage.path().join(ASSET), SKILL.as_bytes())?;
+        synced_file(
+            &stage.path().join(MANIFEST),
+            &serde_json::to_vec_pretty(latest)?,
+        )?;
+        sync_dir(stage.path())?;
+        #[cfg(feature = "failpoints")]
+        crate::platform::failpoints::stop("skill_before_publish")?;
+        match publish_dir(stage.path(), &self.dest) {
+            Err(e)
+                if e.kind() == io::ErrorKind::AlreadyExists
+                    && state(&self.dest)? == State::Installed =>
+            {
+                return Ok(false);
+            }
+            result => result?,
+        }
+        #[cfg(feature = "failpoints")]
+        crate::platform::failpoints::stop("skill_after_publish")?;
+        sync_dir(parent)?;
+        sync_dir(parent.parent().unwrap())?;
+        sync_dir(parent.parent().unwrap().parent().unwrap())?;
+        Ok(true)
+    }
+
+    fn remove(&self) -> StoreResult<()> {
+        fs::remove_file(self.dest.join(ASSET))?;
+        fs::remove_file(self.dest.join(MANIFEST))?;
+        sync_dir(&self.dest)?;
+        if fs::read_dir(&self.dest)?.next().is_none() {
+            fs::remove_dir(&self.dest)?;
+        }
+        sync_dir(self.dest.parent().unwrap())?;
+        Ok(())
+    }
 }
 
 fn replace_owned_file(dest: &Path, name: &str, bytes: &[u8]) -> StoreResult<()> {
@@ -194,98 +273,103 @@ pub fn install(
     project_root: &Path,
     dry_run: bool,
 ) -> StoreResult<Value> {
-    let dest = destination(target, scope, project_root)?;
-    let _lock = mutation_lock(&dest, dry_run, true)?;
-    let current = state(&dest)?;
+    let resolved = SkillTarget::resolve(target, scope, project_root)?;
+    if dry_run {
+        let current = resolved.state()?;
+        if current == State::Conflict {
+            return Err(StoreError::conflict(
+                "skill destination contains unowned or edited files",
+            ));
+        }
+        return Ok(json!({
+            "target": target,
+            "scope": scope,
+            "destination": resolved.dest,
+            "status": current.name(),
+            "changed": current != State::Installed,
+            "dry_run": true
+        }));
+    }
+    let locked = resolved
+        .lock(true)?
+        .expect("create_parent=true always acquires lock");
+    let current = locked.state()?;
     if current == State::Conflict {
         return Err(StoreError::conflict(
             "skill destination contains unowned or edited files",
         ));
     }
-    let changed = current != State::Installed;
-    let parent = dest.parent().unwrap();
     let latest = manifest(&sha256_hex(SKILL.as_bytes()));
-    if let State::Outdated(digest) = &current
-        && !dry_run
-    {
-        let mut transition = latest.clone();
-        transition["upgrading_from"] = json!(digest);
-        replace_owned_file(&dest, MANIFEST, &serde_json::to_vec_pretty(&transition)?)?;
-        replace_owned_file(&dest, ASSET, SKILL.as_bytes())?;
-        replace_owned_file(&dest, MANIFEST, &serde_json::to_vec_pretty(&latest)?)?;
-    } else if current == State::Absent && !dry_run {
-        let stage = tempfile::Builder::new()
-            .prefix(".taskmem-install-")
-            .tempdir_in(parent)?;
-        synced_file(&stage.path().join(ASSET), SKILL.as_bytes())?;
-        synced_file(
-            &stage.path().join(MANIFEST),
-            &serde_json::to_vec_pretty(&latest)?,
-        )?;
-        sync_dir(stage.path())?;
-        #[cfg(feature = "failpoints")]
-        crate::platform::failpoints::stop("skill_before_publish")?;
-        match publish_dir(stage.path(), &dest) {
-            Err(e)
-                if e.kind() == io::ErrorKind::AlreadyExists
-                    && state(&dest)? == State::Installed =>
-            {
-                return Ok(json!({
-                    "target":target,
-                    "scope": scope,
-                    "destination": dest,
-                    "status": "installed",
-                    "changed": false,
-                    "dry_run": false
-                }));
-            }
-            result => result?,
+    let changed = match &current {
+        State::Installed => false,
+        State::Outdated(digest) => {
+            locked.upgrade(digest, &latest)?;
+            true
         }
-        #[cfg(feature = "failpoints")]
-        crate::platform::failpoints::stop("skill_after_publish")?;
-        sync_dir(parent)?;
-        sync_dir(parent.parent().unwrap())?;
-        sync_dir(parent.parent().unwrap().parent().unwrap())?;
-    }
+        State::Absent => locked.fresh_install(&latest)?,
+        State::Conflict => unreachable!("rejected above"),
+    };
     Ok(json!({
-        "target":target,
+        "target": target,
         "scope": scope,
-        "destination": dest,
-        "status": if dry_run{current.name()}else{"installed"},
+        "destination": locked.dest,
+        "status": "installed",
         "changed": changed,
-        "dry_run": dry_run
+        "dry_run": false
     }))
 }
+
 pub fn uninstall(
     target: &str,
     scope: &str,
     project_root: &Path,
     dry_run: bool,
 ) -> StoreResult<Value> {
-    let dest = destination(target, scope, project_root)?;
-    let _lock = mutation_lock(&dest, dry_run, false)?;
-    let current = state(&dest)?;
+    let resolved = SkillTarget::resolve(target, scope, project_root)?;
+    if dry_run {
+        let current = resolved.state()?;
+        if current == State::Conflict {
+            return Err(StoreError::conflict(
+                "installed skill was edited or ownership cannot be verified",
+            ));
+        }
+        return Ok(json!({
+            "target": target,
+            "scope": scope,
+            "destination": resolved.dest,
+            "status": current.name(),
+            "changed": current != State::Absent,
+            "dry_run": true
+        }));
+    }
+    let dest = resolved.dest.clone();
+    let Some(locked) = resolved.lock(false)? else {
+        return Ok(json!({
+            "target": target,
+            "scope": scope,
+            "destination": dest,
+            "status": "absent",
+            "changed": false,
+            "dry_run": false
+        }));
+    };
+    let current = locked.state()?;
     if current == State::Conflict {
         return Err(StoreError::conflict(
             "installed skill was edited or ownership cannot be verified",
         ));
     }
-    if current != State::Absent && !dry_run {
-        fs::remove_file(dest.join(ASSET))?;
-        fs::remove_file(dest.join(MANIFEST))?;
-        sync_dir(&dest)?;
-        if fs::read_dir(&dest)?.next().is_none() {
-            fs::remove_dir(&dest)?
-        }
-        sync_dir(dest.parent().unwrap())?;
+    let changed = current != State::Absent;
+    if changed {
+        locked.remove()?;
     }
     Ok(json!({
-        "target":target,
+        "target": target,
         "scope": scope,
-        "destination": dest,
-        "status": if dry_run{current.name()}else{"absent"},
-        "changed": current!=State::Absent,
-        "dry_run": dry_run
+        "destination": locked.dest,
+        "status": "absent",
+        "changed": changed,
+        "dry_run": false
     }))
 }
 

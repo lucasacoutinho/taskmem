@@ -1,10 +1,14 @@
 [package]
 name = "taskmem-scalar"
-version = "1.1.0"
+version = "2.0.0"
 edition = "2024"
 rust-version = "1.97.1"
 license = "MIT"
 description = "Zero-dependency scalar decision kernels for TaskMem, formally verified with Anneal"
+repository = "https://github.com/lucasacoutinho/taskmem"
+homepage = "https://github.com/lucasacoutinho/taskmem"
+keywords = ["memory", "agent", "formal-verification", "anneal"]
+categories = ["algorithms", "no-std"]
 
 [lints]
 workspace = true

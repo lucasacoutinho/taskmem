@@ -558,10 +558,7 @@ fn dead_index(name: &str, live: &HashSet<String>, prefix: Option<&str>) -> bool 
                 .and_then(|n| n.split_once('.'))
                 .is_some_and(|(version, digest)| {
                     version.parse::<u64>().is_ok()
-                        && digest.len() == 64
-                        && digest
-                            .bytes()
-                            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+                        && crate::features::digest::is_lower_hex(digest, 64)
                 });
     }
     !live.contains(name) && (name.ends_with(".tmidx") || name.ends_with(".tmp"))

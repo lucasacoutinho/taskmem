@@ -88,11 +88,7 @@ fn rational(value: &Value, name: &str) -> StoreResult<Q> {
 }
 
 fn nonnegative(value: &Value, name: &str) -> StoreResult<Q> {
-    let result = rational(value, name)?;
-    if result.is_negative() {
-        return Err(invalid(format!("{name} must be nonnegative")));
-    }
-    Ok(result)
+    num::ensure_nonnegative(rational(value, name)?, name)
 }
 
 fn vector(value: &Value, name: &str, maximum: usize) -> StoreResult<Vec<Q>> {
@@ -153,13 +149,7 @@ fn risks(losses: &[Vec<Q>], weights: &[Q]) -> Vec<Q> {
 
 /// First index of a minimum (`min(range(n), key=...)`).
 fn argmin(values: &[Q]) -> usize {
-    let mut best = 0;
-    for (i, v) in values.iter().enumerate() {
-        if v < &values[best] {
-            best = i;
-        }
-    }
-    best
+    num::first_min(values)
 }
 
 fn to_float(value: &Q, message: &str) -> StoreResult<f64> {

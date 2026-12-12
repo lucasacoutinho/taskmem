@@ -1,0 +1,233 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag (for example v2.0.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate release tag and workspace
+    runs-on: ubuntu-latest
+    env:
+      RUSTUP_TOOLCHAIN: 1.97.1
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - name: Verify tag matches crate versions
+        id: meta
+        shell: python {0}
+        run: |
+          import os, re, tomllib
+          from pathlib import Path
+
+          raw_ref = os.environ.get("INPUT_TAG") or os.environ["GITHUB_REF_NAME"]
+          if not re.fullmatch(r"v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?", raw_ref):
+              raise SystemExit(f"invalid release tag: {raw_ref}")
+          version = raw_ref[1:]
+          for manifest in (
+              "Cargo.toml",
+              "crates/taskmem-scalar/Cargo.toml",
+              "crates/taskmem-core/Cargo.toml",
+          ):
+              pkg = tomllib.loads(Path(manifest).read_text(encoding="utf-8"))["package"]
+              if pkg["version"] != version:
+                  raise SystemExit(
+                      f"{manifest} has version {pkg['version']}, expected {version} for tag {raw_ref}"
+                  )
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(f"tag={raw_ref}\n")
+              fh.write(f"version={version}\n")
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+      - run: rustup toolchain install 1.97.1 --profile minimal --component rustfmt --component clippy
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace --exclude taskmem-ephyra
+      - run: cargo package --workspace --exclude taskmem-ephyra --exclude taskmem-tear-host --locked
+
+  build:
+    name: Build ${{ matrix.target }}
+    needs: validate
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            archive: tar.gz
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            archive: tar.gz
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            archive: zip
+    env:
+      RUSTUP_TOOLCHAIN: 1.97.1
+      VERSION: ${{ needs.validate.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.validate.outputs.tag }}
+      - run: rustup toolchain install 1.97.1 --profile minimal --target ${{ matrix.target }}
+      - run: cargo build --locked --release --target ${{ matrix.target }} --bins
+      - name: Package Unix archive
+        if: matrix.archive == 'tar.gz'
+        shell: bash
+        run: |
+          set -euo pipefail
+          stem="taskmem-${VERSION}-${{ matrix.target }}"
+          mkdir -p "dist/${stem}"
+          cp "target/${{ matrix.target }}/release/taskmem" "dist/${stem}/"
+          cp "target/${{ matrix.target }}/release/taskmem-harness" "dist/${stem}/"
+          cp LICENSE README.md "dist/${stem}/"
+          tar -C dist -czf "dist/${stem}.tar.gz" "${stem}"
+          rm -rf "dist/${stem}"
+      - name: Package Windows archive
+        if: matrix.archive == 'zip'
+        shell: pwsh
+        run: |
+          $stem = "taskmem-$env:VERSION-${{ matrix.target }}"
+          $dir = Join-Path dist $stem
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          Copy-Item "target/${{ matrix.target }}/release/taskmem.exe" $dir
+          Copy-Item "target/${{ matrix.target }}/release/taskmem-harness.exe" $dir
+          Copy-Item LICENSE, README.md $dir
+          Compress-Archive -Path $dir -DestinationPath "dist/$stem.zip" -Force
+          Remove-Item -Recurse -Force $dir
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-${{ matrix.target }}
+          path: dist/taskmem-*
+
+  publish-github-release:
+    name: Publish GitHub Release
+    needs: [validate, build]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.validate.outputs.tag }}
+      VERSION: ${{ needs.validate.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.validate.outputs.tag }}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Generate SHA256SUMS.txt
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release-assets
+          LC_ALL=C sha256sum taskmem-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - name: Extract release notes
+        shell: python {0}
+        run: |
+          import os, re
+          from pathlib import Path
+
+          version = os.environ["VERSION"]
+          changelog = Path("CHANGELOG.md").read_text(encoding="utf-8")
+          pattern = rf"^## \[?{re.escape(version)}\]?[^\n]*\n(.*?)(?=^## |\Z)"
+          m = re.search(pattern, changelog, flags=re.MULTILINE | re.DOTALL)
+          body = m.group(1).strip() if m else f"TaskMem {version}."
+          Path("release-notes.md").write_text(body + "\n", encoding="utf-8")
+      - name: Create or update GitHub Release
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            gh release create "$TAG" release-assets/* \
+              --title "TaskMem ${VERSION}" \
+              --notes-file release-notes.md
+          fi
+
+  publish-crates-io:
+    name: Publish crates to crates.io
+    needs: [validate, publish-github-release]
+    runs-on: ubuntu-latest
+    env:
+      RUSTUP_TOOLCHAIN: 1.97.1
+      CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+      VERSION: ${{ needs.validate.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.validate.outputs.tag }}
+      - run: rustup toolchain install 1.97.1 --profile minimal
+      - name: Publish taskmem-scalar, taskmem-core, and taskmem in order
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${CARGO_REGISTRY_TOKEN:-}" ]; then
+            echo "::error::CARGO_REGISTRY_TOKEN secret is not configured"
+            exit 1
+          fi
+
+          crate_live() {
+            local name="$1"
+            local code
+            code=$(curl -s -o /dev/null -w "%{http_code}" -A "taskmem-release-workflow" \
+              "https://crates.io/api/v1/crates/${name}/${VERSION}")
+            [ "$code" = "200" ]
+          }
+
+          wait_for_crate() {
+            local name="$1"
+            for i in $(seq 1 30); do
+              if crate_live "$name"; then
+                echo "${name} ${VERSION} is live on crates.io"
+                return 0
+              fi
+              echo "Waiting for ${name} ${VERSION} to appear on crates.io (${i}/30)..."
+              sleep 10
+            done
+            echo "::error::Timed out waiting for ${name} ${VERSION} on crates.io"
+            exit 1
+          }
+
+          publish_one() {
+            local name="$1"
+            if crate_live "$name"; then
+              echo "${name} ${VERSION} is already published on crates.io; skipping."
+              return 0
+            fi
+            for attempt in 1 2 3 4; do
+              if cargo publish --locked -p "$name"; then
+                wait_for_crate "$name"
+                return 0
+              fi
+              if [ "$attempt" -eq 4 ]; then
+                return 1
+              fi
+              echo "Publish attempt ${attempt} for ${name} failed (index may still be syncing); retrying in 15s..."
+              sleep 15
+            done
+          }
+
+          publish_one taskmem-scalar
+          publish_one taskmem-core
+          publish_one taskmem
