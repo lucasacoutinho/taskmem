@@ -10,8 +10,13 @@ use std::{
     process::ExitCode,
 };
 
+fn help_text() -> &'static str {
+    static TEXT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    TEXT.get_or_init(|| include_str!("help.txt").replace("\r\n", "\n"))
+}
+
 fn help(name: &str) -> Option<&'static str> {
-    include_str!("help.txt").split("@@ ").find_map(|section| {
+    help_text().split("@@ ").find_map(|section| {
         let (key, body) = section.split_once('\n')?;
         (key == name).then(|| {
             body.strip_suffix("\n\n")

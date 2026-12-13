@@ -1,13 +1,11 @@
 //! Black-box tests for the `taskmem` CLI binary.
 //! Each test runs isolated fresh processes over synthetic records and temporary directories.
 use serde_json::{Value, json};
-#[cfg(unix)]
-use std::path::Path;
 use std::{
     collections::BTreeMap,
     env, fs,
     io::Write,
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Command, Output, Stdio},
 };
 use tempfile::TempDir;
@@ -425,6 +423,7 @@ fn global_defaults_environment_and_initialization() {
         .env_remove("TASKMEM_NAMESPACE")
         .env_remove("TASKMEM_PROFILE_OWNER")
         .env("HOME", h.dir())
+        .env("USERPROFILE", h.dir())
         .arg("init")
         .output()
         .unwrap();
@@ -432,8 +431,12 @@ fn global_defaults_environment_and_initialization() {
     let v = parse(&out);
     assert_eq!(v["namespace"], "default");
     assert_eq!(
-        v["db"],
-        h.dir().join(".taskmem/memory.sqlite3").to_str().unwrap()
+        Path::new(v["db"].as_str().unwrap()).canonicalize().unwrap(),
+        h.dir()
+            .join(".taskmem")
+            .join("memory.sqlite3")
+            .canonicalize()
+            .unwrap()
     );
 
     h.expect(&["--no-create", "--db", "missing.db", "stats"], "", 1);
@@ -550,11 +553,17 @@ fn skills_resolve_scopes_and_preserve_edited_files() {
         ("project", "agents", "codex", &root, ".agents"),
         ("user", "claude", "claude", &home, ".claude"),
     ] {
-        let dest = base.join(dot).join("skills/taskmem");
+        let dest = base
+            .canonicalize()
+            .unwrap()
+            .join(dot)
+            .join("skills")
+            .join("taskmem");
         let run = |verb, target, dry| {
             let mut cmd = h.command();
             cmd.current_dir(&child)
                 .env("HOME", &home)
+                .env("USERPROFILE", &home)
                 .args(["skills", verb, "--target", target, "--scope", scope]);
             if dry {
                 cmd.arg("--dry-run");
@@ -809,7 +818,12 @@ fn backup_and_restore_round_trip() {
         ],
         "",
     );
-    assert_eq!(restored["directory"], json!(restore_dir));
+    assert_eq!(
+        Path::new(restored["directory"].as_str().unwrap())
+            .canonicalize()
+            .unwrap(),
+        restore_dir.canonicalize().unwrap()
+    );
     let restored_db = restore_dir.join("taskmem.sqlite3");
     let fact = h.json(
         &["--db", restored_db.to_str().unwrap(), "read-fact", "color"],

@@ -2,8 +2,9 @@
 
 ## 2.0.1 (12 December 2026)
 
+- Windows CLI help and diagnostics: normalize CRLF line endings when reading embedded `src/cli/help.txt`, so `--help` and syntax diagnostics work identically on Windows checkouts with `autocrlf=true`.
 - Windows concurrent read-count marker cleanup: treat Windows `ERROR_ACCESS_DENIED` (`DELETE_PENDING`) alongside `NotFound` when racing concurrent `.live`, `.pending`, and `.request` marker removal in `src/service/read_counts.rs`.
-- Harness test portability: forward `TMPDIR` in `tests/rust_harness.rs` so child processes agree with `tempfile::tempdir()` on `std::env::temp_dir()` when `TMPDIR` points outside `/tmp` (including hosted macOS runners).
+- Cross-platform test portability: forward `TMPDIR` in `tests/rust_harness.rs`, set `USERPROFILE` and compare canonical paths in `tests/rust_cli.rs`, and widen the recovery watchdog in `tests/recovery/driver.rs` for busy-timeout contention on loaded macOS runners.
 
 ## 2.0.0 (12 December 2026)
 

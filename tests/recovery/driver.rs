@@ -19,7 +19,7 @@ pub const SPEC: &str = r#"{"family":"full","rho":"1/4","epsilon":"13/32","horizo
 pub const G1: &[&str] = &["model-advance", "port", "0", "1"];
 #[cfg(all(unix, feature = "failpoints"))]
 pub const G2: &[&str] = &["model-advance", "port", "1", "0"];
-pub const WAIT: Duration = Duration::from_secs(25);
+pub const WAIT: Duration = Duration::from_secs(60);
 
 struct Artifact {
     path: PathBuf,
