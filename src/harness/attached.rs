@@ -32,7 +32,7 @@ pub const DEFAULT_MAX_BYTES: u64 = 128 * 1024 * 1024;
 pub const EXPORT_TIMEOUT: Duration = Duration::from_secs(60);
 /// Deadline for the `lcode threads --json` listing.
 pub const LIST_TIMEOUT: Duration = Duration::from_secs(30);
-const GIT_TIMEOUT: Duration = Duration::from_secs(3);
+const GIT_TIMEOUT: Duration = Duration::from_secs(15);
 const EXPORT_FORMAT: &str = "lcode-messages-v1";
 /// Shortest final reply the reply pass saves, in characters.
 pub const HANDOFF_MIN: usize = 200;

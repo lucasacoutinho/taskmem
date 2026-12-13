@@ -4,6 +4,7 @@
 
 - Windows CLI help and diagnostics: normalize CRLF line endings when reading embedded `src/cli/help.txt`, so `--help` and syntax diagnostics work identically on Windows checkouts with `autocrlf=true`.
 - Windows concurrent read-count marker cleanup: treat Windows `ERROR_ACCESS_DENIED` (`DELETE_PENDING`) alongside `NotFound` when racing concurrent `.live`, `.pending`, and `.request` marker removal in `src/service/read_counts.rs`.
+- Harness Git root detection timeout: raised `GIT_TIMEOUT` in `src/harness/attached.rs` from 3s to 15s so cold or contended `git rev-parse` invocations (such as macOS `xcrun` shims under parallel load) do not fall back to outside-checkout mode.
 - Cross-platform test portability: forward `TMPDIR` in `tests/rust_harness.rs`, set `USERPROFILE` and compare canonical paths in `tests/rust_cli.rs`, force UTF-8 stdout for Python Unicode oracle checks in `tests/rust_features_metric.rs`, and widen the recovery watchdog in `tests/recovery/driver.rs` for busy-timeout contention on loaded macOS runners.
 
 ## 2.0.0 (12 December 2026)
