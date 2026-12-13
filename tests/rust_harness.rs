@@ -934,6 +934,33 @@ fn mcp_in_a_checkout_binds_its_repository() {
         &[json!({"jsonrpc":"2.0","id":1,"method":"tools/list"})],
     );
     assert_eq!(tool_names(&full[1]).len(), 24);
+    let coord = mcp_session(
+        &w,
+        &w.repo,
+        &["--tools", "core,coordination"],
+        &[json!({"jsonrpc":"2.0","id":1,"method":"tools/list"})],
+    );
+    assert_eq!(tool_names(&coord[1]).len(), 14);
+    assert!(
+        coord[0]["result"]["capabilities"]["extensions"]["io.modelcontextprotocol/events"]
+            .is_object(),
+        "{}",
+        coord[0]
+    );
+    let outside_coord = mcp_session(
+        &w,
+        &w.outside,
+        &["--tools", "core,coordination"],
+        &[json!({"jsonrpc":"2.0","id":1,"method":"tools/list"})],
+    );
+    assert_eq!(tool_names(&outside_coord[1]), ["profile"]);
+    assert!(
+        outside_coord[0]["result"]["capabilities"]
+            .get("extensions")
+            .is_none(),
+        "{}",
+        outside_coord[0]
+    );
 }
 
 // ---------------------------------------------------------------------------------------------

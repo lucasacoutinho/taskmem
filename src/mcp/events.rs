@@ -171,14 +171,22 @@ pub(super) fn parse(params: Option<Value>) -> Result<Subscription, ErrorData> {
         if arguments.keys.len() > MAX_KEYS {
             return Err(invalid(format!("keys accepts at most {MAX_KEYS} entries")));
         }
+        for key in &arguments.keys {
+            crate::domain::evidence::validate_key(key).map_err(|e| invalid(e.to_string()))?;
+        }
         (vec!["fact".to_owned()], arguments.keys)
     } else {
         if !arguments.keys.is_empty() {
             return Err(invalid("keys applies only to fact events"));
         }
-        let mut kinds = arguments.kinds;
-        if kinds.iter().any(|k| !NOTE_KINDS.contains(&k.as_str())) {
-            return Err(invalid("kinds must name note kinds other than fact"));
+        let mut kinds = Vec::new();
+        for kind in arguments.kinds {
+            if !NOTE_KINDS.contains(&kind.as_str()) {
+                return Err(invalid("kinds must name note kinds other than fact"));
+            }
+            if !kinds.contains(&kind) {
+                kinds.push(kind);
+            }
         }
         if kinds.is_empty() {
             kinds = NOTE_KINDS.map(str::to_owned).to_vec();

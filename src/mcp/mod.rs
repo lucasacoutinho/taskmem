@@ -39,6 +39,43 @@ pub enum ToolMode {
     Full,
 }
 
+/// The `mcp --tools` value: a frozen tool mode plus the optional coordination tools.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct ToolSelection {
+    pub mode: ToolMode,
+    pub coordination: bool,
+}
+
+impl ToolSelection {
+    pub fn parse(s: &str) -> Result<Self, String> {
+        let mut mode = None;
+        let mut coordination = false;
+        for part in s.split(',').map(str::trim) {
+            let next = match part {
+                "core" => ToolMode::Core,
+                "full" => ToolMode::Full,
+                "coordination" if !coordination => {
+                    coordination = true;
+                    continue;
+                }
+                "coordination" => return Err("coordination is listed more than once".into()),
+                _ => {
+                    return Err(format!(
+                        "invalid tool set '{part}'; use core, full and/or coordination"
+                    ));
+                }
+            };
+            if mode.replace(next).is_some() {
+                return Err("choose one of core or full".into());
+            }
+        }
+        Ok(Self {
+            mode: mode.unwrap_or_default(),
+            coordination,
+        })
+    }
+}
+
 /// Startup options for the stdio server.
 #[derive(Debug, Clone)]
 pub struct ServeOptions {
@@ -162,10 +199,11 @@ impl Server {
             .try_acquire_owned()
             .map_err(|_| events::exhausted(MAX_STREAMS))?;
         let meta = json!({ events::SUBSCRIPTION_ID: context.id });
-        let opened = self
-            .read_events(subscription.clone(), subscription.cursor)
-            .await
-            .map_err(store_error)?;
+        let opened = tokio::select! {
+            biased;
+            _ = context.ct.cancelled() => return Ok(CustomResult(json!({"resultType": "complete"}))),
+            page = self.read_events(subscription.clone(), subscription.cursor) => page.map_err(store_error)?,
+        };
         let mut cursor = match subscription.cursor {
             Some(cursor) if !opened.truncated => cursor,
             _ => opened.cursor,
@@ -201,7 +239,12 @@ impl Server {
             tokio::pin!(notified);
             notified.as_mut().enable();
             let mut more = false;
-            let delivered = match self.read_events(subscription.clone(), Some(cursor)).await {
+            let page = tokio::select! {
+                biased;
+                _ = context.ct.cancelled() => break,
+                page = self.read_events(subscription.clone(), Some(cursor)) => page,
+            };
+            let delivered = match page {
                 Ok(page) => {
                     more = page.has_more;
                     let mut sent = Ok(());

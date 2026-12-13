@@ -93,12 +93,9 @@ fn route(raw: &[OsString]) -> Outcome {
         ["lcode-replies"] => lcode_replies(&paths, None),
         ["lcode-replies", "off"] => lcode_replies_off(&paths),
         ["lcode-replies", _] => lcode_replies(&paths, Some(Path::new(&raw[1]))),
-        ["mcp"] => mcp(&paths, crate::mcp::ToolMode::Core),
-        ["mcp", "--tools", mode] => {
-            use clap::ValueEnum;
-            mcp(&paths, crate::mcp::ToolMode::from_str(mode, false)?)
-        }
-        ["mcp", ..] => exit("usage: taskmem-harness mcp [--tools core|full]"),
+        ["mcp"] => mcp(&paths, crate::mcp::ToolSelection::default()),
+        ["mcp", "--tools", mode] => mcp(&paths, crate::mcp::ToolSelection::parse(mode)?),
+        ["mcp", ..] => exit("usage: taskmem-harness mcp [--tools core|full[,coordination]]"),
         [verb, rest @ ..] if *verb == "install" || *verb == "uninstall" => {
             let report = install::run(*verb == "install", rest, &paths.home)?;
             println!("{}", report.pretty());
@@ -358,7 +355,7 @@ fn lcode_replies_off(paths: &Paths) -> Outcome {
 }
 
 /// Outside a Git checkout the server offers only `profile`, in the "unbound" namespace.
-fn mcp(paths: &Paths, tools: crate::mcp::ToolMode) -> Outcome {
+fn mcp(paths: &Paths, tools: crate::mcp::ToolSelection) -> Outcome {
     let root = cwd_root(paths)?;
     let (repository, _) = repository_settings(&paths.home, root.as_deref())?;
     if let Some(root) = &root {
@@ -370,7 +367,8 @@ fn mcp(paths: &Paths, tools: crate::mcp::ToolMode) -> Outcome {
     let mut config = StoreConfig::new(&paths.db, ns);
     config.profile_owner = Some(OWNER.to_owned());
     let options = crate::mcp::ServeOptions {
-        tools,
+        tools: tools.mode,
+        coordination: tools.coordination,
         repository,
         profile_only: root.is_none(),
         ..Default::default()

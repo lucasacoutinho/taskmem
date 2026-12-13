@@ -204,6 +204,7 @@ pub fn acquire(
     validate_holder(holder)?;
     let metadata = metadata_text(metadata)?;
     let expires = deadline(now_ms, ttl_ms)
+        .and_then(|t| i64::try_from(t).ok())
         .ok_or_else(|| StoreError::invalid("lease deadline out of range"))?;
     let tx = crate::storage::io::sqlite::writer(conn)?;
     let prior = row(&tx, ns, scope)?;
@@ -253,7 +254,7 @@ pub fn acquire(
         ON CONFLICT(namespace_id, scope) DO UPDATE SET holder=excluded.holder, epoch=excluded.epoch,
         acquired_at_ms=excluded.acquired_at_ms, expires_at_ms=excluded.expires_at_ms,
         metadata=excluded.metadata",
-        params![ns, scope, holder, signed(epoch)?, acquired_at, signed(expires)?, metadata],
+        params![ns, scope, holder, signed(epoch)?, acquired_at, expires, metadata],
     )?;
     let lease = current(&tx, ns, scope, now_ms)?
         .ok_or_else(|| StoreError::internal("granted lease is missing"))?;
@@ -293,6 +294,7 @@ pub fn renew(
     validate_scope(scope)?;
     validate_holder(holder)?;
     let expires = deadline(now_ms, ttl_ms)
+        .and_then(|t| i64::try_from(t).ok())
         .ok_or_else(|| StoreError::invalid("lease deadline out of range"))?;
     let tx = crate::storage::io::sqlite::writer(conn)?;
     let slot = row(&tx, ns, scope)?.map_or(Ok(LeaseSlot::Vacant), |r| r.slot(holder))?;
@@ -318,7 +320,7 @@ pub fn renew(
     tx.execute(
         "UPDATE coordination_leases SET expires_at_ms=?
         WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND scope=?",
-        params![signed(expires)?, ns, scope],
+        params![expires, ns, scope],
     )?;
     let lease = current(&tx, ns, scope, now_ms)?
         .ok_or_else(|| StoreError::internal("renewed lease is missing"))?;

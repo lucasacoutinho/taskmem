@@ -227,6 +227,12 @@ fn normalize(name: &str, schema: &Value, value: &mut Value) -> StoreResult<()> {
     {
         *value = decoded;
     }
+    let nullable = schema["anyOf"]
+        .as_array()
+        .is_some_and(|variants| variants.iter().any(|v| v["type"] == "null"));
+    if nullable && value.is_null() {
+        return Ok(());
+    }
     let ty = schema["type"]
         .as_str()
         .or_else(|| schema["anyOf"][0]["type"].as_str());

@@ -637,7 +637,7 @@ fn dispatch(args: Cli) -> StoreResult<()> {
         config.mode = OpenMode::ReadWriteExisting;
     }
     if let Command::Mcp {
-        tools: args::ToolSelection { mode, coordination },
+        tools: crate::mcp::ToolSelection { mode, coordination },
         register_promotion,
         max_frame_bytes,
     } = args.command

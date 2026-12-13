@@ -393,6 +393,15 @@ fn leases_stay_out_of_evidence_and_upgrade_lazily() {
     );
     drop(r);
     drop(s);
+    // A read-only handle can query changes and lease status without upgrading or failing.
+    let mut ro = Store::open_read_only(&db, "coord").unwrap();
+    assert_eq!(
+        ro.lease_status(None, None, true).unwrap()["leases"][0]["epoch"],
+        1
+    );
+    assert_eq!(ro.changes(&query(-1, 5), true).unwrap()["head_seq"], 0);
+    assert!(ro.lease_acquire("p", "a", 10.0, None).is_err());
+    drop(ro);
     // The upgraded file reopens, and purge removes its leases.
     let s = Store::open(StoreConfig::new(&db, "coord")).unwrap();
     assert_eq!(

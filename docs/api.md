@@ -201,7 +201,7 @@ for instruction and permission purposes.
 
 ## Live coordination
 
-Live coordination is opt-in. Start the server with `taskmem mcp --tools core,coordination` or `--tools full,coordination`. The default catalog and its schemas in `assets/mcp-catalog.json` do not change. The opt-in adds the schemas in `assets/mcp-coordination.json`: six tools, three optional `fact` preconditions, and the `io.modelcontextprotocol/events` extension. The CLI exposes the same operations as `fact --expected-seq/--expected-revision/--if-absent`, `changes` and `lease`.
+Live coordination is opt-in. Start the server with `taskmem mcp --tools core,coordination` or `--tools full,coordination` (or pass the same `--tools` flag to `taskmem-harness mcp`). The default catalog and its schemas in `assets/mcp-catalog.json` do not change. The opt-in adds the schemas in `assets/mcp-coordination.json`: six tools, three optional `fact` preconditions, and the `io.modelcontextprotocol/events` extension. The CLI exposes the same operations as `fact --expected-seq/--expected-revision/--if-absent`, `changes` and `lease`.
 
 ### Conditional facts
 

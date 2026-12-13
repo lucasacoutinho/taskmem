@@ -1,45 +1,10 @@
 use super::input::{
     CliInteger, budget_chars, event_time, max_reads, positive, revision, seed, sequence,
 };
+use crate::mcp::ToolSelection;
 use crate::service::RegisterPromotionMode;
 use clap::{Args, Parser, Subcommand};
 use std::path::PathBuf;
-
-/// The `mcp --tools` value: a frozen tool mode plus the optional coordination tools.
-#[derive(Debug, Clone, Copy)]
-pub(super) struct ToolSelection {
-    pub mode: crate::mcp::ToolMode,
-    pub coordination: bool,
-}
-
-fn tool_selection(s: &str) -> Result<ToolSelection, String> {
-    use crate::mcp::ToolMode;
-    let mut mode = None;
-    let mut coordination = false;
-    for part in s.split(',').map(str::trim) {
-        let next = match part {
-            "core" => ToolMode::Core,
-            "full" => ToolMode::Full,
-            "coordination" if !coordination => {
-                coordination = true;
-                continue;
-            }
-            "coordination" => return Err("coordination is listed more than once".into()),
-            _ => {
-                return Err(format!(
-                    "invalid tool set '{part}'; use core, full and/or coordination"
-                ));
-            }
-        };
-        if mode.replace(next).is_some() {
-            return Err("choose one of core or full".into());
-        }
-    }
-    Ok(ToolSelection {
-        mode: mode.unwrap_or_default(),
-        coordination,
-    })
-}
 
 #[derive(Parser)]
 #[command(
@@ -482,7 +447,7 @@ pub(super) enum Command {
     Mcp {
         /// Tools to advertise and accept: core or full, optionally with coordination
         /// (for example core,coordination). coordination alone implies core.
-        #[arg(long, default_value = "core", value_parser = tool_selection)]
+        #[arg(long, default_value = "core", value_parser = ToolSelection::parse)]
         tools: ToolSelection,
         #[arg(long, default_value="auto",value_parser=RegisterPromotionMode::parse)]
         register_promotion: RegisterPromotionMode,

@@ -1475,9 +1475,10 @@ fn coordination_tools_preconditions_and_leases() {
     assert!(dropped["handoff"]["event"].get("text").is_none());
     let regranted = success(s.call(
         "lease_acquire",
-        json!({"scope":"task/1","holder":"agent-b","ttl_secs":60}),
+        json!({"scope":"task/1","holder":"agent-b","ttl_secs":60,"metadata":null}),
     ));
     assert_eq!(regranted["lease"]["epoch"], 2);
+    assert_eq!(regranted["lease"]["metadata"], Value::Null);
 
     let changes = success(s.call("changes", json!({"since_seq":0,"pointers_only":true})));
     let seqs: Vec<_> = changes["changes"]
@@ -1591,12 +1592,27 @@ fn events_extension_polls_and_streams_admitted_sources() {
             -32602,
         ),
         (
+            json!({"name":"taskmem.fact.admitted","arguments":{"keys":[""]},"cursor":null}),
+            -32602,
+        ),
+        (
             json!({"name":"taskmem.fact.admitted","maxEvents":0}),
             -32602,
         ),
     ] {
         assert_eq!(s.rpc("events/poll", params)["error"]["code"], code);
     }
+    // Repeated valid note kinds deduplicate before querying changes.
+    let dedup = s.rpc(
+        "events/poll",
+        json!({
+            "name": "taskmem.note.admitted",
+            "arguments": {"kinds": ["decision", "decision", "decision", "decision", "decision", "decision", "decision", "decision", "decision"]},
+            "cursor": "-1"
+        }),
+    )["result"]
+        .clone();
+    assert_eq!(dedup["events"].as_array().unwrap().len(), 1, "{dedup}");
 
     // Push: active, then each admitted fact, then heartbeats until the client cancels.
     let stream = 9_000;
