@@ -5,7 +5,7 @@
 set -eu
 
 REPO="lucasacoutinho/taskmem"
-VERSION="${TASKMEM_VERSION:-2.0.0}"
+VERSION="${TASKMEM_VERSION:-2.0.1}"
 PREFIX="${TASKMEM_PREFIX:-${XDG_DATA_HOME:-$HOME/.local/share}/taskmem}"
 BIN_LINK_DIR="${TASKMEM_BIN_DIR:-$HOME/.local/bin}"
 

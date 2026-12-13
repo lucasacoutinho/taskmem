@@ -21,7 +21,7 @@ unexpected_cfgs = { level = "warn", check-cfg = [
 
 [package]
 name = "taskmem"
-version = "2.0.0"
+version = "2.0.1"
 edition = "2024"
 rust-version = "1.97.1"
 license = "MIT"
@@ -56,8 +56,8 @@ default = []
 failpoints = []
 
 [dependencies]
-taskmem-scalar = { path = "crates/taskmem-scalar", version = "=2.0.0" }
-taskmem-core = { path = "crates/taskmem-core", version = "=2.0.0" }
+taskmem-scalar = { path = "crates/taskmem-scalar", version = "=2.0.1" }
+taskmem-core = { path = "crates/taskmem-core", version = "=2.0.1" }
 rmcp = { version = "3.5.1", default-features = false, features = ["server", "transport-io"] }
 tokio = { version = "1.54.1", features = ["io-util", "macros", "rt", "sync", "time"] }
 schemars = "1.2.3"

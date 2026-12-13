@@ -1,5 +1,10 @@
 # Changes
 
+## 2.0.1 (12 December 2026)
+
+- Windows concurrent read-count marker cleanup: treat Windows `ERROR_ACCESS_DENIED` (`DELETE_PENDING`) alongside `NotFound` when racing concurrent `.live`, `.pending`, and `.request` marker removal in `src/service/read_counts.rs`.
+- Harness test portability: forward `TMPDIR` in `tests/rust_harness.rs` so child processes agree with `tempfile::tempdir()` on `std::env::temp_dir()` when `TMPDIR` points outside `/tmp` (including hosted macOS runners).
+
 ## 2.0.0 (12 December 2026)
 
 - Breaking: removed the standalone `manuscript/` Lean 4 proof project and the legacy `export-theory`, `build-register`, and `build-profile` CLI commands. Rust executes every register, profile, and finite-theory kernel natively. Formal verification now lives in the four-layer Rust stack: Google Anneal (`crates/taskmem-scalar`, `proofs/anneal`), Verus (`crates/taskmem-core`), Ephyra (`crates/taskmem-ephyra`), and Tear (`crates/taskmem-tear-host`). The paper PDF and LaTeX source remain under `manuscript/paper/`.

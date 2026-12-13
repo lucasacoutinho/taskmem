@@ -107,6 +107,11 @@ impl World {
             .env("TASKMEM_ALLOW_TMP", "1")
             .env("SHELL", "/bin/sh")
             .env("LANG", "C.UTF-8");
+        // Preserve TMPDIR so child processes agree with `tempfile::tempdir()` on `temp_dir()`,
+        // including on macOS CI where `TMPDIR` points at a physical runner temp directory.
+        if let Some(tmpdir) = std::env::var_os("TMPDIR") {
+            command.env("TMPDIR", tmpdir);
+        }
     }
 
     fn run(&self, args: &[&str], cwd: &Path, input: Option<&[u8]>) -> Out {

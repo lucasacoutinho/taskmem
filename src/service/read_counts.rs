@@ -39,6 +39,19 @@ fn missing(error: &io::Error) -> bool {
     error.kind() == io::ErrorKind::NotFound
 }
 
+/// True when a marker is gone or, on Windows, already marked delete-pending by a
+/// concurrent sweeper or dropping owner that still briefly holds an open handle.
+fn gone(error: &io::Error) -> bool {
+    if missing(error) {
+        return true;
+    }
+    #[cfg(windows)]
+    if error.raw_os_error() == Some(windows_sys::Win32::Foundation::ERROR_ACCESS_DENIED as i32) {
+        return true;
+    }
+    false
+}
+
 fn marker_id<'a>(name: &'a OsStr, prefix: &str, suffix: &str) -> Option<&'a str> {
     let name = name.to_str()?;
     let id = name.strip_prefix(prefix)?.strip_suffix(suffix)?;
@@ -87,7 +100,7 @@ fn same_entry(file: &File, path: &Path) -> io::Result<bool> {
             .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
         let path_file = match options.open(path) {
             Ok(opened) => opened,
-            Err(error) if missing(&error) => return Ok(false),
+            Err(error) if gone(&error) => return Ok(false),
             Err(error) => return Err(error),
         };
         let path_meta = path_file.metadata()?;
@@ -120,7 +133,7 @@ fn unlink_if_same(file: &File, path: &Path) -> io::Result<bool> {
     }
     match fs::remove_file(path) {
         Ok(()) => Ok(true),
-        Err(error) if missing(&error) => Ok(false),
+        Err(error) if gone(&error) => Ok(false),
         Err(error) => Err(error),
     }
 }
@@ -132,7 +145,7 @@ fn unlink_if_same(file: &File, path: &Path) -> io::Result<bool> {
 fn reap_if_unlocked(path: &Path) -> io::Result<bool> {
     let file = match open_marker(path) {
         Ok(file) => file,
-        Err(error) if missing(&error) => return Ok(false),
+        Err(error) if gone(&error) => return Ok(false),
         Err(error) => return Err(error),
     };
     match file.try_lock_shared() {
@@ -162,7 +175,7 @@ fn reap_orphan_request(path: &Path) -> io::Result<()> {
     }
     let file = match open_marker(path) {
         Ok(file) => file,
-        Err(error) if missing(&error) => return Ok(()),
+        Err(error) if gone(&error) => return Ok(()),
         Err(error) => return Err(error),
     };
     if exists(&live)? || exists(&pending)? || !same_entry(&file, path)? {
@@ -170,7 +183,7 @@ fn reap_orphan_request(path: &Path) -> io::Result<()> {
     }
     match fs::remove_file(path) {
         Ok(()) => Ok(()),
-        Err(error) if missing(&error) => Ok(()),
+        Err(error) if gone(&error) => Ok(()),
         Err(error) => Err(error),
     }
 }
@@ -427,7 +440,7 @@ pub(crate) fn synchronize(
         }
         match Request::start(entry.path()) {
             Ok(request) => requests.push(request),
-            Err(error) if missing(&error) => (),
+            Err(error) if gone(&error) => (),
             Err(error) => return Err(error.into()),
         }
     }
