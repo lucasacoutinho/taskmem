@@ -3,6 +3,10 @@ use ephyra::{Gen, GenExt, Source, gens};
 use std::collections::HashSet;
 use taskmem_core::{
     arena::{HalfSelection, decode_slot_body, encode_slot_body, select_record_half},
+    coordination::{
+        AcquireDecision, FactPrecondition, FactVersion, FenceDecision, LeaseSlot, deadline,
+        decide_acquire, decide_release, decide_renew,
+    },
     demand::{MIN_SELECTION_OBSERVATIONS, ProbeSpec, order_probes, select_retrieval_mode},
     dyadic::{DyadicBlock, dyadic_children, plan_nap_tasks, strict_ancestor_indices},
     evidence::{
@@ -406,5 +410,136 @@ fn bit_shift_register_matches_bool_vec_oracle(
             let last = *reg.limbs().last().unwrap();
             assert_eq!(last >> rem, 0);
         }
+    }
+}
+
+#[ephyra::test(config = crate::coverage_for("taskmem_core"))]
+fn coordination_fact_preconditions_match_version_semantics(
+    #[ephyra(gen = gens::option((gens::int(0u64..=8), gens::int(0u64..=12))))] current: Option<(
+        u64,
+        u64,
+    )>,
+    #[ephyra(gen = gens::int(0u64..=8))] expected_seq: u64,
+    #[ephyra(gen = gens::option(gens::int(0u64..=12)))] expected_rev: Option<u64>,
+) {
+    let version = current.map(|(seq, revision)| FactVersion { seq, revision });
+    assert_eq!(FactPrecondition::Absent.holds(version), version.is_none());
+    let cond = FactPrecondition::Current {
+        seq: expected_seq,
+        revision: expected_rev,
+    };
+    let expected = match version {
+        Some(v) => v.seq == expected_seq && expected_rev.is_none_or(|r| v.revision == r),
+        None => false,
+    };
+    assert_eq!(cond.holds(version), expected);
+}
+
+#[ephyra::test(config = crate::coverage_for("taskmem_core"))]
+fn coordination_lease_transitions_preserve_mutual_exclusion_and_monotonic_epochs(
+    #[ephyra(gen = gens::vec((
+        gens::int(0u8..=3),
+        gens::int(0u8..=2),
+        gens::int(0u64..=20),
+        gens::int(1u64..=15),
+        gens::int(0u64..=12),
+    )).len(1..=40))]
+    ops: Vec<(u8, u8, u64, u64, u64)>,
+) {
+    let mut now_ms: u64 = 100;
+    let mut slot_holder: Option<u8> = None;
+    let mut slot_epoch: u64 = 0;
+    let mut slot_expires: u64 = 0;
+    let mut granted_epochs: Vec<(u64, u8)> = Vec::new();
+
+    for (op, caller, dt, ttl, presented_epoch) in ops {
+        now_ms = now_ms.saturating_add(dt);
+        let slot = match slot_holder {
+            None if slot_epoch == 0 => LeaseSlot::Vacant,
+            None => LeaseSlot::Released { epoch: slot_epoch },
+            Some(h) => LeaseSlot::Held {
+                epoch: slot_epoch,
+                by_caller: h == caller,
+                expires_at_ms: slot_expires,
+            },
+        };
+        let active_before = slot.active(now_ms);
+        assert_eq!(slot.epoch(), slot_epoch);
+        match op {
+            0 => {
+                // Acquire
+                match decide_acquire(slot, now_ms) {
+                    AcquireDecision::Granted { epoch } => {
+                        assert!(!active_before);
+                        assert_eq!(epoch, slot_epoch + 1);
+                        assert!(granted_epochs.last().is_none_or(|&(prev, _)| epoch > prev));
+                        let exp = deadline(now_ms, ttl).unwrap();
+                        slot_holder = Some(caller);
+                        slot_epoch = epoch;
+                        slot_expires = exp;
+                        granted_epochs.push((epoch, caller));
+                    }
+                    AcquireDecision::Extended { epoch } => {
+                        assert!(active_before);
+                        assert_eq!(slot_holder, Some(caller));
+                        assert_eq!(epoch, slot_epoch);
+                        slot_expires = deadline(now_ms, ttl).unwrap();
+                    }
+                    AcquireDecision::Busy { epoch } => {
+                        assert!(active_before);
+                        assert_ne!(slot_holder, Some(caller));
+                        assert_eq!(epoch, slot_epoch);
+                    }
+                    AcquireDecision::Exhausted => {
+                        assert!(!active_before);
+                        assert_eq!(slot_epoch, u64::MAX);
+                    }
+                }
+            }
+            1 => {
+                // Renew
+                match decide_renew(slot, presented_epoch, now_ms) {
+                    FenceDecision::Accepted => {
+                        assert!(active_before);
+                        assert_eq!(slot_holder, Some(caller));
+                        assert_eq!(slot_epoch, presented_epoch);
+                        slot_expires = deadline(now_ms, ttl).unwrap();
+                    }
+                    FenceDecision::Expired { epoch } => {
+                        assert!(!active_before);
+                        assert_eq!(slot_holder, Some(caller));
+                        assert_eq!(slot_epoch, presented_epoch);
+                        assert_eq!(epoch, presented_epoch);
+                    }
+                    FenceDecision::Fenced { epoch } => {
+                        assert!(slot_holder != Some(caller) || slot_epoch != presented_epoch);
+                        assert_eq!(epoch, slot_epoch);
+                    }
+                }
+            }
+            2 => {
+                // Release
+                match decide_release(slot, presented_epoch) {
+                    FenceDecision::Accepted => {
+                        assert_eq!(slot_holder, Some(caller));
+                        assert_eq!(slot_epoch, presented_epoch);
+                        slot_holder = None;
+                        slot_expires = 0;
+                    }
+                    FenceDecision::Fenced { epoch } => {
+                        assert!(slot_holder != Some(caller) || slot_epoch != presented_epoch);
+                        assert_eq!(epoch, slot_epoch);
+                    }
+                    FenceDecision::Expired { .. } => unreachable!("release never reports expired"),
+                }
+            }
+            _ => {
+                // Boundary check for deadline overflow
+                assert_eq!(deadline(u64::MAX - 5, 6), None);
+                assert_eq!(deadline(u64::MAX - 5, 5), Some(u64::MAX));
+            }
+        }
+        // Invariant: epoch never decreases across any transition.
+        assert!(granted_epochs.last().is_none_or(|&(e, _)| slot_epoch >= e));
     }
 }
