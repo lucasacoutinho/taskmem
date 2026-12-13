@@ -16,8 +16,9 @@ use crate::{
     storage::{coordination::ChangeQuery, events::FactPrecondition},
 };
 use args::{
-    ArchiveAction, Cli, Command, DemandOptions, FactGuard, LeaseAction, NamespaceAction,
-    RankingOptions, SkillAction, WriteOptions,
+    AdminCommand, ArchiveAction, Cli, Command, CoordinationCommand, DemandOptions, FactGuard,
+    LeaseAction, ModelCommand, NamespaceAction, RankingOptions, ReadCommand, SkillAction,
+    SummaryCommand, WriteCommand, WriteOptions,
 };
 use serde_json::{Value, json};
 use std::{
@@ -206,25 +207,26 @@ fn run(command: Command, config: StoreConfig) -> StoreResult<Value> {
             _ => e,
         })
     };
-    use Command::*;
     match command {
-        Backup { directory } if config.path == std::path::Path::new(":memory:") => {
+        Command::Summary(SummaryCommand::Backup { directory })
+            if config.path == std::path::Path::new(":memory:") =>
+        {
             crate::service::backup::backup_memory(&mut open()?, &directory)
         }
-        Backup { directory } => {
+        Command::Summary(SummaryCommand::Backup { directory }) => {
             crate::service::backup::backup(&input::expand_home(&config.path)?, &directory)
         }
-        Restore {
+        Command::Summary(SummaryCommand::Restore {
             backup_directory,
             directory,
             manifest_sha256,
-        } => crate::service::backup::restore(&backup_directory, &directory, &manifest_sha256),
-        Theory {
+        }) => crate::service::backup::restore(&backup_directory, &directory, &manifest_sha256),
+        Command::Model(ModelCommand::Theory {
             family,
             operation,
             arguments,
             input,
-        } => {
+        }) => {
             if family == "catalog" {
                 return Ok(theory::catalog());
             }
@@ -236,8 +238,8 @@ fn run(command: Command, config: StoreConfig) -> StoreResult<Value> {
             }
             theory::run(&family, operation.as_deref().unwrap_or_default(), &args)
         }
-        BuildMetric => artifacts::build_metric(),
-        Skills { action } => {
+        Command::Model(ModelCommand::BuildMetric) => artifacts::build_metric(),
+        Command::Admin(AdminCommand::Skills { action }) => {
             let cwd = std::env::current_dir()?;
             match action {
                 SkillAction::Install(s) => {
@@ -248,7 +250,7 @@ fn run(command: Command, config: StoreConfig) -> StoreResult<Value> {
                 }
             }
         }
-        Init => {
+        Command::Admin(AdminCommand::Init) => {
             if no_create {
                 return Err(StoreError::invalid(
                     "init creates the database; do not combine it with --no-create",
@@ -259,13 +261,13 @@ fn run(command: Command, config: StoreConfig) -> StoreResult<Value> {
                 json!({"initialized":true,"db":store.path(),"namespace":store.namespace(),"stats":store.stats()?}),
             )
         }
-        Note {
+        Command::Write(WriteCommand::Note {
             text,
             input,
             write,
             kind,
             key,
-        } => {
+        }) => {
             let text = input.text(text, "text")?;
             let mut store = open()?;
             let kind = EventKind::parse_admissible(&kind).map_err(|_| {
@@ -275,24 +277,24 @@ fn run(command: Command, config: StoreConfig) -> StoreResult<Value> {
             })?;
             write.admit(&mut store, text, kind, key, None)
         }
-        Fact {
+        Command::Write(WriteCommand::Fact {
             key,
             text,
             input,
             write,
             guard,
-        } => {
+        }) => {
             let text = input.text(text, "text")?;
             let precondition = guard.precondition()?;
             write.admit(&mut open()?, text, EventKind::Fact, Some(key), precondition)
         }
-        Changes {
+        Command::Coordination(CoordinationCommand::Changes {
             since_seq,
             kinds,
             keys,
             limit,
             pointers_only,
-        } => open()?.changes(
+        }) => open()?.changes(
             &ChangeQuery {
                 since_seq: since_seq.revision()?,
                 kinds,
@@ -301,15 +303,19 @@ fn run(command: Command, config: StoreConfig) -> StoreResult<Value> {
             },
             pointers_only,
         ),
-        Lease { action } => lease(&mut open()?, action),
-        ReadFact { key, budget_chars } => open()?.read_fact(&key, budget_chars).map_err(|e| {
-            if e.message == "Each key must be nonempty text up to 500 characters, without NUL" {
-                StoreError::invalid("key must be nonempty text up to 500 characters, without NUL")
-            } else {
-                e
-            }
-        }),
-        Lookup { keys, evidence } => open()?.lookup(
+        Command::Coordination(CoordinationCommand::Lease { action }) => lease(&mut open()?, action),
+        Command::Model(ModelCommand::ReadFact { key, budget_chars }) => {
+            open()?.read_fact(&key, budget_chars).map_err(|e| {
+                if e.message == "Each key must be nonempty text up to 500 characters, without NUL" {
+                    StoreError::invalid(
+                        "key must be nonempty text up to 500 characters, without NUL",
+                    )
+                } else {
+                    e
+                }
+            })
+        }
+        Command::Read(ReadCommand::Lookup { keys, evidence }) => open()?.lookup(
             &keys,
             evidence.max_reads as usize,
             evidence
@@ -317,11 +323,11 @@ fn run(command: Command, config: StoreConfig) -> StoreResult<Value> {
                 .map(input::CliInteger::revision)
                 .transpose()?,
         ),
-        Verify {
+        Command::Read(ReadCommand::Verify {
             claims,
             input,
             evidence,
-        } => {
+        }) => {
             let value = input.json(claims, "claims")?;
             open()?.verify(
                 &input::claims(&value)?,
@@ -332,11 +338,11 @@ fn run(command: Command, config: StoreConfig) -> StoreResult<Value> {
                     .transpose()?,
             )
         }
-        Profile { repository } => {
+        Command::Model(ModelCommand::Profile { repository }) => {
             let store = open()?;
             profile::profile(store.raw_conn(), store.profile_owner(), &repository)
         }
-        Interpret {
+        Command::Model(ModelCommand::Interpret {
             repository,
             text,
             input,
@@ -347,7 +353,7 @@ fn run(command: Command, config: StoreConfig) -> StoreResult<Value> {
             change,
             styles,
             checks,
-        } => {
+        }) => {
             let text = input.text(text, "text")?;
             let mut store = open()?;
             let owner = store.profile_owner().to_owned();
@@ -374,14 +380,14 @@ fn run(command: Command, config: StoreConfig) -> StoreResult<Value> {
                 &request,
             )
         }
-        Wake {
+        Command::Read(ReadCommand::Wake {
             budget_chars,
             query,
             repository,
             text_only,
             demand,
             thread_id,
-        } => {
+        }) => {
             if text_only && repository.as_ref().is_some_and(|s| !s.is_empty()) {
                 return Err(StoreError::invalid(
                     "The repository profile is structured. Use JSON output with --repository.",
@@ -398,7 +404,7 @@ fn run(command: Command, config: StoreConfig) -> StoreResult<Value> {
                 )
                 .map(|wake| wake.value)
         }
-        Recall {
+        Command::Read(ReadCommand::Recall {
             query,
             input,
             ranking,
@@ -406,7 +412,7 @@ fn run(command: Command, config: StoreConfig) -> StoreResult<Value> {
             demand,
             thread_id,
             ..
-        } => {
+        }) => {
             let query = input.text(query, "query")?;
             let query = if mode == "timeline" {
                 &query
@@ -422,14 +428,14 @@ fn run(command: Command, config: StoreConfig) -> StoreResult<Value> {
                 thread_id.as_deref(),
             )
         }
-        LearnRecall {
+        Command::Read(ReadCommand::LearnRecall {
             query,
             input,
             relevant_seq,
             observation_id,
             ranking,
             demand,
-        } => {
+        }) => {
             let query = input.text(query, "query")?;
             open()?
                 .learn_recall_with_demand(
@@ -450,12 +456,12 @@ fn run(command: Command, config: StoreConfig) -> StoreResult<Value> {
                     }
                 })
         }
-        ReadTaskSource {
+        Command::Read(ReadCommand::ReadTaskSource {
             thread_id,
             item_id,
             offset,
             budget_chars,
-        } => {
+        }) => {
             let store = open()?;
             attached::read_task_source(
                 store.raw_conn(),
@@ -467,12 +473,12 @@ fn run(command: Command, config: StoreConfig) -> StoreResult<Value> {
                 &ReaderConfig::from_env(),
             )
         }
-        TaskStatus {
+        Command::Read(ReadCommand::TaskStatus {
             thread_id,
             query,
             limit,
             budget_chars,
-        } => {
+        }) => {
             let store = open()?;
             attached::task_status(
                 store.raw_conn(),
@@ -484,21 +490,21 @@ fn run(command: Command, config: StoreConfig) -> StoreResult<Value> {
                 &ReaderConfig::from_env(),
             )
         }
-        ModelList { after, limit } => {
+        Command::Model(ModelCommand::ModelList { after, limit }) => {
             open()?.model_list(limit.try_into().unwrap_or(u32::MAX), &after)
         }
-        ModelCreate {
+        Command::Model(ModelCommand::ModelCreate {
             name,
             family,
             specification,
             input,
-        } => open()?.model_create(&name, &family, &input.json(specification, "specification")?),
-        ModelAdvance {
+        }) => open()?.model_create(&name, &family, &input.json(specification, "specification")?),
+        Command::Model(ModelCommand::ModelAdvance {
             name,
             expected_version,
             event,
             input,
-        } => {
+        }) => {
             let mut store = open()?;
             let event = input.json(event, "event")?;
             store.model_advance(
@@ -507,12 +513,12 @@ fn run(command: Command, config: StoreConfig) -> StoreResult<Value> {
                 &event,
             )
         }
-        ModelAdvanceBatch {
+        Command::Model(ModelCommand::ModelAdvanceBatch {
             name,
             expected_version,
             events,
             input,
-        } => {
+        }) => {
             let mut store = open()?;
             let value = input.json(events, "events")?;
             let events = value.as_array().ok_or_else(|| {
@@ -527,19 +533,19 @@ fn run(command: Command, config: StoreConfig) -> StoreResult<Value> {
                 expected_version.bounded("expected_version", i64::MAX - events.len() as i64)?;
             store.model_advance_batch(&name, version as u64, events)
         }
-        ModelRead { name, query } => open()?.model_read(
+        Command::Model(ModelCommand::ModelRead { name, query }) => open()?.model_read(
             &name,
             query.map(input::CliInteger::json).transpose()?.as_ref(),
         ),
-        Nap { limit } => open()?.nap(limit),
-        Merge {
+        Command::Summary(SummaryCommand::Nap { limit }) => open()?.nap(limit),
+        Command::Summary(SummaryCommand::Merge {
             lo,
             hi,
             summary,
             input,
             summary_option,
             expected_digest,
-        } => {
+        }) => {
             let text = input.read(summary, "summary", summary_option)?;
             open()?.merge(
                 lo.source("lo")?,
@@ -548,9 +554,13 @@ fn run(command: Command, config: StoreConfig) -> StoreResult<Value> {
                 expected_digest.as_deref(),
             )
         }
-        Zoom { lo, hi } => open()?.zoom(lo.source("lo")?, hi.map(|n| n.source("hi")).transpose()?),
-        ForgetSummary { lo, hi } => open()?.forget_summary(lo.source("lo")?, hi.source("hi")?),
-        Consolidate { k, seed, epochs } => open()?
+        Command::Summary(SummaryCommand::Zoom { lo, hi }) => {
+            open()?.zoom(lo.source("lo")?, hi.map(|n| n.source("hi")).transpose()?)
+        }
+        Command::Admin(AdminCommand::ForgetSummary { lo, hi }) => {
+            open()?.forget_summary(lo.source("lo")?, hi.source("hi")?)
+        }
+        Command::Summary(SummaryCommand::Consolidate { k, seed, epochs }) => open()?
             .consolidate(k, seed.source("seed")?, epochs)
             .map_err(|e| {
                 if e.message != "invalid consolidation parameters" {
@@ -564,32 +574,34 @@ fn run(command: Command, config: StoreConfig) -> StoreResult<Value> {
                     "seed must be an integer between 0 and 9223372036854775807"
                 })
             }),
-        Revise { seq, text, input } => {
+        Command::Admin(AdminCommand::Revise { seq, text, input }) => {
             let text = input.text(text, "text")?;
             open()?.revise(seq.source("seq")?, &text)
         }
-        Redact { seq } => open()?.redact(seq.source("seq")?),
-        Namespace {
+        Command::Admin(AdminCommand::Redact { seq }) => open()?.redact(seq.source("seq")?),
+        Command::Admin(AdminCommand::Namespace {
             action: NamespaceAction::Purge { namespace },
-        } => {
+        }) => {
             let store = open()?;
             store.purge_namespace(namespace.as_deref().unwrap_or(store.namespace()))
         }
-        Archive {
+        Command::Admin(AdminCommand::Archive {
             action: ArchiveAction::Export { file },
-        } => open()?.export_archive(&file),
-        Archive {
+        }) => open()?.export_archive(&file),
+        Command::Admin(AdminCommand::Archive {
             action: ArchiveAction::Import { file },
-        } => open()?.import_archive(&file),
-        Gc => {
+        }) => open()?.import_archive(&file),
+        Command::Admin(AdminCommand::Gc) => {
             let store = open()?;
             store.gc_sidecars(store.namespace())
         }
-        Scrub => open()?.scrub(),
-        Stats => open()?.stats(),
-        Usage => open()?.usage(),
-        Export => Ok(Value::Array(open()?.export()?)),
-        CodexBlock | Mcp { .. } => unreachable!("dispatched before JSON commands"),
+        Command::Admin(AdminCommand::Scrub) => open()?.scrub(),
+        Command::Summary(SummaryCommand::Stats) => open()?.stats(),
+        Command::Summary(SummaryCommand::Usage) => open()?.usage(),
+        Command::Summary(SummaryCommand::Export) => Ok(Value::Array(open()?.export()?)),
+        Command::Admin(AdminCommand::CodexBlock | AdminCommand::Mcp { .. }) => {
+            unreachable!("dispatched before JSON commands")
+        }
     }
 }
 
@@ -636,11 +648,11 @@ fn dispatch(args: Cli) -> StoreResult<()> {
     if args.no_create {
         config.mode = OpenMode::ReadWriteExisting;
     }
-    if let Command::Mcp {
+    if let Command::Admin(AdminCommand::Mcp {
         tools: crate::mcp::ToolSelection { mode, coordination },
         register_promotion,
         max_frame_bytes,
-    } = args.command
+    }) = args.command
     {
         config.register_promotion = register_promotion;
         let runtime = tokio::runtime::Builder::new_current_thread()
@@ -658,18 +670,20 @@ fn dispatch(args: Cli) -> StoreResult<()> {
         runtime.shutdown_background();
         return result.map_err(|e| StoreError::internal(e.to_string()));
     }
-    if matches!(args.command, Command::CodexBlock) {
+    if matches!(args.command, Command::Admin(AdminCommand::CodexBlock)) {
         return stdout(include_bytes!("../AGENTS.md"));
     }
     let text_only = matches!(
         args.command,
-        Command::Wake {
-            text_only: true,
-            ..
-        } | Command::Recall {
-            text_only: true,
-            ..
-        }
+        Command::Read(
+            ReadCommand::Wake {
+                text_only: true,
+                ..
+            } | ReadCommand::Recall {
+                text_only: true,
+                ..
+            }
+        )
     );
     let result = run(args.command, config).map_err(wire_error)?;
     if text_only {
@@ -700,7 +714,7 @@ pub fn main_from(argv: impl IntoIterator<Item = OsString>) -> ExitCode {
         Ok(cli) => cli,
         Err(status) => return status,
     };
-    let mcp = matches!(cli.command, Command::Mcp { .. });
+    let mcp = matches!(cli.command, Command::Admin(AdminCommand::Mcp { .. }));
     match dispatch(cli) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) if e.cli_type == "BrokenPipeError" => ExitCode::SUCCESS,

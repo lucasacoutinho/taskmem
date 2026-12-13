@@ -104,8 +104,26 @@ pub(super) struct DemandOptions {
     #[arg(long="demand-context", value_parser=["unconditional","previous_source"], default_value="unconditional")]
     pub demand_context: String,
 }
+/// Top-level commands split into flattened subcommand enums so each generated
+/// `Subcommand::augment_subcommands` stays well below Windows's 1 MiB default debug stack.
 #[derive(Subcommand)]
 pub(super) enum Command {
+    #[command(flatten)]
+    Model(ModelCommand),
+    #[command(flatten)]
+    Write(WriteCommand),
+    #[command(flatten)]
+    Coordination(CoordinationCommand),
+    #[command(flatten)]
+    Read(ReadCommand),
+    #[command(flatten)]
+    Summary(SummaryCommand),
+    #[command(flatten)]
+    Admin(AdminCommand),
+}
+
+#[derive(Subcommand)]
+pub(super) enum ModelCommand {
     /// Check one exact current fact key in the selected namespace
     ReadFact {
         #[arg(allow_negative_numbers = true)]
@@ -215,6 +233,10 @@ pub(super) enum Command {
         #[arg(long = "check", allow_negative_numbers = true)]
         checks: Vec<String>,
     },
+}
+
+#[derive(Subcommand)]
+pub(super) enum WriteCommand {
     /// Append a source event
     Note {
         /// Text; alternatively read a UTF-8 file or stdin
@@ -246,6 +268,10 @@ pub(super) enum Command {
         #[command(flatten)]
         guard: FactGuard,
     },
+}
+
+#[derive(Subcommand)]
+pub(super) enum CoordinationCommand {
     /// Read admitted notes and facts after a source sequence, oldest first
     Changes {
         /// Return sources after this sequence; -1 reads from the start
@@ -269,6 +295,10 @@ pub(super) enum Command {
         #[command(subcommand)]
         action: LeaseAction,
     },
+}
+
+#[derive(Subcommand)]
+pub(super) enum ReadCommand {
     /// Read exact keyed values together at one source revision
     Lookup {
         /// Fact keys; an absent recorded key returns null
@@ -369,6 +399,10 @@ pub(super) enum Command {
         #[arg(long = "thread-id", allow_negative_numbers = true)]
         thread_id: Option<String>,
     },
+}
+
+#[derive(Subcommand)]
+pub(super) enum SummaryCommand {
     /// Offer pending summary tasks; does not generate or write summaries
     Nap {
         #[arg(long="limit", value_parser=positive, allow_negative_numbers=true, default_value="1")]
@@ -427,6 +461,10 @@ pub(super) enum Command {
         #[arg(long)]
         manifest_sha256: String,
     },
+}
+
+#[derive(Subcommand)]
+pub(super) enum AdminCommand {
     /// Initialize the selected local database and namespace
     Init,
     /// Print the optional AGENTS.md integration text; changes no files
