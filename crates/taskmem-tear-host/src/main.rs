@@ -2,6 +2,7 @@
 
 mod arena_lifecycle;
 mod backup_archive_lifecycle;
+mod coordination_lifecycle;
 mod evidence_lifecycle;
 mod lifecycle;
 mod metric_index_lifecycle;
@@ -18,5 +19,6 @@ fn main() -> std::io::Result<()> {
         lifecycle::test::<backup_archive_lifecycle::BackupArchiveLifecycle>(),
         lifecycle::test::<profile_lifecycle::ProfileLifecycle>(),
         lifecycle::test::<wake_demand_lifecycle::WakeDemandLifecycle>(),
+        lifecycle::test::<coordination_lifecycle::CoordinationLifecycle>(),
     ])
 }

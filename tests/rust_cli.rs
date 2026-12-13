@@ -898,3 +898,127 @@ fn archive_namespace_purge_and_gc_receipts() {
     );
     assert_eq!(h.json(&["gc"], "")["complete"], true);
 }
+
+#[test]
+fn coordination_commands_report_conflicts_with_current_state() {
+    let h = Harness::new();
+    assert_eq!(
+        h.json(&["fact", "owner", "Synthetic A", "--if-absent"], "")["seq"],
+        0
+    );
+    let err = h.expect(&["fact", "owner", "Synthetic B", "--if-absent"], "", 2);
+    let err = parse_err(&err);
+    assert_eq!(err["error"], "fact precondition failed");
+    assert_eq!(err["detail"]["current"]["seq"], 0);
+    assert_eq!(err["detail"]["expected"], json!({"if_absent":true}));
+    let err = parse_err(&h.expect(
+        &["fact", "owner", "Synthetic B", "--expected-seq", "3"],
+        "",
+        2,
+    ));
+    assert_eq!(err["detail"]["expected"]["expected_seq"], 3);
+    h.expect(
+        &[
+            "fact",
+            "owner",
+            "Synthetic B",
+            "--expected-seq",
+            "0",
+            "--if-absent",
+        ],
+        "",
+        2,
+    );
+    h.expect(
+        &["fact", "owner", "Synthetic B", "--expected-revision", "0"],
+        "",
+        2,
+    );
+    assert_eq!(
+        h.json(
+            &[
+                "fact",
+                "owner",
+                "Synthetic B",
+                "--expected-seq",
+                "0",
+                "--expected-revision",
+                "0"
+            ],
+            ""
+        )["seq"],
+        1
+    );
+
+    let granted = h.json(
+        &[
+            "lease",
+            "acquire",
+            "task/1",
+            "agent-a",
+            "--ttl",
+            "60",
+            "--metadata",
+            r#"{"step":1}"#,
+        ],
+        "",
+    );
+    assert_eq!(
+        (
+            granted["acquired"].clone(),
+            granted["lease"]["epoch"].clone()
+        ),
+        (json!(true), json!(1))
+    );
+    let busy = h.json(
+        &["lease", "acquire", "task/1", "agent-b", "--ttl", "60"],
+        "",
+    );
+    assert_eq!(busy["acquired"], false);
+    let fenced = parse_err(&h.expect(
+        &[
+            "lease", "renew", "task/1", "agent-a", "--epoch", "7", "--ttl", "60",
+        ],
+        "",
+        2,
+    ));
+    assert_eq!(fenced["detail"]["type"], "lease_fenced");
+    assert_eq!(
+        h.json(&["lease", "status"], "")["leases"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    let dropped = h.json(
+        &[
+            "lease",
+            "drop",
+            "agent-a",
+            "--handoff",
+            "Synthetic handoff",
+            "--actor",
+            "planner",
+        ],
+        "",
+    );
+    assert_eq!(dropped["released"][0]["scope"], "task/1");
+    assert_eq!(
+        dropped["handoff"]["event"]["tags"],
+        json!(["handoff", "actor:planner"])
+    );
+    let changes = h.json(&["changes", "--since-seq", "0", "--kind", "note"], "");
+    assert_eq!(changes["changes"].as_array().unwrap().len(), 1);
+    assert_eq!(changes["changes"][0]["data"]["text"], "Synthetic handoff");
+    assert_eq!(changes["next_since_seq"], 2);
+    h.expect(&["changes", "--limit", "0"], "", 2);
+    h.expect(
+        &["lease", "acquire", "task/1", "agent-a", "--ttl", "0"],
+        "",
+        2,
+    );
+    for tools in ["core,full", "bogus", "coordination,coordination", ""] {
+        let out = h.expect(&["mcp", "--tools", tools], "", 2);
+        assert!(String::from_utf8_lossy(&out.stderr).contains("--tools"));
+    }
+}

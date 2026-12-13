@@ -62,6 +62,8 @@ pub struct StoreError {
     pub cli_type: &'static str,
     pub message: String,
     pub unknown_outcome: bool,
+    /// Structured state that explains a typed failure, such as the current fact in a conflict.
+    pub detail: Option<Box<serde_json::Value>>,
 }
 
 impl StoreError {
@@ -71,7 +73,14 @@ impl StoreError {
             cli_type,
             message: message.into(),
             unknown_outcome: false,
+            detail: None,
         }
+    }
+
+    /// Attaches structured detail. The message stays free of stored content.
+    pub fn with_detail(mut self, detail: serde_json::Value) -> Self {
+        self.detail = Some(Box::new(detail));
+        self
     }
 
     pub fn invalid(msg: impl Into<String>) -> Self {

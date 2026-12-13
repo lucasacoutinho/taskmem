@@ -3,6 +3,7 @@
 #![allow(clippy::manual_div_ceil)]
 
 pub mod arena;
+pub mod coordination;
 pub mod demand;
 pub mod dyadic;
 pub mod evidence;

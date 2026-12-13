@@ -5,7 +5,7 @@ use crate::{
 use crate::{
     domain::{
         StoreError, StoreResult,
-        evidence::{APPLICATION_ID, SCHEMA_VERSION},
+        evidence::{APPLICATION_ID, COORDINATION_SCHEMA_VERSION, SCHEMA_VERSION},
     },
     features::digest::canonical_json,
 };
@@ -197,6 +197,23 @@ const OBJECTS: &[(&str, &str)] = &[
                 BEFORE UPDATE OF payload,bits,version,last_request ON finite_models
                 WHEN OLD.slot_index IS NOT NULL
                 BEGIN SELECT RAISE(ABORT, 'finite model state is stored in the register arena'); END"#,
+    ),
+];
+// Ephemeral coordination state. It is excluded from FTS, archive export, summaries and wake.
+// Released rows keep their scope's last fencing epoch so later grants move past it.
+const COORDINATION_OBJECTS: &[(&str, &str)] = &[
+    (
+        "coordination_leases",
+        r#"CREATE TABLE coordination_leases (
+                namespace_id INTEGER NOT NULL REFERENCES namespaces(id), scope TEXT NOT NULL,
+                holder TEXT, epoch INTEGER NOT NULL CHECK(epoch > 0),
+                acquired_at_ms INTEGER, expires_at_ms INTEGER, metadata TEXT,
+                PRIMARY KEY(namespace_id, scope)) WITHOUT ROWID"#,
+    ),
+    (
+        "coordination_leases_holder",
+        r#"CREATE INDEX coordination_leases_holder
+                ON coordination_leases(namespace_id, holder) WHERE holder IS NOT NULL"#,
     ),
 ];
 const V4_OBJECTS: &[(&str, &str)] = &[
@@ -431,6 +448,11 @@ pub(crate) fn inspect(conn: &Connection) -> StoreResult<(i32, HashSet<String>)> 
     let app: i32 = conn.pragma_query_value(None, "application_id", |r| r.get(0))?;
     let version: i32 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
     let legacy = if version < 4 { HISTORICAL } else { &[] };
+    let coordination = if version == COORDINATION_SCHEMA_VERSION {
+        COORDINATION_OBJECTS
+    } else {
+        &[]
+    };
     let mut names = HashSet::new();
     let mut stmt = conn.prepare("SELECT name,sql FROM sqlite_master WHERE sql IS NOT NULL")?;
     let mut rows = stmt.query([])?;
@@ -441,9 +463,10 @@ pub(crate) fn inspect(conn: &Connection) -> StoreResult<(i32, HashSet<String>)> 
             "sqlite_sequence" => sql == "CREATE TABLE sqlite_sequence(name,seq)",
             "sqlite_stat1" => sql == "CREATE TABLE sqlite_stat1(tbl,idx,stat)",
             "sqlite_stat4" => sql == "CREATE TABLE sqlite_stat4(tbl,idx,neq,nlt,ndlt,sample)",
-            _ => (if version == 5 { OBJECTS } else { V4_OBJECTS })
+            _ => (if version >= 5 { OBJECTS } else { V4_OBJECTS })
                 .iter()
-                .chain(if version == 5 { &[][..] } else { UPGRADED })
+                .chain(if version >= 5 { &[][..] } else { UPGRADED })
+                .chain(coordination)
                 .chain(legacy)
                 .any(|&(n, s)| {
                     name == n && sql.split_ascii_whitespace().eq(s.split_ascii_whitespace())
@@ -461,7 +484,7 @@ pub(crate) fn inspect(conn: &Connection) -> StoreResult<(i32, HashSet<String>)> 
             "this file belongs to another application",
         ));
     }
-    if !(0..=SCHEMA_VERSION).contains(&version) {
+    if !(0..=COORDINATION_SCHEMA_VERSION).contains(&version) {
         return Err(StoreError::schema(format!(
             "unsupported TaskMem schema version {version}"
         )));
@@ -470,8 +493,9 @@ pub(crate) fn inspect(conn: &Connection) -> StoreResult<(i32, HashSet<String>)> 
         return Err(StoreError::schema("missing events table"));
     }
     if version >= 4
-        && (if version == 5 { OBJECTS } else { V4_OBJECTS })
+        && (if version >= 5 { OBJECTS } else { V4_OBJECTS })
             .iter()
+            .chain(coordination)
             .any(|(n, _)| !names.contains(*n))
     {
         return Err(StoreError::schema("incomplete TaskMem database"));
@@ -661,6 +685,28 @@ fn migrate_v4(c: &Connection) -> StoreResult<()> {
     Ok(())
 }
 
+fn current(version: i32) -> bool {
+    version == SCHEMA_VERSION || version == COORDINATION_SCHEMA_VERSION
+}
+
+/// Reports whether the database holds the coordination lease table.
+pub(crate) fn has_coordination(conn: &Connection) -> StoreResult<bool> {
+    let version: i32 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
+    Ok(version == COORDINATION_SCHEMA_VERSION)
+}
+
+/// Adds the coordination lease table inside the caller's writer transaction.
+pub(crate) fn ensure_coordination(tx: &Connection) -> StoreResult<()> {
+    if has_coordination(tx)? {
+        return Ok(());
+    }
+    for &(_, sql) in COORDINATION_OBJECTS {
+        tx.execute_batch(sql)?;
+    }
+    tx.pragma_update(None, "user_version", COORDINATION_SCHEMA_VERSION)?;
+    Ok(())
+}
+
 pub fn initialize(
     conn: &mut Connection,
     ns: &str,
@@ -671,7 +717,7 @@ pub fn initialize(
     {
         let tx = conn.transaction()?;
         let (version, _) = inspect(&tx)?;
-        if version == SCHEMA_VERSION {
+        if current(version) {
             let current = namespace_encoder(&tx, ns)?;
             verify_namespace_encoder(&tx, ns, encoder.unwrap_or(&current))?;
             return Ok(());
@@ -684,7 +730,7 @@ pub fn initialize(
     }
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let (version, names) = inspect(&tx)?;
-    if version == SCHEMA_VERSION {
+    if current(version) {
         let current = namespace_encoder(&tx, ns)?;
         return verify_namespace_encoder(&tx, ns, encoder.unwrap_or(&current));
     }

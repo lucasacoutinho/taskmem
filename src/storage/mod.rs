@@ -1,4 +1,5 @@
 pub mod arena;
+pub mod coordination;
 pub mod events;
 pub mod evidence;
 pub mod io;

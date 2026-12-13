@@ -1,13 +1,13 @@
 @@ taskmem
 usage: taskmem [-h] [--db PATH] [--namespace NAMESPACE]
                [--profile-owner PROFILE_OWNER] [--no-create] [--version]
-               {read-fact,theory,model-list,model-create,model-advance,model-advance-batch,model-read,build-metric,profile,interpret,note,fact,lookup,verify,recall,read-task-source,task-status,learn-recall,wake,nap,merge,zoom,consolidate,stats,usage,export,init,codex-block,mcp,revise,redact,scrub,forget-summary,skills,backup,restore,namespace,archive,gc}
+               {read-fact,theory,model-list,model-create,model-advance,model-advance-batch,model-read,build-metric,profile,interpret,note,fact,changes,lease,lookup,verify,recall,read-task-source,task-status,learn-recall,wake,nap,merge,zoom,consolidate,stats,usage,export,init,codex-block,mcp,revise,redact,scrub,forget-summary,skills,backup,restore,namespace,archive,gc}
                ...
 
 Local source-preserving memory. Options --db/--namespace precede the command.
 
 positional arguments:
-  {read-fact,theory,model-list,model-create,model-advance,model-advance-batch,model-read,build-metric,profile,interpret,note,fact,lookup,verify,recall,read-task-source,task-status,learn-recall,wake,nap,merge,zoom,consolidate,stats,usage,export,init,codex-block,mcp,revise,redact,scrub,forget-summary,skills,backup,restore,namespace,archive,gc}
+  {read-fact,theory,model-list,model-create,model-advance,model-advance-batch,model-read,build-metric,profile,interpret,note,fact,changes,lease,lookup,verify,recall,read-task-source,task-status,learn-recall,wake,nap,merge,zoom,consolidate,stats,usage,export,init,codex-block,mcp,revise,redact,scrub,forget-summary,skills,backup,restore,namespace,archive,gc}
     read-fact           Check one exact current fact key in the selected
                         namespace
     theory              Evaluate finite instances of the memory theory
@@ -27,6 +27,8 @@ positional arguments:
     note                Append a source event
     fact                Write/revise a keyed fact while retaining prior
                         versions
+    changes             Read admitted notes and facts after a source sequence
+    lease               Claim, renew, release or list expiring leases
     lookup              Read exact keyed values together at one source
                         revision
     verify              Verify a conjunction of exact keyed claims at one
@@ -50,7 +52,8 @@ positional arguments:
     init                Initialize the selected local database and namespace
     codex-block         Print the optional AGENTS.md integration text; changes
                         no files
-    mcp                 Run the MCP stdio server (--tools core|full, default core)
+    mcp                 Run the MCP stdio server (--tools core|full, default
+                        core; add ,coordination for leases and events)
     revise              Replace one source event's text in place; the previous
                         text is not kept
     redact              Overwrite one source event with a tombstone and drop
@@ -232,6 +235,8 @@ options:
 usage: taskmem fact [-h] [--file PATH | --stdin] [--source SOURCE]
                     [--tag TAGS] [--pin] [--event-time EVENT_TIME]
                     [--idempotency-key IDEMPOTENCY_KEY]
+                    [--expected-seq EXPECTED_SEQ]
+                    [--expected-revision EXPECTED_REVISION] [--if-absent]
                     key [text]
 
 positional arguments:
@@ -249,6 +254,13 @@ options:
                         Unix seconds or timezone-aware ISO-8601
   --idempotency-key IDEMPOTENCY_KEY
                         Stable event key to deduplicate retried/shared writes
+  --expected-seq EXPECTED_SEQ
+                        Write only when the current fact for the key has this
+                        source sequence
+  --expected-revision EXPECTED_REVISION
+                        With --expected-seq, also require this value revision,
+                        which a revise advances
+  --if-absent           Write only when the key has no current fact
 
 @@ lookup
 usage: taskmem lookup [-h] [--revision REVISION] [--max-reads MAX_READS]

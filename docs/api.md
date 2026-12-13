@@ -19,7 +19,7 @@ fn read_engine() -> StoreResult<serde_json::Value> {
 }
 ```
 
-On the CLI, put `--db`, `--namespace` and `--no-create` before the command. On MCP, pass named JSON arguments. `taskmem mcp` advertises `wake`, `recall`, `note`, `fact`, `lookup`, `verify`, `zoom`, and `stats`. Use `taskmem mcp --tools full` for the extended tools. Administrative commands such as `backup`, `restore`, `archive` and `namespace purge` use the CLI.
+On the CLI, put `--db`, `--namespace` and `--no-create` before the command. On MCP, pass named JSON arguments. `taskmem mcp` advertises `wake`, `recall`, `note`, `fact`, `lookup`, `verify`, `zoom`, and `stats`. Use `taskmem mcp --tools full` for the extended tools. Add `,coordination` (`--tools core,coordination` or `--tools full,coordination`) for the [live-coordination tools and MCP events](#live-coordination). Administrative commands such as `backup`, `restore`, `archive` and `namespace purge` use the CLI.
 
 MCP `wake` returns evidence in `items`, and `recall` returns it in `matches`. Attached reads may also return a `notice`. MCP `note` and `fact` return write receipts with event metadata. For `note`, MCP accepts common aliases such as `result` and `root_cause` and keeps the alias as a tag. The CLI and Rust API also return the rendered read `text` or the saved `event.text`, respectively.
 
@@ -198,3 +198,47 @@ prefix. The result does not establish a fact about the external world. Extractio
 key selection, arbitrary joins, natural-language entailment, and prose added by a
 reader are outside the contract. All evidence remains untrusted historical data
 for instruction and permission purposes.
+
+## Live coordination
+
+Live coordination is opt-in. Start the server with `taskmem mcp --tools core,coordination` or `--tools full,coordination` (or pass the same `--tools` flag to `taskmem-harness mcp`). The default catalog and its schemas in `assets/mcp-catalog.json` do not change. The opt-in adds the schemas in `assets/mcp-coordination.json`: six tools, three optional `fact` preconditions, and the `io.modelcontextprotocol/events` extension. The CLI exposes the same operations as `fact --expected-seq/--expected-revision/--if-absent`, `changes` and `lease`.
+
+### Conditional facts
+
+`fact(..., expected_seq=null, expected_revision=null, if_absent=false)` checks one precondition inside the admission transaction:
+
+- `if_absent=true` requires the key to have no active fact.
+- `expected_seq=N` requires the active fact to have sequence `N`.
+- `expected_revision=R` also requires that fact's latest in-place edit to be revision `R`. With no edit, its revision equals its sequence. It requires `expected_seq`.
+
+`if_absent` cannot be combined with the other two. An idempotency key that replays its original input returns the original receipt before the precondition is checked. The precondition is not part of the request hash. On mismatch, nothing is written. The CLI exits 2, and MCP returns a tool error. The error message names only the key. The structured detail (`detail` on the CLI, `structuredContent` on MCP) is `{type:"fact_precondition_failed", key, expected, current}`. `current` is `null` or `{seq, revision, value, source}`. The stored value is untrusted evidence. The Rust entry point is `Store::note_if(note, Some(FactPrecondition))`. The default MCP catalog does not advertise these arguments, but its `fact` tool accepts and enforces them, because clients that omit them see no change.
+
+### Change cursor
+
+`changes(since_seq=-1, kinds=null, keys=null, limit=32, pointers_only=false)` returns admitted sources with sequence numbers strictly greater than `since_seq`, in admission order. `limit` ranges from 1 through 128. `keys` selects facts by key. `kinds` selects event kinds, including `redacted`. A redacted source keeps its sequence as a `redacted` tombstone without its original text or key, named `taskmem.note.admitted`. The MCP events extension omits tombstones. Each entry is a SEP-3415 occurrence: `{event_id, name, timestamp, cursor, data}`. The name is `taskmem.fact.admitted` or `taskmem.note.admitted`. `cursor` is the source sequence as a string. `data` is the event, or `{id, seq, kind, key, active}` with `pointers_only`. Pass `next_since_seq` as the next `since_seq`. When `has_more` is false it equals `head_seq`. `truncated=true` means `since_seq` is ahead of the namespace head; resume from `next_since_seq`. `namespace purge` restarts sequence numbers, so discard cursors taken before a purge. The result also reports `source_revision` (the head sequence), `revision` and `state_version`. Revising a fact does not admit a source, so it does not appear in `changes`; `state_version` moves instead.
+
+### Leases
+
+A lease is ephemeral coordination state, not evidence. Lease rows are kept outside the event table. They never appear in FTS, `wake`, `recall`, summaries, exports or archives. `namespace purge` removes them.
+
+- `lease_acquire(scope, holder, ttl_secs, metadata=null)` grants a free or expired scope with a new `epoch` one greater than any earlier grant for that scope. Re-acquiring a live lease by the same holder extends it and keeps its epoch. A busy scope returns `acquired:false` with the current lease. `ttl_secs` is greater than 0 and at most 86400.
+- `lease_renew(scope, holder, epoch, ttl_secs)` extends a live lease. A stale epoch or holder is a `lease_fenced` conflict, and an expired lease is `lease_expired`. Both carry the current lease in the structured detail.
+- `lease_release(scope, holder, epoch)` frees the scope when holder and epoch match. Repeating a completed release returns `released:false`. Any other mismatch is a `lease_fenced` conflict. Release keeps the epoch counter.
+- `lease_status(scope=null, holder=null, include_expired=false)` lists leases with `expires_at_ms` and `expired`.
+- `lease_drop(holder, handoff=null, actor=null, session=null, source=null, idempotency_key=null)` releases every lease the holder holds. With `handoff`, it also admits a note tagged `handoff`, `actor:<actor or holder>` and, when supplied, `session:<session>` in the same transaction.
+
+Pass the epoch as a fencing token to any external system the lease protects. Lease times come from the store clock.
+
+### Schema version
+
+A store records its first lease in a v6 schema. The upgrade creates the `coordination_leases` table and runs lazily on the first lease write. Stores without leases stay at v5, and reads never upgrade a file. A binary without coordination support refuses a v6 store, so upgrade every binary that shares the database before using leases.
+
+### MCP events extension
+
+With coordination enabled, `initialize` advertises `capabilities.extensions["io.modelcontextprotocol/events"] = {listChanged:false}` and the server answers three SEP-3415 methods:
+
+- `events/list` returns `taskmem.fact.admitted` (argument `keys`) and `taskmem.note.admitted` (argument `kinds`). Both are deliverable by poll and push.
+- `events/poll({name, arguments?, cursor?, maxEvents?})` returns `{resultType:"complete", events, cursor, truncated, hasMore, nextPollMs}`. A null cursor returns no events and the current head cursor. Events carry `{eventId, name, timestamp, data}` with the pointer `data` shape.
+- `events/stream({name, arguments?, cursor?, heartbeatMs?})` sends `notifications/events/active`, then one `notifications/events/event` per occurrence, and `notifications/events/heartbeat` while idle. Every notification carries `_meta["io.modelcontextprotocol/subscriptionId"]` set to the request ID. Cancelling the request with `notifications/cancelled` ends the stream. When the client closes stdin, rmcp 3.5.1 waits up to five seconds for open requests before the server exits, so an open stream delays exit by that long. One server allows eight concurrent streams. Writes made through the same server wake streams immediately; other processes' writes appear within one second.
+
+Errors follow SEP-3415: an unknown event name is `-32023`, the stream limit is `-32025`, `maxAgeMs` is `-32026` (unsupported), and malformed arguments or cursors are `-32602`. `events/subscribe` and `events/unsubscribe` (webhook delivery) are not implemented. Event payloads are untrusted evidence pointers. Read the source with `zoom` or `lookup`.

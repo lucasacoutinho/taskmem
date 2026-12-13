@@ -1321,3 +1321,355 @@ fn resident_servers_share_one_refreshed_snapshot() {
     assert_eq!(stats["index_status"], "fresh");
     assert_eq!(stats["sidecar_bytes"], stats["index_bytes"], "{stats}");
 }
+
+const EVENTS: &str = "io.modelcontextprotocol/events";
+
+fn conflict(value: Value) -> Value {
+    assert_eq!(value["isError"], true, "{value}");
+    value["structuredContent"].clone()
+}
+
+/// Reads frames until `done` accepts one, returning every frame read.
+fn frames_until(s: &Client, mut done: impl FnMut(&Value) -> bool) -> Vec<Value> {
+    let mut frames = Vec::new();
+    loop {
+        let frame = s.recv();
+        let stop = done(&frame);
+        frames.push(frame);
+        if stop {
+            return frames;
+        }
+    }
+}
+
+#[test]
+fn coordination_tools_preconditions_and_leases() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("s.db");
+    let mut s = Client::start(BINARY, &db, &["--tools", "coordination"]);
+    assert_eq!(
+        s.info["capabilities"],
+        json!({"tools":{}, "extensions":{EVENTS:{"listChanged":false}}})
+    );
+    assert!(
+        s.info["instructions"]
+            .as_str()
+            .unwrap()
+            .contains("lease_acquire")
+    );
+    let list = s.rpc("tools/list", json!({}))["result"].clone();
+    let manifest: Value = serde_json::from_str(include_str!("../assets/mcp-catalog.json")).unwrap();
+    let names: BTreeSet<_> = list["tools"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["name"].as_str().unwrap())
+        .collect();
+    let expected: BTreeSet<_> = [
+        "wake",
+        "recall",
+        "note",
+        "fact",
+        "lookup",
+        "verify",
+        "zoom",
+        "stats",
+        "changes",
+        "lease_acquire",
+        "lease_renew",
+        "lease_release",
+        "lease_status",
+        "lease_drop",
+    ]
+    .into_iter()
+    .collect();
+    assert_eq!(names, expected);
+    for tool in list["tools"].as_array().unwrap() {
+        let name = tool["name"].as_str().unwrap();
+        if name == "fact" {
+            let properties = tool["inputSchema"]["properties"].as_object().unwrap();
+            for added in ["expected_seq", "expected_revision", "if_absent"] {
+                assert!(properties.contains_key(added), "{added}");
+            }
+        } else if let Some(frozen) = manifest["mcp"]["full"].get(name) {
+            assert_eq!(tool["inputSchema"], frozen["inputSchema"], "{name}");
+        }
+    }
+
+    // Conditional facts: a mismatch is a typed tool error carrying the current version.
+    assert_eq!(
+        success(s.call("fact", json!({"key":"owner","text":"Synthetic A"})))["seq"],
+        0
+    );
+    // Like expected_version, preconditions accept only JSON integers.
+    error(s.call(
+        "fact",
+        json!({"key":"owner","text":"Synthetic B","expected_seq":"0"}),
+    ));
+    let stale = conflict(s.call(
+        "fact",
+        json!({"key":"owner","text":"Synthetic B","expected_seq":5}),
+    ));
+    assert!(!stale.to_string().is_empty());
+    assert_eq!(stale["type"], "fact_precondition_failed");
+    assert_eq!(stale["current"]["seq"], 0);
+    assert_eq!(stale["current"]["revision"], 0);
+    let replaced = success(s.call(
+        "fact",
+        json!({"key":"owner","text":"Synthetic B","expected_seq":0,"expected_revision":0}),
+    ));
+    assert_eq!(replaced["seq"], 1);
+    let taken = conflict(s.call(
+        "fact",
+        json!({"key":"owner","text":"Synthetic C","if_absent":true}),
+    ));
+    assert_eq!(taken["current"]["seq"], 1);
+    assert!(
+        error(s.call(
+            "fact",
+            json!({"key":"owner","text":"Synthetic C","if_absent":true,"expected_seq":1})
+        ))
+        .contains("if_absent cannot be combined")
+    );
+    assert!(
+        error(s.call(
+            "note",
+            json!({"text":"Synthetic note","kind":"note","if_absent":true})
+        ))
+        .contains("preconditions apply only to facts")
+    );
+
+    // Leases fence stale holders and stay out of the evidence stream.
+    let granted = success(s.call(
+        "lease_acquire",
+        json!({"scope":"task/1","holder":"agent-a","ttl_secs":60,"metadata":{"step":1}}),
+    ));
+    assert_eq!(granted["acquired"], true);
+    assert_eq!(granted["lease"]["epoch"], 1);
+    let busy = success(s.call(
+        "lease_acquire",
+        json!({"scope":"task/1","holder":"agent-b","ttl_secs":60}),
+    ));
+    assert_eq!(busy["acquired"], false);
+    assert_eq!(busy["lease"]["holder"], "agent-a");
+    let fenced = conflict(s.call(
+        "lease_renew",
+        json!({"scope":"task/1","holder":"agent-a","epoch":2,"ttl_secs":60}),
+    ));
+    assert_eq!(fenced["type"], "lease_fenced");
+    assert_eq!(
+        success(s.call(
+            "lease_renew",
+            json!({"scope":"task/1","holder":"agent-a","epoch":1,"ttl_secs":30})
+        ))["renewed"],
+        true
+    );
+    let status = success(s.call("lease_status", json!({"holder":"agent-a"})));
+    assert_eq!(status["leases"].as_array().unwrap().len(), 1);
+    let dropped = success(s.call(
+        "lease_drop",
+        json!({"holder":"agent-a","handoff":"Synthetic handoff","session":"run-1"}),
+    ));
+    assert_eq!(dropped["released"], json!([{"scope":"task/1","epoch":1}]));
+    assert_eq!(dropped["handoff"]["event"]["kind"], "note");
+    assert!(dropped["handoff"]["event"].get("text").is_none());
+    let regranted = success(s.call(
+        "lease_acquire",
+        json!({"scope":"task/1","holder":"agent-b","ttl_secs":60,"metadata":null}),
+    ));
+    assert_eq!(regranted["lease"]["epoch"], 2);
+    assert_eq!(regranted["lease"]["metadata"], Value::Null);
+
+    let changes = success(s.call("changes", json!({"since_seq":0,"pointers_only":true})));
+    let seqs: Vec<_> = changes["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["data"]["seq"].as_i64().unwrap())
+        .collect();
+    assert_eq!(seqs, [1, 2]);
+    assert_eq!(changes["next_since_seq"], 2);
+    assert_eq!(changes["has_more"], false);
+    assert_eq!(changes["changes"][1]["name"], "taskmem.note.admitted");
+    s.close();
+
+    // Without coordination the frozen catalog is served, events are absent, and fact
+    // preconditions are still enforced.
+    let mut s = Client::start(BINARY, &db, &[]);
+    assert_eq!(s.info["capabilities"], json!({"tools":{}}));
+    assert_eq!(s.rpc("events/list", json!({}))["error"]["code"], -32601);
+    assert_eq!(
+        s.rpc("tools/call", json!({"name":"lease_status","arguments":{}}))["error"]["code"],
+        -32602
+    );
+    let taken = conflict(s.call(
+        "fact",
+        json!({"key":"owner","text":"Synthetic D","if_absent":true}),
+    ));
+    assert_eq!(taken["type"], "fact_precondition_failed");
+    s.close();
+
+    let mut s = Client::start(BINARY, &db, &["--tools", "full,coordination"]);
+    let list = s.rpc("tools/list", json!({}))["result"].clone();
+    assert_eq!(list["tools"].as_array().unwrap().len(), 30);
+    s.close();
+}
+
+#[test]
+fn events_extension_polls_and_streams_admitted_sources() {
+    let dir = tempdir().unwrap();
+    let mut s = Client::start(
+        BINARY,
+        &dir.path().join("s.db"),
+        &["--tools", "coordination"],
+    );
+    let listed = s.rpc("events/list", json!({}))["result"].clone();
+    assert_eq!(listed["resultType"], "complete");
+    let names: Vec<_> = listed["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["taskmem.fact.admitted", "taskmem.note.admitted"]);
+
+    success(s.call("fact", json!({"key":"build","text":"Synthetic red"})));
+    // A null cursor starts from now.
+    let now = s.rpc(
+        "events/poll",
+        json!({"name":"taskmem.fact.admitted","arguments":{},"cursor":null}),
+    )["result"]
+        .clone();
+    assert_eq!(now["events"], json!([]));
+    assert_eq!(now["cursor"], "0");
+    success(s.call("note", json!({"text":"Synthetic note","kind":"decision"})));
+    success(s.call("fact", json!({"key":"build","text":"Synthetic green"})));
+    success(s.call("fact", json!({"key":"other","text":"Synthetic other"})));
+    let page = s.rpc(
+        "events/poll",
+        json!({"name":"taskmem.fact.admitted","arguments":{"keys":["build"]},"cursor":"0"}),
+    )["result"]
+        .clone();
+    assert_eq!(page["events"].as_array().unwrap().len(), 1, "{page}");
+    let event = &page["events"][0];
+    assert_eq!(event["name"], "taskmem.fact.admitted");
+    assert_eq!(event["eventId"], "3");
+    assert_eq!(
+        event["data"],
+        json!({"id":3,"seq":2,"kind":"fact","key":"build","active":true})
+    );
+    assert!(event.get("cursor").is_none() && event["timestamp"].is_string());
+    assert_eq!(page["cursor"], "3");
+    assert_eq!(
+        (page["truncated"].clone(), page["hasMore"].clone()),
+        (json!(false), json!(false))
+    );
+    let notes = s.rpc(
+        "events/poll",
+        json!({"name":"taskmem.note.admitted","cursor":"-1","maxEvents":1}),
+    )["result"]
+        .clone();
+    assert_eq!(notes["events"][0]["data"]["kind"], "decision");
+    assert_eq!(notes["hasMore"], false);
+    let ahead = s.rpc(
+        "events/poll",
+        json!({"name":"taskmem.fact.admitted","cursor":"99"}),
+    )["result"]
+        .clone();
+    assert_eq!(
+        (ahead["truncated"].clone(), ahead["cursor"].clone()),
+        (json!(true), json!("3"))
+    );
+    for (params, code) in [
+        (json!({"name":"missing.event"}), -32023),
+        (
+            json!({"name":"taskmem.fact.admitted","maxAgeMs":1000}),
+            -32026,
+        ),
+        (json!({"name":"taskmem.fact.admitted","cursor":"x"}), -32602),
+        (
+            json!({"name":"taskmem.fact.admitted","arguments":{"kinds":["note"]}}),
+            -32602,
+        ),
+        (
+            json!({"name":"taskmem.fact.admitted","arguments":{"keys":[""]},"cursor":null}),
+            -32602,
+        ),
+        (
+            json!({"name":"taskmem.fact.admitted","maxEvents":0}),
+            -32602,
+        ),
+    ] {
+        assert_eq!(s.rpc("events/poll", params)["error"]["code"], code);
+    }
+    // Repeated valid note kinds deduplicate before querying changes.
+    let dedup = s.rpc(
+        "events/poll",
+        json!({
+            "name": "taskmem.note.admitted",
+            "arguments": {"kinds": ["decision", "decision", "decision", "decision", "decision", "decision", "decision", "decision", "decision"]},
+            "cursor": "-1"
+        }),
+    )["result"]
+        .clone();
+    assert_eq!(dedup["events"].as_array().unwrap().len(), 1, "{dedup}");
+
+    // Push: active, then each admitted fact, then heartbeats until the client cancels.
+    let stream = 9_000;
+    s.send(
+        json!({"jsonrpc":"2.0","id":stream,"method":"events/stream","params":{
+        "name":"taskmem.fact.admitted","cursor":"3","heartbeatMs":250}}),
+    );
+    let active = s.recv();
+    assert_eq!(active["method"], "notifications/events/active", "{active}");
+    assert_eq!(active["params"]["cursor"], "3");
+    assert_eq!(active["params"]["truncated"], false);
+    assert_eq!(
+        active["params"]["_meta"]["io.modelcontextprotocol/subscriptionId"],
+        stream
+    );
+    s.send(
+        json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{
+        "name":"fact","arguments":{"key":"build","text":"Synthetic blue"}}}),
+    );
+    let mut event = Value::Null;
+    let mut reply = Value::Null;
+    frames_until(&s, |frame| {
+        if frame["method"] == "notifications/events/event" {
+            event = frame["params"].clone();
+        } else if frame["id"] == 1 {
+            reply = frame.clone();
+        }
+        !event.is_null() && !reply.is_null()
+    });
+    assert_eq!(success(reply["result"].clone())["seq"], 4);
+    assert_eq!(event["data"]["seq"], 4);
+    assert_eq!(event["cursor"], "4");
+    assert_eq!(
+        event["_meta"]["io.modelcontextprotocol/subscriptionId"],
+        stream
+    );
+    let beat = frames_until(&s, |frame| {
+        frame["method"] == "notifications/events/heartbeat"
+    });
+    assert_eq!(beat.last().unwrap()["params"]["cursor"], "4");
+    s.send(
+        json!({"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":stream}}),
+    );
+    s.send(json!({"jsonrpc":"2.0","id":101,"method":"ping","params":{}}));
+    frames_until(&s, |frame| frame["id"] == 101);
+    // After cancellation the stream stops; at most a final result may still be in flight.
+    thread::sleep(Duration::from_millis(800));
+    while let Ok(frame) = s.replies.try_recv() {
+        assert!(
+            frame["id"] == stream || frame["method"] == "notifications/events/heartbeat",
+            "{frame}"
+        );
+    }
+    thread::sleep(Duration::from_millis(800));
+    assert!(
+        s.replies.try_recv().is_err(),
+        "the stream kept sending after cancel"
+    );
+    s.close();
+}

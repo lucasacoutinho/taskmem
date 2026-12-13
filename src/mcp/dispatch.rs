@@ -7,12 +7,14 @@ use crate::{
     math::theory,
     service::{
         Note, Store,
+        coordination::Handoff,
         passive::{
             self, PassiveLabel, QuerySpec, RecallTrace, evidence_seqs, leaf_seqs,
             project_match_seqs,
         },
         recall::WAKE_RANK_LIMIT,
     },
+    storage::{coordination::ChangeQuery, events::FactPrecondition},
 };
 use rmcp::model::{JsonObject, Tool};
 use serde::Deserialize;
@@ -28,6 +30,36 @@ pub(super) struct WriteNote {
     pin: bool,
     event_time: Option<serde_json::Number>,
     idempotency_key: Option<String>,
+    // Preconditions are honored in every tool mode and advertised with coordination.
+    expected_seq: Option<i64>,
+    expected_revision: Option<i64>,
+    #[serde(default)]
+    if_absent: bool,
+}
+
+impl WriteNote {
+    fn precondition(&self) -> StoreResult<Option<FactPrecondition>> {
+        let unsigned = |name: &str, value: i64| {
+            u64::try_from(value)
+                .map_err(|_| StoreError::invalid(format!("{name} must be a non-negative integer")))
+        };
+        match (self.if_absent, self.expected_seq, self.expected_revision) {
+            (false, None, None) => Ok(None),
+            (true, None, None) => Ok(Some(FactPrecondition::Absent)),
+            (true, _, _) => Err(StoreError::invalid(
+                "if_absent cannot be combined with expected_seq or expected_revision",
+            )),
+            (false, None, Some(_)) => Err(StoreError::invalid(
+                "expected_revision requires expected_seq",
+            )),
+            (false, Some(seq), revision) => Ok(Some(FactPrecondition::Current {
+                seq: unsigned("expected_seq", seq)?,
+                revision: revision
+                    .map(|r| unsigned("expected_revision", r))
+                    .transpose()?,
+            })),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -141,6 +173,43 @@ pub(super) enum Call {
         epochs: usize,
     },
     Stats {},
+    Changes {
+        since_seq: i64,
+        kinds: Option<Vec<String>>,
+        keys: Option<Vec<String>>,
+        limit: usize,
+        pointers_only: bool,
+    },
+    LeaseAcquire {
+        scope: String,
+        holder: String,
+        ttl_secs: f64,
+        metadata: Option<Value>,
+    },
+    LeaseRenew {
+        scope: String,
+        holder: String,
+        epoch: u64,
+        ttl_secs: f64,
+    },
+    LeaseRelease {
+        scope: String,
+        holder: String,
+        epoch: u64,
+    },
+    LeaseStatus {
+        scope: Option<String>,
+        holder: Option<String>,
+        include_expired: bool,
+    },
+    LeaseDrop {
+        holder: String,
+        handoff: Option<String>,
+        actor: Option<String>,
+        session: Option<String>,
+        source: Option<String>,
+        idempotency_key: Option<String>,
+    },
 }
 
 fn event(v: &Value) -> bool {
@@ -158,6 +227,12 @@ fn normalize(name: &str, schema: &Value, value: &mut Value) -> StoreResult<()> {
     {
         *value = decoded;
     }
+    let nullable = schema["anyOf"]
+        .as_array()
+        .is_some_and(|variants| variants.iter().any(|v| v["type"] == "null"));
+    if nullable && value.is_null() {
+        return Ok(());
+    }
     let ty = schema["type"]
         .as_str()
         .or_else(|| schema["anyOf"][0]["type"].as_str());
@@ -165,7 +240,14 @@ fn normalize(name: &str, schema: &Value, value: &mut Value) -> StoreResult<()> {
         Some("integer")
             if !matches!(
                 name,
-                "expected_version" | "max_reads" | "revision" | "query" | "event"
+                "expected_version"
+                    | "max_reads"
+                    | "revision"
+                    | "query"
+                    | "event"
+                    | "expected_seq"
+                    | "expected_revision"
+                    | "epoch"
             ) =>
         {
             if let Some(n) = value
@@ -394,16 +476,20 @@ pub(super) fn run(
             plain(store.model_advance_batch(&name, expected_version, &events))
         }
         Call::Note(n) | Call::Fact(n) => {
-            let mut receipt = store.note(&Note {
-                text: n.text,
-                kind: n.kind,
-                key: n.key,
-                source: n.source,
-                tags: n.tags.unwrap_or_default(),
-                pin: n.pin,
-                event_time: n.event_time,
-                idempotency_key: n.idempotency_key,
-            })?;
+            let precondition = n.precondition()?;
+            let mut receipt = store.note_if(
+                &Note {
+                    text: n.text,
+                    kind: n.kind,
+                    key: n.key,
+                    source: n.source,
+                    tags: n.tags.unwrap_or_default(),
+                    pin: n.pin,
+                    event_time: n.event_time,
+                    idempotency_key: n.idempotency_key,
+                },
+                precondition,
+            )?;
             receipt["event"].as_object_mut().unwrap().remove("text");
             plain(Ok(receipt))
         }
@@ -584,5 +670,64 @@ pub(super) fn run(
         }
         Call::Consolidate { k, seed, epochs } => plain(store.consolidate(k, seed, epochs)),
         Call::Stats {} => plain(store.committed_stats()),
+        Call::Changes {
+            since_seq,
+            kinds,
+            keys,
+            limit,
+            pointers_only,
+        } => plain(store.changes(
+            &ChangeQuery {
+                since_seq,
+                kinds: kinds.unwrap_or_default(),
+                keys: keys.unwrap_or_default(),
+                limit,
+            },
+            pointers_only,
+        )),
+        Call::LeaseAcquire {
+            scope,
+            holder,
+            ttl_secs,
+            metadata,
+        } => plain(store.lease_acquire(&scope, &holder, ttl_secs, metadata.as_ref())),
+        Call::LeaseRenew {
+            scope,
+            holder,
+            epoch,
+            ttl_secs,
+        } => plain(store.lease_renew(&scope, &holder, epoch, ttl_secs)),
+        Call::LeaseRelease {
+            scope,
+            holder,
+            epoch,
+        } => plain(store.lease_release(&scope, &holder, epoch)),
+        Call::LeaseStatus {
+            scope,
+            holder,
+            include_expired,
+        } => plain(store.lease_status(scope.as_deref(), holder.as_deref(), include_expired)),
+        Call::LeaseDrop {
+            holder,
+            handoff,
+            actor,
+            session,
+            source,
+            idempotency_key,
+        } => {
+            let handoff = handoff.map(|text| Handoff {
+                text,
+                actor,
+                session,
+                source,
+                idempotency_key,
+            });
+            let mut dropped = store.drop_leases(&holder, handoff.as_ref())?;
+            // Like note receipts, the handoff receipt omits the text the caller sent.
+            if let Some(event) = dropped["handoff"]["event"].as_object_mut() {
+                event.remove("text");
+            }
+            plain(Ok(dropped))
+        }
     }
 }

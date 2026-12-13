@@ -8,6 +8,7 @@ use crate::{
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+pub use taskmem_core::coordination::{FactPrecondition, FactVersion};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct NamespaceState {
@@ -116,6 +117,78 @@ pub fn events(c: &Connection, ns: &str) -> StoreResult<Vec<EventRecord>> {
         .collect::<rusqlite::Result<_>>()?)
 }
 pub fn admit(conn: &mut Connection, ns: &str, note: &Note, now: f64) -> StoreResult<Admission> {
+    admit_conditional(conn, ns, note, None, now)
+}
+
+/// Admits `note` when `precondition` holds over the current fact for its key.
+///
+/// The idempotency replay check runs first, so a retried conditional write returns its original
+/// receipt. The precondition then runs before keyed deduplication, inside the same writer
+/// transaction as the insert. A failed precondition is a conflict whose detail carries the
+/// current fact's sequence, value revision, value and source.
+pub fn admit_conditional(
+    conn: &mut Connection,
+    ns: &str,
+    note: &Note,
+    precondition: Option<FactPrecondition>,
+    now: f64,
+) -> StoreResult<Admission> {
+    let checked = Checked::new(ns, note, precondition, now)?;
+    let tx = crate::storage::io::sqlite::writer(conn)?;
+    let admission = admit_in(&tx, ns, note, &checked)?;
+    if !admission.duplicate {
+        tx.commit()?;
+    }
+    Ok(admission)
+}
+
+/// A note that passed validation, with its request hash.
+pub(crate) struct Checked {
+    hash: String,
+    tags: Vec<String>,
+    event_time: f64,
+    now: f64,
+    precondition: Option<FactPrecondition>,
+}
+
+impl Checked {
+    pub(crate) fn new(
+        ns: &str,
+        note: &Note,
+        precondition: Option<FactPrecondition>,
+        now: f64,
+    ) -> StoreResult<Self> {
+        validate_note(ns, note, precondition)?;
+        let mut tags: Vec<String> = Vec::new();
+        for tag in &note.tags {
+            validate_text(tag, "tag", 100)?;
+            if !tags.contains(tag) {
+                tags.push(tag.clone());
+            }
+        }
+        let event_time = match &note.event_time {
+            Some(t) => t
+                .as_f64()
+                .ok_or_else(|| StoreError::invalid("invalid event_time"))?,
+            None => now,
+        };
+        if !now.is_finite() || !event_time.is_finite() {
+            return Err(StoreError::invalid("non-finite timestamp"));
+        }
+        let hash = json_digest(
+            &json!({"text":note.text,"kind":note.kind.as_str(),"key":note.key,"source":note.source,"tags":tags,"pin":note.pin,"event_time":note.event_time}),
+        )?;
+        Ok(Self {
+            hash,
+            tags,
+            event_time,
+            now,
+            precondition,
+        })
+    }
+}
+
+fn validate_note(ns: &str, note: &Note, precondition: Option<FactPrecondition>) -> StoreResult<()> {
     Namespace::parse(ns)?;
     validate_text(&note.text, "text", MAX_TEXT_CHARS)?;
     let kind = note.kind.as_str();
@@ -136,27 +209,29 @@ pub fn admit(conn: &mut Connection, ns: &str, note: &Note, now: f64) -> StoreRes
     if note.tags.len() > 32 {
         return Err(StoreError::invalid("at most 32 tags"));
     }
-    let mut tags = Vec::new();
-    for tag in &note.tags {
-        validate_text(tag, "tag", 100)?;
-        if !tags.contains(&tag) {
-            tags.push(tag);
-        }
+    if precondition.is_some() && note.kind != EventKind::Fact {
+        return Err(StoreError::invalid("preconditions apply only to facts"));
     }
-    let event_time = match &note.event_time {
-        Some(t) => t
-            .as_f64()
-            .ok_or_else(|| StoreError::invalid("invalid event_time"))?,
-        None => now,
-    };
-    if !now.is_finite() || !event_time.is_finite() {
-        return Err(StoreError::invalid("non-finite timestamp"));
-    }
-    let hash = json_digest(
-        &json!({"text":note.text,"kind":kind,"key":note.key,"source":note.source,"tags":tags,"pin":note.pin,"event_time":note.event_time}),
-    )?;
-    let tx = crate::storage::io::sqlite::writer(conn)?;
-    super::schema::intern(&tx, ns)?;
+    Ok(())
+}
+
+/// Runs one admission inside the caller's writer transaction without committing it.
+pub(crate) fn admit_in(
+    tx: &Transaction,
+    ns: &str,
+    note: &Note,
+    checked: &Checked,
+) -> StoreResult<Admission> {
+    let Checked {
+        hash,
+        tags,
+        event_time,
+        now,
+        precondition,
+    } = checked;
+    let (hash, event_time, now) = (hash.as_str(), *event_time, *now);
+    let kind = note.kind.as_str();
+    super::schema::intern(tx, ns)?;
     if let Some(key) = &note.idempotency_key {
         let prior = tx
             .query_row(
@@ -172,7 +247,7 @@ pub fn admit(conn: &mut Connection, ns: &str, note: &Note, now: f64) -> StoreRes
                 ));
             }
             return Ok(Admission {
-                event: event_by_id(&tx, ns, id)?,
+                event: event_by_id(tx, ns, id)?,
                 duplicate: true,
                 merge_due: false,
             });
@@ -180,19 +255,20 @@ pub fn admit(conn: &mut Connection, ns: &str, note: &Note, now: f64) -> StoreRes
     }
     let mut supersedes = None;
     if let Some(k) = &note.key {
-        let prior = tx
-            .query_row(
-                "SELECT e.id, e.seq, e.request_hash
-            FROM facts f JOIN events e ON e.id=f.event_id AND e.namespace_id=f.namespace_id
-            WHERE f.namespace_id=(SELECT id FROM namespaces WHERE name=?) AND f.fact_key=?",
-                params![ns, k],
-                |r| Ok((r.get(0)?, r.get::<_, i64>(1)?, r.get::<_, String>(2)?)),
-            )
-            .optional()?;
-        if let Some((id, seq, old)) = prior {
+        let prior = current_fact(tx, ns, k, precondition.is_some())?;
+        if let Some(pre) = precondition {
+            let version = prior.as_ref().map(CurrentFact::version).transpose()?;
+            if !pre.holds(version) {
+                return Err(precondition_failed(k, *pre, prior.as_ref()));
+            }
+        }
+        if let Some(CurrentFact {
+            id, seq, hash: old, ..
+        }) = prior
+        {
             if note.idempotency_key.is_none() && old == hash {
                 return Ok(Admission {
-                    event: event_by_id(&tx, ns, id)?,
+                    event: event_by_id(tx, ns, id)?,
                     duplicate: true,
                     merge_due: false,
                 });
@@ -204,8 +280,8 @@ pub fn admit(conn: &mut Connection, ns: &str, note: &Note, now: f64) -> StoreRes
             )?;
         }
     }
-    let encoder = super::schema::namespace_encoder(&tx, ns)?;
-    let seq = namespace_state(&tx, ns)?
+    let encoder = super::schema::namespace_encoder(tx, ns)?;
+    let seq = namespace_state(tx, ns)?
         .revision
         .checked_add(1)
         .ok_or_else(|| StoreError::record("namespace sequence exhausted"))?;
@@ -220,7 +296,7 @@ pub fn admit(conn: &mut Connection, ns: &str, note: &Note, now: f64) -> StoreRes
             kind,
             note.key,
             note.source,
-            serde_json::to_string(&tags)?,
+            serde_json::to_string(tags)?,
             note.pin,
             event_time,
             now,
@@ -244,14 +320,94 @@ pub fn admit(conn: &mut Connection, ns: &str, note: &Note, now: f64) -> StoreRes
             params![ns, key, id],
         )?;
     }
-    bump(&tx, ns, "note", seq, &hash, i64::from(supersedes.is_none()))?;
-    let event = event_by_id(&tx, ns, id)?;
-    tx.commit()?;
+    bump(tx, ns, "note", seq, hash, i64::from(supersedes.is_none()))?;
+    let event = event_by_id(tx, ns, id)?;
     Ok(Admission {
         event,
         duplicate: false,
         merge_due: seq % 2 == 1,
     })
+}
+
+/// The current fact for a key as the admission transaction sees it.
+struct CurrentFact {
+    id: i64,
+    seq: i64,
+    revision: i64,
+    hash: String,
+    text: String,
+    source: Option<String>,
+}
+
+impl CurrentFact {
+    fn version(&self) -> StoreResult<FactVersion> {
+        let unsigned =
+            |v: i64| u64::try_from(v).map_err(|_| StoreError::record("negative fact sequence"));
+        Ok(FactVersion {
+            seq: unsigned(self.seq)?,
+            revision: unsigned(self.revision)?,
+        })
+    }
+}
+
+// The value revision is the fact's sequence until an in-place revision raises it. Only
+// conditional writes read it, because fact_edits has no index by source sequence.
+const CURRENT_FACT: &str = "SELECT e.id, e.seq,
+        CASE WHEN ?3 THEN COALESCE((SELECT MAX(x.revision) FROM fact_edits x
+            WHERE x.namespace_id=f.namespace_id AND x.source_seq=e.seq), e.seq) ELSE e.seq END,
+        e.request_hash, e.text, e.source
+    FROM facts f JOIN events e ON e.id=f.event_id AND e.namespace_id=f.namespace_id
+    WHERE f.namespace_id=(SELECT id FROM namespaces WHERE name=?1) AND f.fact_key=?2";
+
+fn current_fact(
+    c: &Connection,
+    ns: &str,
+    key: &str,
+    with_revision: bool,
+) -> StoreResult<Option<CurrentFact>> {
+    Ok(
+        c.query_row(CURRENT_FACT, params![ns, key, with_revision], |r| {
+            Ok(CurrentFact {
+                id: r.get(0)?,
+                seq: r.get(1)?,
+                revision: r.get(2)?,
+                hash: r.get(3)?,
+                text: r.get(4)?,
+                source: r.get(5)?,
+            })
+        })
+        .optional()?,
+    )
+}
+
+/// The current fact version for `key`, for callers that build a precondition from a read.
+pub fn fact_version(c: &Connection, ns: &str, key: &str) -> StoreResult<Option<FactVersion>> {
+    current_fact(c, ns, key, true)?
+        .as_ref()
+        .map(CurrentFact::version)
+        .transpose()
+}
+
+fn precondition_failed(
+    key: &str,
+    expected: FactPrecondition,
+    current: Option<&CurrentFact>,
+) -> StoreError {
+    let expected = match expected {
+        FactPrecondition::Absent => json!({"if_absent": true}),
+        FactPrecondition::Current { seq, revision } => {
+            json!({"expected_seq": seq, "expected_revision": revision})
+        }
+    };
+    let current = current.map(
+        |f| json!({"seq": f.seq, "revision": f.revision, "value": f.text, "source": f.source}),
+    );
+    StoreError::conflict("fact precondition failed").with_detail(json!({
+        "type": "fact_precondition_failed",
+        "key": key,
+        "expected": expected,
+        "current": current,
+    }))
 }
 
 #[derive(Debug)]
