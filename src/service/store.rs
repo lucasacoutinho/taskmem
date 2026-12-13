@@ -1,7 +1,7 @@
 use crate::{
     domain::{
         EventKind, EventRecord, Namespace, RegisterPromotionMode, StoreError, StoreResult,
-        evidence::{SCHEMA_VERSION, validate_text},
+        evidence::{COORDINATION_SCHEMA_VERSION, SCHEMA_VERSION, validate_text},
     },
     storage::{
         events::{self, Note, ReadCount},
@@ -175,20 +175,7 @@ impl Store {
         Ok(())
     }
     pub fn note(&mut self, note: &Note) -> StoreResult<Value> {
-        self.writable()?;
-        let a = events::admit(&mut self.conn, &self.namespace, note, (self.clock)())?;
-        let event = if a.duplicate && note.idempotency_key.is_some() {
-            event_json(&self.conn, &a.event)?
-        } else {
-            project_event(&a.event, true)
-        };
-        Ok(json!({
-            "id":a.event.id,
-            "seq": a.event.seq,
-            "event": event,
-            "duplicate": a.duplicate,
-            "merge_due": a.merge_due
-        }))
+        self.note_if(note, None)
     }
     pub fn fact(
         &mut self,
@@ -334,6 +321,7 @@ impl Store {
             "DELETE FROM profile_turns WHERE owner=? AND conversation=?",
             params!["\0taskmem/materializer/v1", ns],
         )?;
+        crate::storage::coordination::purge(&tx, ns)?;
         let removed = tx.execute("DELETE FROM namespaces WHERE name=?", [ns])?;
         tx.commit()?;
         self.recall_cache.clear();
@@ -492,7 +480,11 @@ impl Store {
         });
         Ok(json!({
                 "namespace":ns,
-                "schema_version": SCHEMA_VERSION,
+                "schema_version": if schema::has_coordination(&self.conn)? {
+                    COORDINATION_SCHEMA_VERSION
+                } else {
+                    SCHEMA_VERSION
+                },
                 "source_count": counts.values().sum::<u64>(),
                 "counts_by_kind": counts,
                 "active_facts": count("SELECT count(*)

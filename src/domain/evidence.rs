@@ -3,6 +3,10 @@ use serde::{Deserialize, Serialize};
 
 pub const APPLICATION_ID: i32 = 0x544D454D;
 pub const SCHEMA_VERSION: i32 = 5;
+/// Schema version of a database that also holds ephemeral coordination leases. A version-5
+/// database moves to it on its first lease write, so files that never use leases stay readable by
+/// earlier TaskMem releases.
+pub const COORDINATION_SCHEMA_VERSION: i32 = 6;
 pub const DIMENSION: usize = 128;
 pub const MAX_TEXT_CHARS: usize = 64_000;
 pub const MAX_SUMMARY_CHARS: usize = 4_000;

@@ -1,4 +1,5 @@
 pub mod backup;
+pub mod coordination;
 pub mod effects;
 pub mod evidence;
 pub mod model;
