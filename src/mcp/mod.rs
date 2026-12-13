@@ -3,6 +3,7 @@ mod catalog;
 mod database;
 use database::Database;
 mod dispatch;
+mod events;
 mod input;
 mod output;
 mod refresh;
@@ -11,19 +12,25 @@ use refresh::Refresher;
 pub use input::DEFAULT_MAX_FRAME_BYTES;
 
 use crate::{
-    domain::{StoreError, StoreResult},
+    domain::{ErrorClass, StoreError, StoreResult},
     service::{StoreConfig, passive::RecallTrace},
 };
 use rmcp::{
     ErrorData, RoleServer, ServerHandler, ServiceExt,
     model::{
-        CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation,
-        ListToolsResult, PaginatedRequestParams, ServerCapabilities, ServerConfig, Tool,
+        CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, CustomNotification,
+        CustomRequest, CustomResult, ErrorCode, ExtensionCapabilities, Implementation,
+        ListToolsResult, PaginatedRequestParams, ServerCapabilities, ServerConfig,
+        ServerNotification, Tool,
     },
     service::{QuitReason, RequestContext},
 };
-use std::{sync::Arc, time::Duration};
-use tokio::sync::Semaphore;
+use serde_json::{Value, json};
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
+use tokio::sync::{Notify, Semaphore};
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum ToolMode {
@@ -36,6 +43,9 @@ pub enum ToolMode {
 #[derive(Debug, Clone)]
 pub struct ServeOptions {
     pub tools: ToolMode,
+    /// Advertise the lease and change-cursor tools, fact preconditions and the
+    /// `io.modelcontextprotocol/events` extension.
+    pub coordination: bool,
     /// Largest accepted request, in bytes before the newline.
     pub max_frame_bytes: u64,
     /// Canonical repository the server is bound to; profile, wake and read counts default to it.
@@ -48,6 +58,7 @@ impl Default for ServeOptions {
     fn default() -> Self {
         Self {
             tools: ToolMode::Core,
+            coordination: false,
             max_frame_bytes: DEFAULT_MAX_FRAME_BYTES,
             repository: None,
             profile_only: false,
@@ -56,6 +67,10 @@ impl Default for ServeOptions {
 }
 
 const MAX_ADMITTED: u32 = 32;
+/// Concurrent `events/stream` requests. Streams are exempt from the request cap.
+const MAX_STREAMS: usize = 8;
+/// Fallback interval at which a stream checks for writes from other processes.
+const STREAM_POLL: Duration = Duration::from_secs(1);
 
 struct Server {
     database: Arc<Database>,
@@ -67,6 +82,10 @@ struct Server {
     readers: Arc<Semaphore>,
     writer: Arc<Semaphore>,
     trace: Arc<RecallTrace>,
+    coordination: bool,
+    streams: Arc<Semaphore>,
+    /// Woken after each local write so streams deliver without waiting for the next poll.
+    changed: Arc<Notify>,
 }
 
 impl Server {
@@ -75,14 +94,161 @@ impl Server {
         Self {
             refresher: Arc::new(Refresher::new(&database, !options.profile_only)),
             database: Arc::new(database),
-            tools: catalog::tools(options.tools, options.profile_only),
+            tools: catalog::tools(options.tools, options.coordination, options.profile_only),
             repository: options.repository.as_deref().map(Arc::from),
-            instructions: catalog::instructions(options.tools, options.profile_only),
+            instructions: catalog::instructions(
+                options.tools,
+                options.coordination,
+                options.profile_only,
+            ),
             admitted: Arc::new(Semaphore::new(MAX_ADMITTED as usize)),
             readers: Arc::new(Semaphore::new(4)),
             writer: Arc::new(Semaphore::new(1)),
             trace: Arc::new(RecallTrace::default()),
+            coordination: options.coordination && !options.profile_only,
+            streams: Arc::new(Semaphore::new(MAX_STREAMS)),
+            changed: Arc::new(Notify::new()),
         }
+    }
+
+    /// Reads one events page on a reader connection, holding the lane permit only for the read.
+    async fn read_events(
+        &self,
+        subscription: Arc<events::Subscription>,
+        after: Option<i64>,
+    ) -> StoreResult<events::Page> {
+        let read = !self.database.in_memory();
+        let lane = if read { &self.readers } else { &self.writer };
+        let permit = lane.clone().acquire_owned().await.expect("open semaphore");
+        let database = self.database.clone();
+        tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            database.with_store(read, |store| events::read(store, &subscription, after))
+        })
+        .await
+        .map_err(|e| StoreError::internal(e.to_string()))?
+    }
+
+    async fn poll(
+        &self,
+        params: Option<Value>,
+        context: &RequestContext<RoleServer>,
+    ) -> Result<CustomResult, ErrorData> {
+        let subscription = Arc::new(events::parse(params)?);
+        let _admitted = self
+            .admitted
+            .clone()
+            .try_acquire_owned()
+            .map_err(|_| store_error(StoreError::busy("store queue is full")))?;
+        let after = subscription.cursor;
+        tokio::select! {
+            _ = context.ct.cancelled() => Err(store_error(StoreError::deadline_exceeded("request cancelled"))),
+            page = self.read_events(subscription, after) => page
+                .map(|page| CustomResult(events::poll_result(page)))
+                .map_err(store_error),
+        }
+    }
+
+    /// Serves `events/stream` until the client cancels the request or the transport closes.
+    async fn stream(
+        &self,
+        params: Option<Value>,
+        context: RequestContext<RoleServer>,
+    ) -> Result<CustomResult, ErrorData> {
+        let subscription = Arc::new(events::parse(params)?);
+        let _stream = self
+            .streams
+            .clone()
+            .try_acquire_owned()
+            .map_err(|_| events::exhausted(MAX_STREAMS))?;
+        let meta = json!({ events::SUBSCRIPTION_ID: context.id });
+        let opened = self
+            .read_events(subscription.clone(), subscription.cursor)
+            .await
+            .map_err(store_error)?;
+        let mut cursor = match subscription.cursor {
+            Some(cursor) if !opened.truncated => cursor,
+            _ => opened.cursor,
+        };
+        let heartbeat = Duration::from_millis(subscription.heartbeat_ms);
+        let send = |method: &'static str, params: Value| {
+            context
+                .peer
+                .send_notification(ServerNotification::CustomNotification(
+                    CustomNotification::new(method, Some(params)),
+                ))
+        };
+        let active = |cursor: i64, truncated: bool| {
+            json!({
+                "cursor": cursor.to_string(),
+                "truncated": truncated,
+                "heartbeatMs": subscription.heartbeat_ms,
+                "_meta": meta,
+            })
+        };
+        if send(
+            "notifications/events/active",
+            active(cursor, opened.truncated),
+        )
+        .await
+        .is_err()
+        {
+            return Ok(CustomResult(json!({"resultType": "complete"})));
+        }
+        let mut quiet_since = Instant::now();
+        loop {
+            let notified = self.changed.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            let mut more = false;
+            let delivered = match self.read_events(subscription.clone(), Some(cursor)).await {
+                Ok(page) => {
+                    more = page.has_more;
+                    let mut sent = Ok(());
+                    if page.truncated {
+                        sent = send("notifications/events/active", active(page.cursor, true)).await;
+                    }
+                    let delivered = !page.events.is_empty();
+                    for mut event in page.events {
+                        if sent.is_err() {
+                            break;
+                        }
+                        event["_meta"] = meta.clone();
+                        sent = send("notifications/events/event", event).await;
+                    }
+                    cursor = page.cursor;
+                    sent.map(|()| delivered)
+                }
+                Err(error) => send(
+                    "notifications/events/error",
+                    json!({"error": error_body(&error), "_meta": meta}),
+                )
+                .await
+                .map(|()| false),
+            };
+            match delivered {
+                Err(_) => break,
+                Ok(true) => quiet_since = Instant::now(),
+                Ok(false) if quiet_since.elapsed() >= heartbeat => {
+                    let beat = json!({"cursor": cursor.to_string(), "_meta": meta});
+                    if send("notifications/events/heartbeat", beat).await.is_err() {
+                        break;
+                    }
+                    quiet_since = Instant::now();
+                }
+                Ok(false) => {}
+            }
+            if more {
+                continue;
+            }
+            let wait = STREAM_POLL.min(heartbeat.saturating_sub(quiet_since.elapsed()));
+            tokio::select! {
+                _ = context.ct.cancelled() => break,
+                _ = &mut notified => {}
+                _ = tokio::time::sleep(wait) => {}
+            }
+        }
+        Ok(CustomResult(json!({"resultType": "complete"})))
     }
 
     async fn execute(
@@ -206,6 +372,21 @@ impl Server {
     }
 }
 
+fn error_code(error: &StoreError) -> ErrorCode {
+    match error.class {
+        ErrorClass::Invalid | ErrorClass::Json => ErrorCode::INVALID_PARAMS,
+        _ => ErrorCode::INTERNAL_ERROR,
+    }
+}
+
+fn error_body(error: &StoreError) -> Value {
+    json!({"code": error_code(error).0, "message": error.to_string()})
+}
+
+fn store_error(error: StoreError) -> ErrorData {
+    ErrorData::new(error_code(&error), error.to_string(), None)
+}
+
 fn timeout(name: &str, context: &RequestContext<RoleServer>) -> Result<Duration, ErrorData> {
     let Some(value) = context.meta.get("taskmem.local/timeoutMs") else {
         return Ok(Duration::from_secs(120));
@@ -221,7 +402,13 @@ fn timeout(name: &str, context: &RequestContext<RoleServer>) -> Result<Duration,
 
 impl ServerHandler for Server {
     fn get_info(&self) -> ServerConfig {
-        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+        let mut capabilities = ServerCapabilities::builder().enable_tools().build();
+        if self.coordination {
+            let mut extensions = ExtensionCapabilities::new();
+            extensions.insert(events::EXTENSION.into(), events::settings());
+            capabilities.extensions = Some(extensions);
+        }
+        ServerConfig::new(capabilities)
             .with_server_info(Implementation::new("TaskMem", crate::VERSION))
             .with_instructions(self.instructions.clone())
     }
@@ -253,17 +440,42 @@ impl ServerHandler for Server {
         };
         let result = match value {
             Ok(value) => {
+                if tool.annotations.as_ref().and_then(|a| a.read_only_hint) != Some(true) {
+                    self.changed.notify_waiters();
+                }
                 let content =
                     ContentBlock::text(serde_json::to_string(&value).expect("JSON value"));
                 let mut result = CallToolResult::success(vec![content]);
                 result.structured_content = Some(value);
                 result
             }
-            Err(error) => CallToolResult::error(vec![ContentBlock::text(format!(
-                "Error executing tool {name}: {error}"
-            ))]),
+            Err(error) => {
+                let mut result = CallToolResult::error(vec![ContentBlock::text(format!(
+                    "Error executing tool {name}: {error}"
+                ))]);
+                // Typed conflicts carry the current state so a caller can retry without a read.
+                result.structured_content = error.detail.map(|detail| *detail);
+                result
+            }
         };
         Ok(result.into())
+    }
+
+    async fn on_custom_request(
+        &self,
+        request: CustomRequest,
+        context: RequestContext<RoleServer>,
+    ) -> Result<CustomResult, ErrorData> {
+        match request.method.as_str() {
+            "events/list" if self.coordination => Ok(CustomResult(events::list())),
+            "events/poll" if self.coordination => self.poll(request.params, &context).await,
+            "events/stream" if self.coordination => self.stream(request.params, context).await,
+            _ => Err(ErrorData::new(
+                ErrorCode::METHOD_NOT_FOUND,
+                "Method not found",
+                None,
+            )),
+        }
     }
 }
 

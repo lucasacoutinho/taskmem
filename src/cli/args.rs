@@ -5,6 +5,41 @@ use crate::service::RegisterPromotionMode;
 use clap::{Args, Parser, Subcommand};
 use std::path::PathBuf;
 
+/// The `mcp --tools` value: a frozen tool mode plus the optional coordination tools.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct ToolSelection {
+    pub mode: crate::mcp::ToolMode,
+    pub coordination: bool,
+}
+
+fn tool_selection(s: &str) -> Result<ToolSelection, String> {
+    use crate::mcp::ToolMode;
+    let mut mode = None;
+    let mut coordination = false;
+    for part in s.split(',').map(str::trim) {
+        let next = match part {
+            "core" => ToolMode::Core,
+            "full" => ToolMode::Full,
+            "coordination" if !coordination => {
+                coordination = true;
+                continue;
+            }
+            _ => {
+                return Err(format!(
+                    "invalid tool set '{part}'; use core, full and/or coordination"
+                ));
+            }
+        };
+        if mode.replace(next).is_some() {
+            return Err("choose one of core or full".into());
+        }
+    }
+    Ok(ToolSelection {
+        mode: mode.unwrap_or_default(),
+        coordination,
+    })
+}
+
 #[derive(Parser)]
 #[command(
     name = "taskmem",
@@ -58,6 +93,18 @@ pub(super) struct WriteOptions {
     /// Stable event key to deduplicate retried/shared writes
     #[arg(long = "idempotency-key", allow_negative_numbers = true)]
     pub idempotency_key: Option<String>,
+}
+#[derive(Args)]
+pub(super) struct FactGuard {
+    /// Write only when the current fact for the key has this source sequence
+    #[arg(long="expected-seq", value_parser=sequence, allow_negative_numbers=true, conflicts_with="if_absent")]
+    pub expected_seq: Option<CliInteger>,
+    /// With --expected-seq, also require this value revision, which a revise advances
+    #[arg(long="expected-revision", value_parser=sequence, allow_negative_numbers=true, requires="expected_seq")]
+    pub expected_revision: Option<CliInteger>,
+    /// Write only when the key has no current fact
+    #[arg(long = "if-absent")]
+    pub if_absent: bool,
 }
 #[derive(Args)]
 pub(super) struct EvidenceOptions {
@@ -230,6 +277,31 @@ pub(super) enum Command {
         input: Input,
         #[command(flatten)]
         write: WriteOptions,
+        #[command(flatten)]
+        guard: FactGuard,
+    },
+    /// Read admitted notes and facts after a source sequence, oldest first
+    Changes {
+        /// Return sources after this sequence; -1 reads from the start
+        #[arg(long="since-seq", value_parser=revision, allow_negative_numbers=true, default_value="-1")]
+        since_seq: CliInteger,
+        /// Kind to include; may be repeated
+        #[arg(long = "kind", allow_negative_numbers = true)]
+        kinds: Vec<String>,
+        /// Fact key to include; may be repeated
+        #[arg(long = "key", allow_negative_numbers = true)]
+        keys: Vec<String>,
+        /// Maximum changes, 1-128
+        #[arg(long, value_parser=positive, default_value="32")]
+        limit: usize,
+        /// Return identifiers without stored text
+        #[arg(long = "pointers-only")]
+        pointers_only: bool,
+    },
+    /// Claim, renew, release or list expiring leases; leases are not evidence
+    Lease {
+        #[command(subcommand)]
+        action: LeaseAction,
     },
     /// Read exact keyed values together at one source revision
     Lookup {
@@ -407,9 +479,10 @@ pub(super) enum Command {
     Gc,
     /// Run the MCP stdio server.
     Mcp {
-        /// Tools to advertise and accept.
-        #[arg(long, value_enum, default_value = "core")]
-        tools: crate::mcp::ToolMode,
+        /// Tools to advertise and accept: core or full, optionally with coordination
+        /// (for example core,coordination). coordination alone implies core.
+        #[arg(long, default_value = "core", value_parser = tool_selection)]
+        tools: ToolSelection,
         #[arg(long, default_value="auto",value_parser=RegisterPromotionMode::parse)]
         register_promotion: RegisterPromotionMode,
         /// Largest accepted request, in bytes before the newline.
@@ -468,6 +541,76 @@ pub(super) struct SkillOptions {
 pub(super) enum NamespaceAction {
     /// Purge the named namespace, defaulting to the selected namespace.
     Purge { namespace: Option<String> },
+}
+
+#[derive(Subcommand)]
+pub(super) enum LeaseAction {
+    /// Claim a scope; a busy scope reports its current holder
+    Acquire {
+        #[arg(allow_negative_numbers = true)]
+        scope: String,
+        #[arg(allow_negative_numbers = true)]
+        holder: String,
+        /// Lease lifetime in seconds, up to 86400
+        #[arg(long = "ttl", allow_negative_numbers = true)]
+        ttl_secs: f64,
+        /// JSON object stored with the lease, up to 4096 bytes
+        #[arg(long, allow_negative_numbers = true)]
+        metadata: Option<String>,
+    },
+    /// Extend a lease held at the given epoch
+    Renew {
+        #[arg(allow_negative_numbers = true)]
+        scope: String,
+        #[arg(allow_negative_numbers = true)]
+        holder: String,
+        /// Fencing epoch returned by acquire
+        #[arg(long, value_parser=clap::value_parser!(u64).range(1..))]
+        epoch: u64,
+        /// Lease lifetime in seconds from now, up to 86400
+        #[arg(long = "ttl", allow_negative_numbers = true)]
+        ttl_secs: f64,
+    },
+    /// Release a lease held at the given epoch
+    Release {
+        #[arg(allow_negative_numbers = true)]
+        scope: String,
+        #[arg(allow_negative_numbers = true)]
+        holder: String,
+        /// Fencing epoch returned by acquire
+        #[arg(long, value_parser=clap::value_parser!(u64).range(1..))]
+        epoch: u64,
+    },
+    /// List active leases
+    Status {
+        #[arg(long, allow_negative_numbers = true)]
+        scope: Option<String>,
+        #[arg(long, allow_negative_numbers = true)]
+        holder: Option<String>,
+        /// Include leases whose time ran out
+        #[arg(long = "include-expired")]
+        include_expired: bool,
+    },
+    /// Release every lease of a holder and optionally record a handoff note atomically
+    Drop {
+        #[arg(allow_negative_numbers = true)]
+        holder: String,
+        /// Handoff note text
+        #[arg(long, allow_negative_numbers = true)]
+        handoff: Option<String>,
+        /// Actor recorded in the handoff tags; defaults to the holder
+        #[arg(long, allow_negative_numbers = true)]
+        actor: Option<String>,
+        /// Session recorded in the handoff tags
+        #[arg(long, allow_negative_numbers = true)]
+        session: Option<String>,
+        /// Provenance of the handoff note
+        #[arg(long, allow_negative_numbers = true)]
+        source: Option<String>,
+        /// Stable key to deduplicate a retried handoff
+        #[arg(long = "idempotency-key", allow_negative_numbers = true)]
+        idempotency_key: Option<String>,
+    },
 }
 
 #[derive(Subcommand)]

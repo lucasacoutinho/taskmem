@@ -22,13 +22,15 @@ Each namespace has an ordered sequence of source events. A keyed fact replaces t
 | `crates/taskmem-ephyra/`, `crates/taskmem-tear-host/` | Coverage-guided property tests (Ephyra) and deterministic stateful lifecycle simulations (Tear). |
 | `manuscript/paper/` | Accompanying mathematical paper PDF and LaTeX source. |
 
-Both binaries link the Rust library. The default MCP catalog contains eight tools for everyday evidence reads and writes. `taskmem mcp --tools full` also exposes summary maintenance, source feedback, theory and model operations. The CLI places global scope options before the subcommand. [CLI and MCP contracts](api.md)
+Both binaries link the Rust library. The default MCP catalog contains eight tools for everyday evidence reads and writes. `taskmem mcp --tools full` also exposes summary maintenance, source feedback, theory and model operations. Adding `,coordination` exposes conditional facts, the change cursor, fenced leases and the MCP events extension. The CLI places global scope options before the subcommand. [CLI and MCP contracts](api.md)
 
 ## 3. Schema v5 and write identity
 
 Schema v5 assigns each namespace an integer ID and uses it in related tables and indexes. FTS5 indexes event text using the event table as external content. A source admission and its key, retry binding and searchable text commit together. Replaying the same idempotency key and request returns the original receipt. Changing the request under that key is a conflict.
 
 The store derives ordinary feature vectors from source text and the encoder fingerprint. Consolidation writes vectors into an immutable `.tmidx` generation. Migration preserves exceptional legacy vectors when recomputation would change their bits. A writable upgrade migrates historical v0 through v4 stores. The backup command can capture their original schema before the first upgrade.
+
+Schema v6 adds one table, `coordination_leases`, keyed by namespace and scope. It holds ephemeral leases with a fencing epoch, holder, grant and expiry times, and optional metadata. The store creates it lazily on the first lease write, so stores that never use leases stay at v5. Leases are not evidence: FTS5, `wake`, summaries and archive export never read this table. Releasing a lease clears its holder and keeps the epoch, so a later grant always has a larger epoch. The pure precondition and lease transitions live in `crates/taskmem-core/src/coordination.rs` and are verified with Verus. Conditional facts check their precondition in the admission transaction after an idempotent replay and before keyed deduplication. [Live coordination](api.md#live-coordination)
 
 ## 4. Reading under a budget
 

@@ -1,0 +1,150 @@
+{
+  "fact_preconditions": {
+    "expected_seq": {
+      "anyOf": [{"type": "integer"}, {"type": "null"}],
+      "default": null,
+      "title": "Expected Seq"
+    },
+    "expected_revision": {
+      "anyOf": [{"type": "integer"}, {"type": "null"}],
+      "default": null,
+      "title": "Expected Revision"
+    },
+    "if_absent": {
+      "default": false,
+      "title": "If Absent",
+      "type": "boolean"
+    }
+  },
+  "tools": {
+    "changes": {
+      "inputSchema": {
+        "properties": {
+          "since_seq": {"default": -1, "title": "Since Seq", "type": "integer"},
+          "kinds": {
+            "anyOf": [{"items": {"type": "string"}, "type": "array"}, {"type": "null"}],
+            "default": null,
+            "title": "Kinds"
+          },
+          "keys": {
+            "anyOf": [{"items": {"type": "string"}, "type": "array"}, {"type": "null"}],
+            "default": null,
+            "title": "Keys"
+          },
+          "limit": {"default": 32, "title": "Limit", "type": "integer"},
+          "pointers_only": {"default": false, "title": "Pointers Only", "type": "boolean"}
+        },
+        "title": "changesArguments",
+        "type": "object"
+      },
+      "outputSchema": {"additionalProperties": true, "title": "changesDictOutput", "type": "object"},
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false}
+    },
+    "lease_acquire": {
+      "inputSchema": {
+        "properties": {
+          "scope": {"title": "Scope", "type": "string"},
+          "holder": {"title": "Holder", "type": "string"},
+          "ttl_secs": {"title": "Ttl Secs", "type": "number"},
+          "metadata": {
+            "anyOf": [{"type": "object"}, {"type": "null"}],
+            "default": null,
+            "title": "Metadata"
+          }
+        },
+        "required": ["scope", "holder", "ttl_secs"],
+        "title": "lease_acquireArguments",
+        "type": "object"
+      },
+      "outputSchema": {"additionalProperties": true, "title": "lease_acquireDictOutput", "type": "object"},
+      "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false}
+    },
+    "lease_renew": {
+      "inputSchema": {
+        "properties": {
+          "scope": {"title": "Scope", "type": "string"},
+          "holder": {"title": "Holder", "type": "string"},
+          "epoch": {"title": "Epoch", "type": "integer"},
+          "ttl_secs": {"title": "Ttl Secs", "type": "number"}
+        },
+        "required": ["scope", "holder", "epoch", "ttl_secs"],
+        "title": "lease_renewArguments",
+        "type": "object"
+      },
+      "outputSchema": {"additionalProperties": true, "title": "lease_renewDictOutput", "type": "object"},
+      "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false}
+    },
+    "lease_release": {
+      "inputSchema": {
+        "properties": {
+          "scope": {"title": "Scope", "type": "string"},
+          "holder": {"title": "Holder", "type": "string"},
+          "epoch": {"title": "Epoch", "type": "integer"}
+        },
+        "required": ["scope", "holder", "epoch"],
+        "title": "lease_releaseArguments",
+        "type": "object"
+      },
+      "outputSchema": {"additionalProperties": true, "title": "lease_releaseDictOutput", "type": "object"},
+      "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false}
+    },
+    "lease_status": {
+      "inputSchema": {
+        "properties": {
+          "scope": {
+            "anyOf": [{"type": "string"}, {"type": "null"}],
+            "default": null,
+            "title": "Scope"
+          },
+          "holder": {
+            "anyOf": [{"type": "string"}, {"type": "null"}],
+            "default": null,
+            "title": "Holder"
+          },
+          "include_expired": {"default": false, "title": "Include Expired", "type": "boolean"}
+        },
+        "title": "lease_statusArguments",
+        "type": "object"
+      },
+      "outputSchema": {"additionalProperties": true, "title": "lease_statusDictOutput", "type": "object"},
+      "annotations": {"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false}
+    },
+    "lease_drop": {
+      "inputSchema": {
+        "properties": {
+          "holder": {"title": "Holder", "type": "string"},
+          "handoff": {
+            "anyOf": [{"type": "string"}, {"type": "null"}],
+            "default": null,
+            "title": "Handoff"
+          },
+          "actor": {
+            "anyOf": [{"type": "string"}, {"type": "null"}],
+            "default": null,
+            "title": "Actor"
+          },
+          "session": {
+            "anyOf": [{"type": "string"}, {"type": "null"}],
+            "default": null,
+            "title": "Session"
+          },
+          "source": {
+            "anyOf": [{"type": "string"}, {"type": "null"}],
+            "default": null,
+            "title": "Source"
+          },
+          "idempotency_key": {
+            "anyOf": [{"type": "string"}, {"type": "null"}],
+            "default": null,
+            "title": "Idempotency Key"
+          }
+        },
+        "required": ["holder"],
+        "title": "lease_dropArguments",
+        "type": "object"
+      },
+      "outputSchema": {"additionalProperties": true, "title": "lease_dropDictOutput", "type": "object"},
+      "annotations": {"readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false}
+    }
+  }
+}

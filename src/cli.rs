@@ -12,11 +12,12 @@ use crate::{
         profile,
     },
     math::theory,
-    service::{Note, OpenMode, Store, StoreConfig},
+    service::{Note, OpenMode, Store, StoreConfig, coordination::Handoff},
+    storage::{coordination::ChangeQuery, events::FactPrecondition},
 };
 use args::{
-    ArchiveAction, Cli, Command, DemandOptions, NamespaceAction, RankingOptions, SkillAction,
-    WriteOptions,
+    ArchiveAction, Cli, Command, DemandOptions, FactGuard, LeaseAction, NamespaceAction,
+    RankingOptions, SkillAction, WriteOptions,
 };
 use serde_json::{Value, json};
 use std::{
@@ -32,18 +33,22 @@ impl WriteOptions {
         text: String,
         kind: EventKind,
         key: Option<String>,
+        precondition: Option<FactPrecondition>,
     ) -> StoreResult<Value> {
         store
-            .note(&Note {
-                text,
-                kind,
-                key,
-                source: self.source,
-                tags: self.tags,
-                pin: self.pin,
-                event_time: self.event_time,
-                idempotency_key: self.idempotency_key,
-            })
+            .note_if(
+                &Note {
+                    text,
+                    kind,
+                    key,
+                    source: self.source,
+                    tags: self.tags,
+                    pin: self.pin,
+                    event_time: self.event_time,
+                    idempotency_key: self.idempotency_key,
+                },
+                precondition,
+            )
             .map_err(|e| match e.message.as_str() {
                 "only facts require a key" if kind != EventKind::Fact => {
                     StoreError::invalid("A key is supported only for kind='fact'")
@@ -56,6 +61,80 @@ impl WriteOptions {
                 }
                 _ => e,
             })
+    }
+}
+
+impl FactGuard {
+    fn precondition(self) -> StoreResult<Option<FactPrecondition>> {
+        if self.if_absent {
+            return Ok(Some(FactPrecondition::Absent));
+        }
+        let unsigned = |n: input::CliInteger, name: &str| {
+            u64::try_from(n.source(name)?).map_err(|_| StoreError::invalid(name.to_owned()))
+        };
+        self.expected_seq
+            .map(|seq| {
+                Ok(FactPrecondition::Current {
+                    seq: unsigned(seq, "expected-seq")?,
+                    revision: self
+                        .expected_revision
+                        .map(|r| unsigned(r, "expected-revision"))
+                        .transpose()?,
+                })
+            })
+            .transpose()
+    }
+}
+
+fn lease(store: &mut Store, action: LeaseAction) -> StoreResult<Value> {
+    match action {
+        LeaseAction::Acquire {
+            scope,
+            holder,
+            ttl_secs,
+            metadata,
+        } => {
+            let metadata = metadata
+                .map(|m| {
+                    serde_json::from_str::<Value>(&m)
+                        .map_err(|_| StoreError::invalid("metadata must be a JSON object"))
+                })
+                .transpose()?;
+            store.lease_acquire(&scope, &holder, ttl_secs, metadata.as_ref())
+        }
+        LeaseAction::Renew {
+            scope,
+            holder,
+            epoch,
+            ttl_secs,
+        } => store.lease_renew(&scope, &holder, epoch, ttl_secs),
+        LeaseAction::Release {
+            scope,
+            holder,
+            epoch,
+        } => store.lease_release(&scope, &holder, epoch),
+        LeaseAction::Status {
+            scope,
+            holder,
+            include_expired,
+        } => store.lease_status(scope.as_deref(), holder.as_deref(), include_expired),
+        LeaseAction::Drop {
+            holder,
+            handoff,
+            actor,
+            session,
+            source,
+            idempotency_key,
+        } => {
+            let handoff = handoff.map(|text| Handoff {
+                text,
+                actor,
+                session,
+                source,
+                idempotency_key,
+            });
+            store.drop_leases(&holder, handoff.as_ref())
+        }
     }
 }
 
@@ -194,17 +273,35 @@ fn run(command: Command, config: StoreConfig) -> StoreResult<Value> {
                     "kind must be one of decision, error, fact, note, observation, procedure",
                 )
             })?;
-            write.admit(&mut store, text, kind, key)
+            write.admit(&mut store, text, kind, key, None)
         }
         Fact {
             key,
             text,
             input,
             write,
+            guard,
         } => {
             let text = input.text(text, "text")?;
-            write.admit(&mut open()?, text, EventKind::Fact, Some(key))
+            let precondition = guard.precondition()?;
+            write.admit(&mut open()?, text, EventKind::Fact, Some(key), precondition)
         }
+        Changes {
+            since_seq,
+            kinds,
+            keys,
+            limit,
+            pointers_only,
+        } => open()?.changes(
+            &ChangeQuery {
+                since_seq: since_seq.revision()?,
+                kinds,
+                keys,
+                limit,
+            },
+            pointers_only,
+        ),
+        Lease { action } => lease(&mut open()?, action),
         ReadFact { key, budget_chars } => open()?.read_fact(&key, budget_chars).map_err(|e| {
             if e.message == "Each key must be nonempty text up to 500 characters, without NUL" {
                 StoreError::invalid("key must be nonempty text up to 500 characters, without NUL")
@@ -540,7 +637,7 @@ fn dispatch(args: Cli) -> StoreResult<()> {
         config.mode = OpenMode::ReadWriteExisting;
     }
     if let Command::Mcp {
-        tools,
+        tools: args::ToolSelection { mode, coordination },
         register_promotion,
         max_frame_bytes,
     } = args.command
@@ -552,7 +649,8 @@ fn dispatch(args: Cli) -> StoreResult<()> {
         let result = runtime.block_on(crate::mcp::serve(
             config,
             crate::mcp::ServeOptions {
-                tools,
+                tools: mode,
+                coordination,
                 max_frame_bytes,
                 ..Default::default()
             },
@@ -610,11 +708,20 @@ pub fn main_from(argv: impl IntoIterator<Item = OsString>) -> ExitCode {
             if mcp {
                 eprintln!("taskmem: {e}");
             } else {
-                eprintln!(
-                    "{{\"error\": {}, \"type\": {}}}",
-                    json!(e.message),
-                    json!(e.cli_type)
-                );
+                match &e.detail {
+                    // A typed conflict carries the current state for a retry.
+                    Some(detail) => eprintln!(
+                        "{{\"error\": {}, \"type\": {}, \"detail\": {}}}",
+                        json!(e.message),
+                        json!(e.cli_type),
+                        detail
+                    ),
+                    None => eprintln!(
+                        "{{\"error\": {}, \"type\": {}}}",
+                        json!(e.message),
+                        json!(e.cli_type)
+                    ),
+                }
             }
             ExitCode::from(e.exit_code() as u8)
         }

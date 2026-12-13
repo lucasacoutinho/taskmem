@@ -307,7 +307,15 @@ pub(super) fn parse(argv: impl IntoIterator<Item = OsString>) -> Result<Cli, Exi
     let name = index.and_then(|i| argv[i].to_str()).unwrap_or("taskmem");
     let native = matches!(
         name,
-        "skills" | "mcp" | "backup" | "restore" | "archive" | "namespace" | "gc"
+        "skills"
+            | "mcp"
+            | "backup"
+            | "restore"
+            | "archive"
+            | "namespace"
+            | "gc"
+            | "changes"
+            | "lease"
     );
     let mut accepted = Vec::new();
     let mut extras = Vec::new();
