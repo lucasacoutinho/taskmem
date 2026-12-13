@@ -1017,4 +1017,8 @@ fn coordination_commands_report_conflicts_with_current_state() {
         "",
         2,
     );
+    for tools in ["core,full", "bogus", "coordination,coordination", ""] {
+        let out = h.expect(&["mcp", "--tools", tools], "", 2);
+        assert!(String::from_utf8_lossy(&out.stderr).contains("--tools"));
+    }
 }

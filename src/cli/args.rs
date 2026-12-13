@@ -24,6 +24,7 @@ fn tool_selection(s: &str) -> Result<ToolSelection, String> {
                 coordination = true;
                 continue;
             }
+            "coordination" => return Err("coordination is listed more than once".into()),
             _ => {
                 return Err(format!(
                     "invalid tool set '{part}'; use core, full and/or coordination"
