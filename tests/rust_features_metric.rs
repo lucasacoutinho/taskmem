@@ -304,6 +304,8 @@ fn stdlib_pythons() -> Vec<PathBuf> {
 
 fn run_stdlib_python(python: &PathBuf, script: &str) -> Value {
     let result = Command::new(python)
+        .env("PYTHONUTF8", "1")
+        .env("PYTHONIOENCODING", "utf-8")
         .args(["-B", "-c", script])
         .output()
         .unwrap();
