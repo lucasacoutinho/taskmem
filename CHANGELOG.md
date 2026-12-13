@@ -1,5 +1,13 @@
 # Changes
 
+## 2.1.0 (13 December 2026)
+
+- Conditional keyed facts (CAS) (#8): added `Store::note_if`, CLI `fact --expected-seq/--expected-revision/--if-absent`, and MCP `fact` preconditions checked inside the admission transaction. Mismatches return a typed `Conflict` with structured `{type:"fact_precondition_failed", key, expected, current}` detail without leaking stored values into the error message; `idempotency_key` replay runs before precondition checks.
+- Change cursor (`changes`) and MCP Events extension (SEP-3415) (#8): added cursor-paginated `changes(since_seq, kinds, keys, limit, pointers_only)` on Rust, CLI, and MCP. Opting in with `--tools core,coordination` or `--tools full,coordination` (on both `taskmem mcp` and `taskmem-harness mcp`) keeps the default 8-tool catalog unchanged, advertises `capabilities.extensions["io.modelcontextprotocol/events"]`, and serves `events/list`, `events/poll`, and `events/stream` (`taskmem.fact.admitted`, `taskmem.note.admitted`) with untrusted pointer payloads.
+- Ephemeral fenced leases and atomic handoff drop (#8): added lazy v5 → v6 migration creating `coordination_leases` on first lease write (excluded from FTS5, `wake`, `nap`/`merge`, and logical archives), exposing `lease_acquire`, `lease_renew`, `lease_release`, `lease_status`, and `lease_drop` (atomic release of all holder leases plus optional tagged `handoff` note).
+- Formal and simulation verification (#8): added Verus-verified precondition and lease-epoch state machine in `crates/taskmem-core/src/coordination.rs` (244 verified, 0 errors), deterministic `coordination_lifecycle` in `crates/taskmem-tear-host`, and coverage-guided coordination properties in `crates/taskmem-ephyra`.
+- Windows CLI stack safety (#8): split clap's derived `Command` enum into six flattened subcommand groups so unoptimized debug CLI binaries stay well below Windows's 1 MiB default main-thread stack.
+
 ## 2.0.1 (12 December 2026)
 
 - Windows CLI help and diagnostics: normalize CRLF line endings when reading embedded `src/cli/help.txt`, so `--help` and syntax diagnostics work identically on Windows checkouts with `autocrlf=true`.
