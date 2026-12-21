@@ -443,6 +443,14 @@ impl Store {
                 .map(|(k, v)| (k, read_totals(&v)))
                 .collect::<BTreeMap<_, _>>()
         );
+        let eligible_count: i64 = c.query_row(
+            "SELECT count(*) FROM events e
+             LEFT JOIN facts f ON f.namespace_id=e.namespace_id AND f.fact_key=e.fact_key
+             WHERE e.namespace_id=(SELECT id FROM namespaces WHERE name=?)
+               AND e.kind!='redacted' AND (e.kind!='fact' OR f.event_id=e.id)",
+            [ns],
+            |r| r.get(0),
+        )?;
         let snap=c.query_row("SELECT format_version,state_version,state_digest,feature_version,sidecar_relpath,coalesce(nullif(file_bytes,0),length(data),0)
             FROM snapshots
             WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?)",[ns],|r|Ok((r.get::<_,i64>(0)?,r.get::<_,i64>(1)?,r.get::<_,String>(2)?,r.get::<_,String>(3)?,r.get::<_,Option<String>>(4)?,r.get::<_,u64>(5)?))).optional()?;
@@ -452,6 +460,7 @@ impl Store {
                 && version == state.state_version
                 && digest == state.state_digest
                 && feature == encoder
+                && state.active_count == eligible_count
             {
                 "fresh"
             } else {

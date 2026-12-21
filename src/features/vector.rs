@@ -1,7 +1,9 @@
 //! Portable lexical hashing and little-endian vector storage.
 
 use crate::domain::{StoreError, StoreResult};
-use crate::features::unicode::{UnicodeVersion, tokenize_words_for_version};
+use crate::features::unicode::{
+    UnicodeVersion, normalize_nfkc_casefold_for_version, split_words_folded,
+};
 use crate::math::metric::{fsum, vector_norm};
 use std::collections::BTreeMap;
 
@@ -58,14 +60,26 @@ pub fn embed(text: &str, dim: usize) -> StoreResult<Vec<f64>> {
 /// Embed versioned word unigrams and adjacent bigrams in sorted feature order.
 pub fn embed_for_version(text: &str, dim: usize, version: UnicodeVersion) -> StoreResult<Vec<f64>> {
     check_dimension(dim)?;
-    let tokens = tokenize_words_for_version(text, version);
-    let mut words = BTreeMap::<String, usize>::new();
-    let mut pairs = BTreeMap::<String, usize>::new();
-    for token in &tokens {
-        *words.entry(format!("w:{token}")).or_default() += 1;
-    }
-    for (a, b) in tokens.iter().zip(tokens.iter().skip(1)) {
-        *pairs.entry(format!("b:{a}\x1f{b}")).or_default() += 1;
+    let folded = normalize_nfkc_casefold_for_version(text, version);
+    embed_folded_for_version(&folded, dim, version)
+}
+
+/// Embed already NFKC-normalized and casefolded text in exact sorted feature order.
+pub fn embed_folded_for_version(
+    folded: &str,
+    dim: usize,
+    version: UnicodeVersion,
+) -> StoreResult<Vec<f64>> {
+    check_dimension(dim)?;
+    let mut words = BTreeMap::<&str, usize>::new();
+    let mut pairs = BTreeMap::<(&str, &str), usize>::new();
+    let mut prev: Option<&str> = None;
+    for token in split_words_folded(folded, version) {
+        *words.entry(token).or_default() += 1;
+        if let Some(a) = prev {
+            *pairs.entry((a, token)).or_default() += 1;
+        }
+        prev = Some(token);
     }
 
     let mut buckets = Vec::new();
@@ -75,16 +89,32 @@ pub fn embed_for_version(text: &str, dim: usize, version: UnicodeVersion) -> Sto
     buckets.resize_with(dim, Vec::new);
     let mut params = blake2b_simd::Params::new();
     params.hash_length(16);
-    for (counts, weight) in [(words, 1.0), (pairs, 0.5)] {
-        for (term, count) in counts {
-            let hash = params.hash(term.as_bytes());
-            let Some((bucket, &[sign, ..])) = hash.as_bytes().split_first_chunk::<8>() else {
-                return Err(StoreError::internal("incomplete BLAKE2b-128 digest"));
-            };
-            let index = u64::from_le_bytes(*bucket) % dim as u64;
-            let weight = if sign & 1 == 0 { -weight } else { weight };
-            buckets[index as usize].push(weight * (1.0 + (count as f64).ln()));
-        }
+    let mut scratch = Vec::with_capacity(64);
+    for (token, count) in words {
+        scratch.clear();
+        scratch.extend_from_slice(b"w:");
+        scratch.extend_from_slice(token.as_bytes());
+        let hash = params.hash(&scratch);
+        let Some((bucket, &[sign, ..])) = hash.as_bytes().split_first_chunk::<8>() else {
+            return Err(StoreError::internal("incomplete BLAKE2b-128 digest"));
+        };
+        let index = u64::from_le_bytes(*bucket) % dim as u64;
+        let weight = if sign & 1 == 0 { -1.0 } else { 1.0 };
+        buckets[index as usize].push(weight * (1.0 + (count as f64).ln()));
+    }
+    for ((a, b), count) in pairs {
+        scratch.clear();
+        scratch.extend_from_slice(b"b:");
+        scratch.extend_from_slice(a.as_bytes());
+        scratch.push(0x1f);
+        scratch.extend_from_slice(b.as_bytes());
+        let hash = params.hash(&scratch);
+        let Some((bucket, &[sign, ..])) = hash.as_bytes().split_first_chunk::<8>() else {
+            return Err(StoreError::internal("incomplete BLAKE2b-128 digest"));
+        };
+        let index = u64::from_le_bytes(*bucket) % dim as u64;
+        let weight = if sign & 1 == 0 { -0.5 } else { 0.5 };
+        buckets[index as usize].push(weight * (1.0 + (count as f64).ln()));
     }
     let mut vector: Vec<_> = buckets.into_iter().map(|bucket| fsum(&bucket)).collect();
     let norm = vector_norm(&vector);

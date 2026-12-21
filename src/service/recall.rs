@@ -10,9 +10,12 @@ use crate::{
     features::{
         digest::json_digest,
         unicode::{
-            normalize_nfkc_casefold_for_version as fold, tokenize_words_for_version as words,
+            normalize_nfkc_casefold_for_version as fold, split_words_folded,
+            tokenize_words_for_version as words,
         },
-        vector::{decode_vector_le, embed_for_version, version_for_fingerprint},
+        vector::{
+            decode_vector_le, embed_folded_for_version, embed_for_version, version_for_fingerprint,
+        },
     },
     math::{
         metric::{fsum, hybrid_sum_for_version, squared_distance},
@@ -48,13 +51,13 @@ const HEADING: &str =
 struct Document {
     id: i64,
     seq: i64,
-    body: String,
     folded: String,
-    terms: HashSet<String>,
+    term_ids: Vec<u32>,
     key: Option<String>,
     event_time: f64,
     pinned: bool,
     auto: bool,
+    has_override: bool,
     vector: OnceLock<Vec<f64>>,
 }
 struct ScoreComponent {
@@ -67,10 +70,12 @@ struct QueryComponents {
     corpus: [u8; 32],
     query: String,
     scores: Vec<ScoreComponent>,
+    backfilled: bool,
 }
 struct Documents {
     // Temporal scores depend on the current clock, even within a single generation.
     queries: Mutex<[Option<QueryComponents>; 2]>,
+    vocab: HashMap<String, u32>,
     rows: Vec<Document>,
     has_deliberate: bool,
 }
@@ -185,6 +190,7 @@ impl RecallCache {
         let mut rows = stmt.query(params![ns, history])?;
         let mut docs = Documents {
             queries: Default::default(),
+            vocab: HashMap::new(),
             rows: Vec::new(),
             has_deliberate: false,
         };
@@ -192,24 +198,38 @@ impl RecallCache {
         let mut bytes = 2 * 16_000 * 4usize;
         while let Some(r) = rows.next()? {
             let body: String = r.get(2)?;
-            let terms: HashSet<_> = words(&body, version).into_iter().collect();
             let folded = fold(&body, version);
+            let mut term_ids = Vec::new();
+            for word in split_words_folded(&folded, version) {
+                let id = if let Some(&existing) = docs.vocab.get(word) {
+                    existing
+                } else {
+                    let next = u32::try_from(docs.vocab.len())
+                        .map_err(|_| StoreError::record("vocabulary overflow"))?;
+                    docs.vocab.insert(word.to_owned(), next);
+                    next
+                };
+                term_ids.push(id);
+            }
+            term_ids.sort_unstable();
+            term_ids.dedup();
+            term_ids.shrink_to_fit();
             let fact_key = r.get::<_, Option<String>>(3)?.map(|k| fold(&k, version));
             let auto: bool = r.get(7)?;
             let vector = OnceLock::new();
+            let mut has_override = false;
             match r.get_ref(6)? {
                 ValueRef::Blob(b) => {
                     vector.set(decode_vector_le(b, DIMENSION)?).unwrap();
+                    has_override = true;
                 }
                 ValueRef::Null => (),
                 _ => return Err(StoreError::record("invalid vector override")),
             }
             bytes = bytes.saturating_add(
-                body.capacity()
-                    + folded.capacity()
+                folded.capacity()
                     + fact_key.as_ref().map_or(0, String::capacity)
-                    + terms.iter().map(String::capacity).sum::<usize>()
-                    + terms.capacity() * 40
+                    + term_ids.capacity() * size_of::<u32>()
                     + DIMENSION * 8
                     + 2 * size_of::<Document>()
                     + 4 * size_of::<ScoreComponent>(),
@@ -218,18 +238,21 @@ impl RecallCache {
             docs.rows.push(Document {
                 id: r.get(0)?,
                 seq: r.get(1)?,
-                body,
                 folded,
-                terms,
+                term_ids,
                 key: fact_key,
                 event_time: r.get(4)?,
                 pinned: r.get(5)?,
                 auto,
+                has_override,
                 vector,
             });
         }
+        bytes = bytes.saturating_add(
+            docs.vocab.keys().map(String::capacity).sum::<usize>() + docs.vocab.capacity() * 40,
+        );
         let docs = Arc::new(docs);
-        const MAX_BYTES: usize = 16 * 1024 * 1024;
+        const MAX_BYTES: usize = 64 * 1024 * 1024;
         if bytes <= MAX_BYTES {
             let mut cache = self.docs.lock().unwrap_or_else(|e| e.into_inner());
             cache.retain(|entry| {
@@ -393,10 +416,14 @@ fn rank(
         let corpus: [u8; 32] = corpus.finalize().into();
         let mut entries = docs.queries.lock().unwrap_or_else(|e| e.into_inner());
         let entry = &mut entries[usize::from(mode == "hybrid")];
-        if entry
-            .as_ref()
-            .is_none_or(|components| components.query != query || corpus != components.corpus)
-        {
+        if entry.as_ref().is_none_or(|components| {
+            components.query != query
+                || corpus != components.corpus
+                || (mode == "hybrid"
+                    && !components.backfilled
+                    && !components.scores.is_empty()
+                    && components.scores.len() < limit)
+        }) {
             let mut components = Vec::new();
             let mut fts = HashMap::new();
             if !tokens.is_empty() {
@@ -413,18 +440,46 @@ fn rank(
                     .collect::<Result<_, _>>()?
             }
             let folded_query = fold(query, version);
+            let query_term_ids: Vec<u32> = tokens
+                .iter()
+                .filter_map(|t| docs.vocab.get(t).copied())
+                .collect();
+            let extra_query_term_ids: Vec<u32> = if tokens.len() == 32 {
+                let mut extra: Vec<u32> = split_words_folded(&folded_query, version)
+                    .filter_map(|t| docs.vocab.get(t).copied())
+                    .filter(|id| !query_term_ids.contains(id))
+                    .collect();
+                extra.sort_unstable();
+                extra.dedup();
+                extra
+            } else {
+                Vec::new()
+            };
+            let mut extra_candidates = Vec::new();
             for (row, doc) in docs.rows.iter().enumerate() {
                 let id = doc.id;
-                let coverage = tokens.iter().filter(|t| doc.terms.contains(*t)).count() as f64
+                let coverage = query_term_ids
+                    .iter()
+                    .filter(|t| doc.term_ids.binary_search(t).is_ok())
+                    .count() as f64
                     / tokens.len().max(1) as f64;
                 let lexical = 2.0 * coverage
                     + f64::from(doc.folded.contains(&folded_query))
                     + 2.0 * f64::from(doc.key.as_ref().is_some_and(|k| folded_query.contains(k)));
                 let mut score = lexical;
                 if mode == "hybrid" {
+                    let has_term_match = lexical > 0.
+                        || fts.contains_key(&id)
+                        || extra_query_term_ids
+                            .iter()
+                            .any(|t| doc.term_ids.binary_search(t).is_ok());
+                    if !doc.has_override && !has_term_match {
+                        extra_candidates.push(row);
+                        continue;
+                    }
                     if doc.vector.get().is_none() {
                         doc.vector
-                            .set(embed_for_version(&doc.body, DIMENSION, version)?)
+                            .set(embed_folded_for_version(&doc.folded, DIMENSION, version)?)
                             .unwrap();
                     }
                     let similarity =
@@ -444,10 +499,38 @@ fn rank(
                     bm25_bonus: 0.05 * bm / (1. + bm),
                 });
             }
+            // Only backfill from non-matching built-in vectors when the query already
+            // matched at least one document in the namespace and still has fewer than
+            // `limit` candidates; completely out-of-corpus queries abstain cleanly.
+            let mut backfilled = false;
+            if mode == "hybrid" && !components.is_empty() && components.len() < limit {
+                backfilled = true;
+                for row in extra_candidates {
+                    let doc = &docs.rows[row];
+                    if doc.vector.get().is_none() {
+                        doc.vector
+                            .set(embed_folded_for_version(&doc.folded, DIMENSION, version)?)
+                            .unwrap();
+                    }
+                    let similarity =
+                        hybrid_sum_for_version(&query_vec, doc.vector.get().unwrap(), version)?
+                            .max(0.);
+                    if similarity == 0. {
+                        continue;
+                    }
+                    let bm = fts.get(&doc.id).copied().unwrap_or_default();
+                    components.push(ScoreComponent {
+                        row,
+                        base: 0.6 * similarity,
+                        bm25_bonus: 0.05 * bm / (1. + bm),
+                    });
+                }
+            }
             *entry = Some(QueryComponents {
                 corpus,
                 query: query.into(),
                 scores: components,
+                backfilled,
             });
         }
         for component in &entry.as_ref().unwrap().scores {
@@ -1206,6 +1289,7 @@ impl Store {
         ))?;
         let mut intervals=tx.prepare("SELECT lo,hi FROM summaries WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND hi<=? ORDER BY hi DESC,lo LIMIT 1")?;
         let mut end = state.revision;
+        let full_budget = packed.budget;
         while end >= 0 {
             if packed.truncated && packed.budget - packed.chars < SUMMARY_LABEL_CHARS {
                 break;
@@ -1216,6 +1300,15 @@ impl Store {
                 })
                 .optional()?;
             let hi = summary.map_or(-1, |(_, hi)| hi);
+            // When summaries cover older history but the unsummarized tail has grown past
+            // the 8-leaf window, hold a bounded share of the remaining budget so wake still
+            // surfaces covering summaries instead of spending 100% on raw leaves.
+            let remaining = packed.budget.saturating_sub(packed.chars);
+            let reserve_for_summaries = summary.is_some() && end - hi > 8 && remaining >= 600;
+            if reserve_for_summaries {
+                let summary_share = (remaining / 4).clamp(300, 1200);
+                packed.budget = full_budget.saturating_sub(summary_share);
+            }
             let mut rows = leaves.query(params![ns, false, end, hi, reserve])?;
             while let Some(row) = rows.next()? {
                 if !used.insert(row.get("id")?) {
@@ -1235,6 +1328,7 @@ impl Store {
                     break;
                 }
             }
+            packed.budget = full_budget;
             let Some((lo, hi)) = summary else { break };
             if !(0..=hi).contains(&lo) {
                 return Err(StoreError::record("invalid summary interval"));

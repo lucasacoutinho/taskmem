@@ -1673,3 +1673,33 @@ fn events_extension_polls_and_streams_admitted_sources() {
     );
     s.close();
 }
+
+#[test]
+fn mcp_accepts_ergonomic_aliases_for_fact_note_lookup_and_zoom() {
+    let dir = tempdir().unwrap();
+    let mut s = Client::start(BINARY, &dir.path().join("aliases.db"), &[]);
+
+    let fact = success(s.call(
+        "fact",
+        json!({"key":"deploy.sha","value":"abc1234","source":"ci"}),
+    ));
+    assert_eq!(fact["seq"], 0);
+
+    let note_content = success(s.call("note", json!({"content":"body via content"})));
+    assert_eq!(note_content["seq"], 1);
+    let note_body = success(s.call("note", json!({"body":"body via body"})));
+    assert_eq!(note_body["seq"], 2);
+    let note_summary = success(s.call("note", json!({"summary":"body via summary"})));
+    assert_eq!(note_summary["seq"], 3);
+
+    let looked = success(s.call("lookup", json!({"key":"deploy.sha"})));
+    assert_eq!(looked["answer"]["deploy.sha"], "abc1234");
+
+    let zoomed = success(s.call("zoom", json!({"seq":1})));
+    assert_eq!(zoomed["items"][0]["text"], "body via content");
+
+    let id_err = error(s.call("zoom", json!({"id":999})));
+    assert!(id_err.contains("0-based namespace sequence lo"), "{id_err}");
+
+    s.close();
+}

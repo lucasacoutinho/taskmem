@@ -65,7 +65,44 @@ fn checked_root(paths: &Paths, workspace: &Path) -> Result<Option<PathBuf>, Exit
 }
 
 fn cwd_root(paths: &Paths) -> Result<Option<PathBuf>, Exit> {
+    if let Some(workspace) = std::env::var_os("TASKMEM_WORKSPACE").filter(|v| !v.is_empty()) {
+        return checked_root(paths, Path::new(&workspace));
+    }
     checked_root(paths, &std::env::current_dir()?)
+}
+
+fn parse_mcp_args(raw: &[OsString]) -> Result<(crate::mcp::ToolSelection, Option<PathBuf>), Exit> {
+    let mut tools = None;
+    let mut workspace = None;
+    let mut i = 0;
+    while i < raw.len() {
+        match raw[i].to_str() {
+            Some("--tools") if i + 1 < raw.len() && tools.is_none() => {
+                let mode = raw[i + 1]
+                    .to_str()
+                    .ok_or_else(|| Exit("invalid --tools value".into()))?;
+                tools = Some(crate::mcp::ToolSelection::parse(mode)?);
+                i += 2;
+            }
+            Some("--workspace") if i + 1 < raw.len() && workspace.is_none() => {
+                if raw[i + 1].is_empty() {
+                    return Err(Exit(
+                        "usage: taskmem-harness mcp [--tools core|full[,coordination]] [--workspace PATH]"
+                            .into(),
+                    ));
+                }
+                workspace = Some(PathBuf::from(&raw[i + 1]));
+                i += 2;
+            }
+            _ => {
+                return Err(Exit(
+                    "usage: taskmem-harness mcp [--tools core|full[,coordination]] [--workspace PATH]"
+                        .into(),
+                ));
+            }
+        }
+    }
+    Ok((tools.unwrap_or_default(), workspace))
 }
 
 fn reader_config(paths: &Paths) -> ReaderConfig {
@@ -93,9 +130,11 @@ fn route(raw: &[OsString]) -> Outcome {
         ["lcode-replies"] => lcode_replies(&paths, None),
         ["lcode-replies", "off"] => lcode_replies_off(&paths),
         ["lcode-replies", _] => lcode_replies(&paths, Some(Path::new(&raw[1]))),
-        ["mcp"] => mcp(&paths, crate::mcp::ToolSelection::default()),
-        ["mcp", "--tools", mode] => mcp(&paths, crate::mcp::ToolSelection::parse(mode)?),
-        ["mcp", ..] => exit("usage: taskmem-harness mcp [--tools core|full[,coordination]]"),
+        ["mcp", rest @ ..] => {
+            let _ = rest;
+            let (tools, workspace) = parse_mcp_args(&raw[1..])?;
+            mcp(&paths, tools, workspace.as_deref())
+        }
         [verb, rest @ ..] if *verb == "install" || *verb == "uninstall" => {
             let report = install::run(*verb == "install", rest, &paths.home)?;
             println!("{}", report.pretty());
@@ -355,8 +394,11 @@ fn lcode_replies_off(paths: &Paths) -> Outcome {
 }
 
 /// Outside a Git checkout the server offers only `profile`, in the "unbound" namespace.
-fn mcp(paths: &Paths, tools: crate::mcp::ToolSelection) -> Outcome {
-    let root = cwd_root(paths)?;
+fn mcp(paths: &Paths, tools: crate::mcp::ToolSelection, workspace: Option<&Path>) -> Outcome {
+    let root = match workspace {
+        Some(path) => checked_root(paths, path)?,
+        None => cwd_root(paths)?,
+    };
     let (repository, _) = repository_settings(&paths.home, root.as_deref())?;
     if let Some(root) = &root {
         hooks::refresh_lcode_replies(root, paths);

@@ -1581,3 +1581,154 @@ mod metric_refresh {
         ));
     }
 }
+
+#[test]
+fn embed_folded_matches_embed_bit_for_bit() {
+    use taskmem::features::{
+        unicode::{UnicodeVersion, normalize_nfkc_casefold_for_version},
+        vector::{embed_folded_for_version, embed_for_version},
+    };
+    let samples = [
+        "Deploy PR #1578 (74b3e63a0) to staging & production",
+        "Straße ﬁle Café naïve_token 2026-12-21",
+        "a ab a ab a_1 b_2",
+        "   !!!   ",
+    ];
+    for sample in samples {
+        let folded = normalize_nfkc_casefold_for_version(sample, UnicodeVersion::DEFAULT);
+        let a = embed_for_version(sample, 128, UnicodeVersion::DEFAULT).unwrap();
+        let b = embed_folded_for_version(&folded, 128, UnicodeVersion::DEFAULT).unwrap();
+        assert_eq!(a.len(), b.len());
+        for (x, y) in a.iter().zip(&b) {
+            assert_eq!(x.to_bits(), y.to_bits(), "sample={sample}");
+        }
+    }
+}
+
+#[test]
+fn hybrid_abstains_on_out_of_corpus_queries_and_preserves_vector_overrides() {
+    use taskmem::features::vector::{embed, encode_vector_le};
+    let mut s = Store::open_memory("abstain").unwrap();
+    for i in 0..12 {
+        s.note(&note(&format!(
+            "Rust workspace clippy test verification commit {i}"
+        )))
+        .unwrap();
+    }
+    let out_of_corpus = s
+        .recall(
+            "antarctic penguin migration telemetry",
+            5,
+            4000,
+            "hybrid",
+            false,
+        )
+        .unwrap();
+    assert_eq!(out_of_corpus["matches"], json!([]));
+
+    // Explicit vector overrides remain searchable even with zero lexical overlap.
+    let target = s
+        .note(&note("opaque placeholder record without matching words"))
+        .unwrap();
+    let vec = embed("antarctic penguin migration telemetry", 128).unwrap();
+    s.raw_conn()
+        .execute(
+            "INSERT INTO event_vector_overrides(event_id, vector) VALUES(?1, ?2)",
+            rusqlite::params![target["id"].as_i64().unwrap(), encode_vector_le(&vec)],
+        )
+        .unwrap();
+    let overridden = Store::open_memory("abstain_override").unwrap();
+    drop(overridden);
+    // Clear cache via revise-equivalent? Reopen or query fresh store with override before cache warm.
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("override.db");
+    let mut w = Store::open(StoreConfig::new(&db, "ov")).unwrap();
+    let rec = w
+        .note(&note("opaque placeholder record without matching words"))
+        .unwrap();
+    w.raw_conn()
+        .execute(
+            "INSERT INTO event_vector_overrides(event_id, vector) VALUES(?1, ?2)",
+            rusqlite::params![rec["id"].as_i64().unwrap(), encode_vector_le(&vec)],
+        )
+        .unwrap();
+    let r = Store::open_read_only(&db, "ov").unwrap();
+    let hit = r
+        .recall(
+            "antarctic penguin migration telemetry",
+            5,
+            4000,
+            "hybrid",
+            false,
+        )
+        .unwrap();
+    assert_eq!(hit["matches"][0]["seq"], rec["seq"]);
+}
+
+#[test]
+fn wake_surfaces_summaries_even_with_large_unsummarized_tail() {
+    let mut s = Store::open_memory("backlog").unwrap();
+    for i in 0..40 {
+        s.note(&note(&format!(
+            "Synthetic decision {i}: {}",
+            "detail ".repeat(45)
+        )))
+        .unwrap();
+    }
+    s.merge(0, 1, "Covered earliest pair summary", None)
+        .unwrap();
+    let wake = s.wake(4000, None).unwrap();
+    let items = wake["items"].as_array().unwrap();
+    assert!(
+        items
+            .iter()
+            .any(|it| it["type"] == "summary" && it["lo"] == 0 && it["hi"] == 1),
+        "expected wake to reserve space for older summaries: {items:?}"
+    );
+    assert!(
+        items
+            .iter()
+            .any(|it| it["type"] == "source" && it["seq"] == 39),
+        "expected wake to still include freshest leaf: {items:?}"
+    );
+}
+
+#[test]
+fn consolidate_heals_drifted_active_count_and_stats_detects_drift() {
+    let dir = tempdir().unwrap();
+    let db = dir.path().join("drift.db");
+    let mut s = Store::open(StoreConfig::new(&db, "drift")).unwrap();
+    for i in 0..10 {
+        s.note(&note(&format!("synthetic metric note {i}")))
+            .unwrap();
+    }
+    s.consolidate(2, 0, 2).unwrap();
+    assert_eq!(s.stats().unwrap()["index_status"], "fresh");
+    assert_eq!(
+        s.recall("metric note", 3, 2000, "metric", false).unwrap()["retrieval"]["index_status"],
+        "fresh"
+    );
+
+    // Simulate legacy active_count drift (off by -2).
+    s.raw_conn()
+        .execute(
+            "UPDATE namespace_state SET active_count = active_count - 2
+             WHERE namespace_id=(SELECT id FROM namespaces WHERE name='drift')",
+            [],
+        )
+        .unwrap();
+    assert_eq!(s.stats().unwrap()["index_status"], "stale");
+    assert_eq!(
+        s.recall("metric note", 3, 2000, "metric", false).unwrap()["retrieval"]["index_status"],
+        "stale: exhaustive fallback"
+    );
+
+    // Consolidate repairs active_count atomically and restores fresh metric index use.
+    let published = s.consolidate(2, 0, 2).unwrap();
+    assert_eq!(published["published"], true);
+    assert_eq!(s.stats().unwrap()["index_status"], "fresh");
+    assert_eq!(
+        s.recall("metric note", 3, 2000, "metric", false).unwrap()["retrieval"]["index_status"],
+        "fresh"
+    );
+}

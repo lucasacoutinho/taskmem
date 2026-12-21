@@ -201,11 +201,17 @@ fn is_word(ch: char, version: UnicodeVersion) -> bool {
         .is_some_and(|&(_, mask)| mask & version.mask() != 0)
 }
 
+/// Iterate Python Unicode word runs over already NFKC-normalized and casefolded text.
+pub fn split_words_folded(folded: &str, version: UnicodeVersion) -> impl Iterator<Item = &str> {
+    folded
+        .split(move |c| !is_word(c, version))
+        .filter(|s| !s.is_empty())
+}
+
 /// Extract Python Unicode word runs after normalization and folding.
 pub fn tokenize_words_for_version(input: &str, version: UnicodeVersion) -> Vec<String> {
-    normalize_nfkc_casefold_for_version(input, version)
-        .split(|c| !is_word(c, version))
-        .filter(|s| !s.is_empty())
+    let folded = normalize_nfkc_casefold_for_version(input, version);
+    split_words_folded(&folded, version)
         .map(str::to_owned)
         .collect()
 }

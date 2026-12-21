@@ -961,6 +961,7 @@ pub fn publish(
         feature_version: &s.feature_version,
     };
     let index = MetricIndex::validate(bytes, Some(id))?;
+    let active_count = i64::try_from(index.geometry_checks).map_err(|_| invalid())?;
     let bytes = Arc::unwrap_or_clone(index.bytes);
     s.file_sha256 = sha256_hex(&bytes);
     s.format_version = 2;
@@ -983,6 +984,20 @@ pub fn publish(
     let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
     super::schema::verify_namespace_encoder(&tx, &s.namespace, &s.feature_version)?;
     events::put_snapshot(&tx, &s)?;
+    // Reconcile drifted legacy namespace_state.active_count while still pinned to
+    // the exact revision, state_version, and state_digest validated above.
+    tx.execute(
+        "UPDATE namespace_state SET active_count=?1
+         WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?2)
+           AND revision=?3 AND state_version=?4 AND state_digest=?5 AND active_count!=?1",
+        rusqlite::params![
+            active_count,
+            &s.namespace,
+            s.revision,
+            s.state_version,
+            &s.state_digest
+        ],
+    )?;
     if let Some(stage) = stage {
         stage.publish()?;
     }

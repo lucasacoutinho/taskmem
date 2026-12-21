@@ -822,10 +822,23 @@ fn remember_prompts_for_scope_and_saves_preference() {
 
 /// Start `taskmem-harness mcp` in `cwd`, send each request in turn and collect the replies.
 fn mcp_session(w: &World, cwd: &Path, args: &[&str], requests: &[Value]) -> Vec<Value> {
+    mcp_session_env(w, cwd, args, &[], requests)
+}
+
+fn mcp_session_env(
+    w: &World,
+    cwd: &Path,
+    args: &[&str],
+    extra_env: &[(&str, &str)],
+    requests: &[Value],
+) -> Vec<Value> {
     use std::io::{BufRead, BufReader, Write};
     let mut command = Command::new(HARNESS);
     command.arg("mcp").args(args).current_dir(cwd);
     w.env(&mut command);
+    for &(k, v) in extra_env {
+        command.env(k, v);
+    }
     let mut child = command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -961,6 +974,25 @@ fn mcp_in_a_checkout_binds_its_repository() {
         "{}",
         outside_coord[0]
     );
+
+    // Explicit --workspace flag binds to the repo even when cwd is outside any git checkout.
+    let by_flag = mcp_session(
+        &w,
+        &w.outside,
+        &["--workspace", w.repo.to_str().unwrap()],
+        &[json!({"jsonrpc":"2.0","id":1,"method":"tools/list"})],
+    );
+    assert_eq!(tool_names(&by_flag[1]).len(), 8);
+
+    // TASKMEM_WORKSPACE env var also binds when cwd is outside any git checkout.
+    let by_env = mcp_session_env(
+        &w,
+        &w.outside,
+        &[],
+        &[("TASKMEM_WORKSPACE", w.repo.to_str().unwrap())],
+        &[json!({"jsonrpc":"2.0","id":1,"method":"tools/list"})],
+    );
+    assert_eq!(tool_names(&by_env[1]).len(), 8);
 }
 
 // ---------------------------------------------------------------------------------------------

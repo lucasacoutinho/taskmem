@@ -308,6 +308,39 @@ fn normalize(name: &str, schema: &Value, value: &mut Value) -> StoreResult<()> {
 }
 
 fn arguments(tool: &Tool, mut arguments: JsonObject) -> StoreResult<JsonObject> {
+    if tool.name == "fact"
+        && !arguments.contains_key("text")
+        && arguments.get("value").is_some_and(Value::is_string)
+        && let Some(value) = arguments.remove("value")
+    {
+        arguments.insert("text".into(), value);
+    }
+    if tool.name == "note" && !arguments.contains_key("text") {
+        for field in ["content", "body", "summary"] {
+            if arguments.get(field).is_some_and(Value::is_string)
+                && let Some(value) = arguments.remove(field)
+            {
+                arguments.insert("text".into(), value);
+                break;
+            }
+        }
+    }
+    if tool.name == "lookup"
+        && !arguments.contains_key("keys")
+        && arguments.get("key").is_some_and(Value::is_string)
+        && let Some(key) = arguments.remove("key")
+    {
+        arguments.insert("keys".into(), Value::Array(vec![key]));
+    }
+    if tool.name == "zoom" && !arguments.contains_key("lo") {
+        if let Some(seq) = arguments.remove("seq") {
+            arguments.insert("lo".into(), seq);
+        } else if arguments.contains_key("id") {
+            return Err(StoreError::invalid(
+                "missing required argument: lo (zoom takes 0-based namespace sequence lo, not global event id)",
+            ));
+        }
+    }
     let mut alias = None;
     if tool.name == "note"
         && let Some(kind) = arguments.get_mut("kind")
