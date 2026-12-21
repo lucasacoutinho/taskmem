@@ -913,7 +913,7 @@ dependencies = [
 
 [[package]]
 name = "taskmem"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "blake2b_simd",
  "clap",
@@ -940,14 +940,14 @@ dependencies = [
 
 [[package]]
 name = "taskmem-core"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "vstd",
 ]
 
 [[package]]
 name = "taskmem-ephyra"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "ephyra",
  "ephyra-macros",
@@ -960,11 +960,11 @@ dependencies = [
 
 [[package]]
 name = "taskmem-scalar"
-version = "2.1.0"
+version = "2.1.1"
 
 [[package]]
 name = "taskmem-tear-host"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "serde",
  "serde_json",

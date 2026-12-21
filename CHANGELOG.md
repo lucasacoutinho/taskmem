@@ -1,5 +1,13 @@
 # Changes
 
+## 2.1.1 (21 December 2026)
+
+- Recall latency and `RecallCache` memory cliff: added borrowing tokenization (`split_words_folded`) and reusable-scratch exact embedding (`embed_folded_for_version`), replaced per-document `HashSet<String>` and duplicate body strings in `RecallCache` with namespace-interned `term_ids`, and raised the cache ceiling from `16 MiB` to `64 MiB` (cutting warm MCP `hybrid` recall on 1,300–1,600 event namespaces from ~225–275 ms to ~2–3 ms and cold CLI `hybrid` recall 3–4×).
+- Out-of-corpus `hybrid` abstention: switched `hybrid` candidate ranking to two-phase scoring so queries with zero lexical, FTS5, or explicit vector-override matches return `[]` instead of hash-collision filler while preserving vector overrides and frozen replay fixtures.
+- Multiscale `wake` summary reservation: when an eligible older summary exists and the unsummarized leaf tail exceeds 8 events, `wake` reserves a bounded share of remaining budget so covering summaries remain visible alongside recent leaves.
+- `active_count` drift detection and self-healing: metric snapshot publication reconciles drifted `namespace_state.active_count` inside the publish transaction, and `stats` checks `active_count` against eligible sources before reporting `index_status: "fresh"`.
+- MCP ergonomics and explicit harness workspace binding: accepted backward-compatible MCP argument aliases (`fact.value`, `note.content`/`body`/`summary`, `lookup.key`, `zoom.seq`) without altering the frozen `mcp-catalog.json` schema, and added `TASKMEM_WORKSPACE` and `taskmem-harness mcp --workspace PATH` so hosts that launch MCP servers outside the repository checkout can bind the workspace explicitly.
+
 ## 2.1.0 (13 December 2026)
 
 - Conditional keyed facts (CAS) (#8): added `Store::note_if`, CLI `fact --expected-seq/--expected-revision/--if-absent`, and MCP `fact` preconditions checked inside the admission transaction. Mismatches return a typed `Conflict` with structured `{type:"fact_precondition_failed", key, expected, current}` detail without leaking stored values into the error message; `idempotency_key` replay runs before precondition checks.
