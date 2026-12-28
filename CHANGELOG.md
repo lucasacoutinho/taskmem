@@ -1,5 +1,12 @@
 # Changes
 
+## 2.1.2 (28 December 2026)
+
+- Queried `wake` summary reservation: reserve the bounded multiscale summary share in `wake` before packing ranked query matches (and check remaining full budget before entering the summary loop), so queried wakes surface covering summaries alongside ranked evidence on both backlogged and caught-up namespaces.
+- CLI Git-checkout namespace binding: added `--workspace PATH` (and `TASKMEM_WORKSPACE`) to the `taskmem` CLI and automatically resolve non-temporary Git checkouts to their `git-<sha256>` repository namespace when opening the default home store without `--namespace`, preventing silent writes into `default`.
+- Compact default `wake` budget: lowered the default `wake` `budget_chars` from `8000` to `6000` (matching `recall`) across MCP and CLI so serialized MCP `wake` responses stay under ~8 KB inline host limits without altering response schemas.
+- Tighter auto-capture deduplication and cap: lowered `HANDOFF_MAX` from `1500` to `800` characters, widened `has_recent_deliberate_note` from `±120s` to `[-600s, +120s]` across all six deliberate event kinds (including `error` and `procedure`), and applied deliberate-note deduplication to standalone `Stop`/`afterAgentResponse` hooks as well as `lcode-replies`.
+
 ## 2.1.1 (21 December 2026)
 
 - Recall latency and `RecallCache` memory cliff: added borrowing tokenization (`split_words_folded`) and reusable-scratch exact embedding (`embed_folded_for_version`), replaced per-document `HashSet<String>` and duplicate body strings in `RecallCache` with namespace-interned `term_ids`, and raised the cache ceiling from `16 MiB` to `64 MiB` (cutting warm MCP `hybrid` recall on 1,300–1,600 event namespaces from ~225–275 ms to ~2–3 ms and cold CLI `hybrid` recall 3–4×).
