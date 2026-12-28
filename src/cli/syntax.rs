@@ -32,7 +32,7 @@ fn command_index(argv: &[OsString]) -> Option<usize> {
         if matches!(s, "--help" | "-h" | "--version") {
             return None;
         }
-        if ["--db", "--namespace", "--profile-owner"]
+        if ["--db", "--namespace", "--workspace", "--profile-owner"]
             .iter()
             .any(|opt| opt.starts_with(s) && s.starts_with("--") && s.len() > 2)
         {

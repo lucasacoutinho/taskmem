@@ -570,7 +570,7 @@ fn final_replies_are_saved_deduplicated_and_truncated() {
     let saved = long[3].as_str().unwrap().split_once('\n').unwrap().1;
     assert_eq!(
         saved.split_once(" … [truncated").unwrap().0.chars().count(),
-        1500
+        800
     );
     assert_eq!(long[0], namespace(&w.repo));
     let aliases = json!({w.repo.to_str().unwrap(): "synthetic/replies"}).to_string();
@@ -643,9 +643,41 @@ fn interactive_hosts_capture_prompts_and_replies() {
     assert!(cursor_note.ends_with(" FINAL"));
     assert_eq!(
         cursor_note.split_once("] … ").unwrap().1.chars().count(),
-        1500
+        800
     );
     assert_eq!(notes[1][6], "handoff/cursor/c/g2");
+
+    // Once a deliberate note is saved in the repo namespace, standalone Stop hooks skip auto-capture.
+    let mut store = taskmem::service::Store::open(taskmem::service::StoreConfig::new(
+        w.home().join(".taskmem").join("memory.sqlite3"),
+        namespace(&w.repo),
+    ))
+    .unwrap();
+    store
+        .note(&taskmem::service::Note {
+            text: "Deliberate procedure recorded before turn stop.".into(),
+            kind: taskmem::domain::EventKind::Procedure,
+            key: None,
+            source: Some("manual".into()),
+            tags: vec![],
+            pin: false,
+            event_time: None,
+            idempotency_key: Some("manual-stop-dedup".into()),
+        })
+        .unwrap();
+    drop(store);
+    let skipped = json!({"hook_event_name": "Stop", "session_id": "s1", "turn_id": "t10",
+        "cwd": w.repo, "last_assistant_message": reply(340, " should be skipped")});
+    assert_eq!(
+        w.interactive("claude", "", "claude", skipped.to_string().as_bytes())
+            .stdout,
+        ""
+    );
+    let all_notes = w.notes();
+    assert!(
+        !all_notes.iter().any(|n| n[6] == "handoff/claude/s1/t10"),
+        "expected Stop hook to skip auto-capture after recent deliberate note: {all_notes:#?}"
+    );
 }
 
 /// The lcode export of a thread whose one finished run ends with a long assistant reply.

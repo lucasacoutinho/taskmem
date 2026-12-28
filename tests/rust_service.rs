@@ -1691,6 +1691,48 @@ fn wake_surfaces_summaries_even_with_large_unsummarized_tail() {
             .any(|it| it["type"] == "source" && it["seq"] == 39),
         "expected wake to still include freshest leaf: {items:?}"
     );
+
+    // Queried wake must also reserve space for covering summaries before ranked hits exhaust budget.
+    let queried = s.wake(4000, Some("detail decision")).unwrap();
+    let q_items = queried["items"].as_array().unwrap();
+    assert!(
+        q_items
+            .iter()
+            .any(|it| it["type"] == "summary" && it["lo"] == 0 && it["hi"] == 1),
+        "expected queried wake with backlog to include covering summary: {q_items:?}"
+    );
+    assert!(
+        q_items.iter().any(|it| it["score"].is_number()),
+        "expected queried wake to still include ranked query hits: {q_items:?}"
+    );
+
+    // Even when summaries are caught up (end - hi == 8), queried wake still surfaces summaries.
+    let mut caught_up = Store::open_memory("caught-up").unwrap();
+    for i in 0..16 {
+        caught_up
+            .note(&note(&format!(
+                "Synthetic alpha decision {i}: {}",
+                "alpha ".repeat(80)
+            )))
+            .unwrap();
+    }
+    caught_up.merge(0, 1, "Summary 0-1", None).unwrap();
+    caught_up.merge(2, 3, "Summary 2-3", None).unwrap();
+    caught_up.merge(4, 5, "Summary 4-5", None).unwrap();
+    caught_up.merge(6, 7, "Summary 6-7", None).unwrap();
+    caught_up.merge(0, 3, "Summary 0-3", None).unwrap();
+    caught_up.merge(4, 7, "Summary 4-7", None).unwrap();
+    caught_up
+        .merge(0, 7, "Covered full early history 0-7", None)
+        .unwrap();
+    let q_caught = caught_up.wake(4000, Some("alpha decision")).unwrap();
+    let c_items = q_caught["items"].as_array().unwrap();
+    assert!(
+        c_items
+            .iter()
+            .any(|it| it["type"] == "summary" && it["lo"] == 0 && it["hi"] == 7),
+        "expected queried wake on caught-up namespace to surface summary 0-7: {c_items:?}"
+    );
 }
 
 #[test]

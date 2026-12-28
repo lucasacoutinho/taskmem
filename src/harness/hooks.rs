@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 /// A shorter final reply is rarely a result worth keeping.
 pub const HANDOFF_MIN: usize = attached::HANDOFF_MIN;
 /// A longer final reply is cut to this many characters.
-pub const HANDOFF_MAX: usize = 1500;
+pub const HANDOFF_MAX: usize = 800;
 /// Hosts recognised by their processes. Any other host states that its session is interactive.
 pub const PROCESS_HOSTS: [&str; 3] = ["codex", "claude", "cursor"];
 /// Events that carry the reply that ended a turn.
@@ -635,6 +635,16 @@ fn handoff_with_terminal(
         _ => sha256_hex(reply.as_bytes())[..16].to_owned(),
     };
     let mut store = paths.open(&namespace(&root), Some(OWNER))?;
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX));
+    if crate::storage::events::has_recent_deliberate_note(
+        store.raw_conn(),
+        store.namespace(),
+        now_ms,
+    )? {
+        return Ok(None);
+    }
     // Cursor sends all assistant text of the turn in one string. The final message is at its end.
     save_reply(
         &mut store,

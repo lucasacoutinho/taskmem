@@ -19,9 +19,12 @@ pub(super) struct Cli {
     /// SQLite path (TASKMEM_DB, default ~/.taskmem/memory.sqlite3).
     #[arg(long, value_name = "PATH", allow_negative_numbers = true)]
     pub db: Option<PathBuf>,
-    /// Memory scope (TASKMEM_NAMESPACE, default default).
+    /// Memory scope (TASKMEM_NAMESPACE; default: current Git checkout for default store, else default).
     #[arg(long, allow_negative_numbers = true)]
     pub namespace: Option<String>,
+    /// Git checkout path used to resolve the repository namespace when --namespace is omitted.
+    #[arg(long, value_name = "PATH", allow_negative_numbers = true)]
+    pub workspace: Option<PathBuf>,
     /// Shared user profile in this database.
     #[arg(long, allow_negative_numbers = true)]
     pub profile_owner: Option<String>,
@@ -382,7 +385,7 @@ pub(super) enum ReadCommand {
     },
     /// Get budgeted startup context
     Wake {
-        #[arg(long="budget-chars", value_parser=budget_chars, allow_negative_numbers=true, default_value="8000")]
+        #[arg(long="budget-chars", value_parser=budget_chars, allow_negative_numbers=true, default_value="6000")]
         budget_chars: usize,
         /// Optional query to focus startup context
         #[arg(long = "query", allow_negative_numbers = true)]

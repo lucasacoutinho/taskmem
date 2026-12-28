@@ -1,5 +1,5 @@
 @@ taskmem
-usage: taskmem [-h] [--db PATH] [--namespace NAMESPACE]
+usage: taskmem [-h] [--db PATH] [--namespace NAMESPACE] [--workspace PATH]
                [--profile-owner PROFILE_OWNER] [--no-create] [--version]
                {read-fact,theory,model-list,model-create,model-advance,model-advance-batch,model-read,build-metric,profile,interpret,note,fact,changes,lease,lookup,verify,recall,read-task-source,task-status,learn-recall,wake,nap,merge,zoom,consolidate,stats,usage,export,init,codex-block,mcp,revise,redact,scrub,forget-summary,skills,backup,restore,namespace,archive,gc}
                ...
@@ -74,7 +74,11 @@ options:
   --db PATH             SQLite path (TASKMEM_DB; default:
                         ~/.taskmem/memory.sqlite3)
   --namespace NAMESPACE
-                        Memory scope (TASKMEM_NAMESPACE; default: default)
+                        Memory scope (TASKMEM_NAMESPACE; default: current Git
+                        checkout namespace for the default store, else default)
+  --workspace PATH      Git checkout path used to resolve the repository
+                        namespace when --namespace is omitted
+                        (TASKMEM_WORKSPACE)
   --profile-owner PROFILE_OWNER
                         Shared user profile in this database (default: the
                         evidence namespace)

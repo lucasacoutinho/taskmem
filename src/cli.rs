@@ -24,6 +24,7 @@ use serde_json::{Value, json};
 use std::{
     ffi::OsString,
     io::{self, Write},
+    path::{Path, PathBuf},
     process::ExitCode,
 };
 
@@ -632,15 +633,54 @@ fn stdout(bytes: &[u8]) -> StoreResult<()> {
     Ok(())
 }
 
+fn resolve_namespace(
+    explicit_ns: Option<String>,
+    explicit_workspace: Option<PathBuf>,
+    explicit_db: bool,
+) -> StoreResult<String> {
+    if let Some(ns) = explicit_ns.or_else(|| std::env::var("TASKMEM_NAMESPACE").ok()) {
+        return Ok(ns);
+    }
+    if let Some(ws) = explicit_workspace {
+        let root = crate::harness::attached::git_root(&ws).ok_or_else(|| {
+            StoreError::invalid(format!(
+                "workspace is not inside a Git checkout: {}",
+                ws.display()
+            ))
+        })?;
+        return Ok(crate::harness::hooks::namespace(&root));
+    }
+    let allow_tmp = explicit_db || std::env::var_os("TASKMEM_ALLOW_TMP").is_some_and(|v| v == "1");
+    let resolve_git = |dir: &Path| {
+        crate::harness::attached::git_root(dir)
+            .filter(|root| {
+                allow_tmp
+                    || !(crate::harness::attached::temporary_workspace(dir)
+                        || crate::harness::attached::temporary_workspace(root))
+            })
+            .map(|root| crate::harness::hooks::namespace(&root))
+    };
+    if let Some(ws) = std::env::var_os("TASKMEM_WORKSPACE").filter(|v| !v.is_empty())
+        && let Some(ns) = resolve_git(Path::new(&ws))
+    {
+        return Ok(ns);
+    }
+    if !explicit_db
+        && let Ok(cwd) = std::env::current_dir()
+        && let Some(ns) = resolve_git(&cwd)
+    {
+        return Ok(ns);
+    }
+    Ok("default".into())
+}
+
 fn dispatch(args: Cli) -> StoreResult<()> {
+    let explicit_db = args.db.is_some() || std::env::var_os("TASKMEM_DB").is_some();
     let path = args
         .db
         .or_else(|| std::env::var_os("TASKMEM_DB").map(Into::into))
         .unwrap_or_else(|| "~/.taskmem/memory.sqlite3".into());
-    let ns = args
-        .namespace
-        .or_else(|| std::env::var("TASKMEM_NAMESPACE").ok())
-        .unwrap_or_else(|| "default".into());
+    let ns = resolve_namespace(args.namespace, args.workspace, explicit_db)?;
     let mut config = StoreConfig::new(path, ns);
     config.profile_owner = args
         .profile_owner

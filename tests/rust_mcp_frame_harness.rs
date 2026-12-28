@@ -1646,7 +1646,7 @@ esac
             event_time: Some(1.into()),
             idempotency_key: None,
         };
-        events::admit(&mut f.store, NS, &deliberate, 880.0).unwrap();
+        events::admit(&mut f.store, NS, &deliberate, 400.0).unwrap();
         events::admit(&mut f.store, "other", &deliberate, 1000.0).unwrap();
         let mut automatic = deliberate.clone();
         automatic.kind = EventKind::Note;

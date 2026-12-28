@@ -980,7 +980,7 @@
           "options": [
             "--budget-chars"
           ],
-          "default": 8000,
+          "default": 6000,
           "type": "_budget_chars"
         },
         "query": {
@@ -2316,7 +2316,7 @@
         "inputSchema": {
           "properties": {
             "budget_chars": {
-              "default": 8000,
+              "default": 6000,
               "title": "Budget Chars",
               "type": "integer"
             },
@@ -2619,7 +2619,7 @@
     "stats": "(self) -> 'dict'",
     "usage": "(self) -> 'dict'",
     "verify": "(self, claims: 'list[dict[str, Any]]', max_reads: 'int' = 64, revision: 'int | None' = None) -> 'dict'",
-    "wake": "(self, budget_chars: 'int' = 8000, query: 'str | None' = None, repository: 'str | None' = None, demand_decay: 'str' = '1', demand_context: 'str' = 'unconditional', thread_id: 'str | None' = None) -> 'dict'",
+    "wake": "(self, budget_chars: 'int' = 6000, query: 'str | None' = None, repository: 'str | None' = None, demand_decay: 'str' = '1', demand_context: 'str' = 'unconditional', thread_id: 'str | None' = None) -> 'dict'",
     "zoom": "(self, lo: 'int', hi: 'int | None' = None) -> 'dict'"
   },
   "theory_operations": {

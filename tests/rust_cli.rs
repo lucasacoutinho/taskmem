@@ -421,6 +421,8 @@ fn global_defaults_environment_and_initialization() {
         .command()
         .env_remove("TASKMEM_DB")
         .env_remove("TASKMEM_NAMESPACE")
+        .env_remove("TASKMEM_WORKSPACE")
+        .env_remove("TASKMEM_ALLOW_TMP")
         .env_remove("TASKMEM_PROFILE_OWNER")
         .env("HOME", h.dir())
         .env("USERPROFILE", h.dir())
@@ -1021,4 +1023,79 @@ fn coordination_commands_report_conflicts_with_current_state() {
         let out = h.expect(&["mcp", "--tools", tools], "", 2);
         assert!(String::from_utf8_lossy(&out.stderr).contains("--tools"));
     }
+}
+
+#[test]
+fn cli_workspace_and_default_store_git_namespace_resolution() {
+    let h = Harness::new();
+    let repo = h.dir().join("repo");
+    fs::create_dir(&repo).unwrap();
+    let git_init = Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(&repo)
+        .status()
+        .unwrap();
+    assert!(git_init.success());
+    let expected_ns = taskmem::harness::hooks::namespace(&repo.canonicalize().unwrap());
+
+    // Explicit --workspace resolves the repository namespace even when --db is explicit.
+    let via_flag = h
+        .command()
+        .env_remove("TASKMEM_NAMESPACE")
+        .env_remove("TASKMEM_WORKSPACE")
+        .args(["--workspace", repo.to_str().unwrap(), "init"])
+        .output()
+        .unwrap();
+    assert!(via_flag.status.success(), "{via_flag:?}");
+    assert_eq!(parse(&via_flag)["namespace"], expected_ns);
+
+    // Explicit --namespace overrides --workspace and TASKMEM_WORKSPACE.
+    let explicit_ns = h
+        .command()
+        .env_remove("TASKMEM_NAMESPACE")
+        .env("TASKMEM_WORKSPACE", &repo)
+        .args([
+            "--workspace",
+            repo.to_str().unwrap(),
+            "--namespace",
+            "shared",
+            "init",
+        ])
+        .output()
+        .unwrap();
+    assert!(explicit_ns.status.success(), "{explicit_ns:?}");
+    assert_eq!(parse(&explicit_ns)["namespace"], "shared");
+
+    // Non-Git --workspace fails loudly instead of silently writing to default.
+    let bad_ws = h
+        .command()
+        .env_remove("TASKMEM_NAMESPACE")
+        .args(["--workspace", h.dir().to_str().unwrap(), "init"])
+        .output()
+        .unwrap();
+    assert_eq!(bad_ws.status.code(), Some(2));
+    assert!(
+        parse_err(&bad_ws)["error"]
+            .as_str()
+            .unwrap()
+            .contains("Git checkout")
+    );
+
+    // Using the default home DB inside a Git checkout automatically targets its git-* namespace.
+    let home_dir = h.dir().join("home");
+    fs::create_dir(&home_dir).unwrap();
+    let auto_git = h
+        .command()
+        .current_dir(&repo)
+        .env_remove("TASKMEM_DB")
+        .env_remove("TASKMEM_NAMESPACE")
+        .env_remove("TASKMEM_WORKSPACE")
+        .env("TASKMEM_ALLOW_TMP", "1")
+        .env("HOME", &home_dir)
+        .env("USERPROFILE", &home_dir)
+        .arg("init")
+        .output()
+        .unwrap();
+    assert!(auto_git.status.success(), "{auto_git:?}");
+    assert_eq!(parse(&auto_git)["namespace"], expected_ns);
 }

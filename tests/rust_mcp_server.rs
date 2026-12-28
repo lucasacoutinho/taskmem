@@ -1703,3 +1703,28 @@ fn mcp_accepts_ergonomic_aliases_for_fact_note_lookup_and_zoom() {
 
     s.close();
 }
+
+#[test]
+fn default_wake_stays_within_inline_host_budget() {
+    let dir = tempdir().unwrap();
+    let mut s = Client::start(BINARY, &dir.path().join("wake-budget.db"), &[]);
+    for i in 0..24 {
+        let body = format!(
+            "Synthetic decision {i}: {}",
+            "durable architecture evidence ".repeat(18)
+        );
+        success(s.call(
+            "note",
+            json!({"text": body, "kind": "decision", "source": format!("src/{i}")}),
+        ));
+    }
+    let response = s.call("wake", json!({"query": "durable architecture evidence"}));
+    let content_len = response["content"][0]["text"].as_str().unwrap().len();
+    assert!(
+        content_len < 8_000,
+        "default wake content length {content_len} risks inline host spill"
+    );
+    let wake = success(response);
+    assert_eq!(wake["budget_chars"], 6000);
+    s.close();
+}

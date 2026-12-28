@@ -1276,11 +1276,6 @@ impl Store {
                 "observations": demand.rows.len()
             }));
         }
-        for v in ranked {
-            if !(reserve && is_priority(&v)) && used.insert(v["id"].as_i64().unwrap()) {
-                packed.push(&v);
-            }
-        }
         // Seek over whole dyadic intervals in the same pinned snapshot. Only leaves
         // newer than the next eligible summary can appear before it.
         let mut leaves = tx.prepare(&format!(
@@ -1288,33 +1283,67 @@ impl Store {
              AND (NOT ?5 OR (e.kind!='fact' AND NOT e.pinned)) ORDER BY e.seq DESC"
         ))?;
         let mut intervals=tx.prepare("SELECT lo,hi FROM summaries WHERE namespace_id=(SELECT id FROM namespaces WHERE name=?) AND hi<=? ORDER BY hi DESC,lo LIMIT 1")?;
-        let mut end = state.revision;
         let full_budget = packed.budget;
+        let first_summary = (state.revision >= 8)
+            .then(|| {
+                intervals
+                    .query_row(params![ns, state.revision - 8], |r| {
+                        Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))
+                    })
+                    .optional()
+            })
+            .transpose()?
+            .flatten();
+        // Reserve a bounded summary share before ranked query hits and raw trailing leaves
+        // consume the entire budget, so queried wakes still surface covering summaries.
+        let remaining_before_ranked = full_budget.saturating_sub(packed.chars);
+        let initial_summary_share = match first_summary {
+            Some(_) if remaining_before_ranked >= 600 && query.is_some() => {
+                (remaining_before_ranked / 5).clamp(300, 900)
+            }
+            Some((_, hi)) if remaining_before_ranked >= 600 && state.revision - hi > 8 => {
+                (remaining_before_ranked / 4).clamp(300, 1200)
+            }
+            _ => 0,
+        };
+        if initial_summary_share > 0 {
+            packed.budget = full_budget.saturating_sub(initial_summary_share);
+        }
+        for v in ranked {
+            if !(reserve && is_priority(&v)) && used.insert(v["id"].as_i64().unwrap()) {
+                packed.push(&v);
+            }
+        }
+        let mut end = state.revision;
         while end >= 0 {
-            if packed.truncated && packed.budget - packed.chars < SUMMARY_LABEL_CHARS {
+            if packed.truncated && full_budget.saturating_sub(packed.chars) < SUMMARY_LABEL_CHARS {
                 break;
             }
-            let summary = intervals
-                .query_row(params![ns, end.min(state.revision - 8)], |r| {
-                    Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))
-                })
-                .optional()?;
+            let summary = if end == state.revision {
+                first_summary
+            } else {
+                intervals
+                    .query_row(params![ns, end.min(state.revision - 8)], |r| {
+                        Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))
+                    })
+                    .optional()?
+            };
             let hi = summary.map_or(-1, |(_, hi)| hi);
-            // When summaries cover older history but the unsummarized tail has grown past
-            // the 8-leaf window, hold a bounded share of the remaining budget so wake still
-            // surfaces covering summaries instead of spending 100% on raw leaves.
-            let remaining = packed.budget.saturating_sub(packed.chars);
-            let reserve_for_summaries = summary.is_some() && end - hi > 8 && remaining >= 600;
-            if reserve_for_summaries {
-                let summary_share = (remaining / 4).clamp(300, 1200);
-                packed.budget = full_budget.saturating_sub(summary_share);
-            }
+            let remaining = full_budget.saturating_sub(packed.chars);
+            let leaf_summary_share = if end == state.revision && initial_summary_share > 0 {
+                initial_summary_share
+            } else if summary.is_some() && end - hi > 8 && remaining >= 600 {
+                (remaining / 4).clamp(300, 1200)
+            } else {
+                0
+            };
+            packed.budget = full_budget.saturating_sub(leaf_summary_share);
             let mut rows = leaves.query(params![ns, false, end, hi, reserve])?;
             while let Some(row) = rows.next()? {
                 if !used.insert(row.get("id")?) {
                     continue;
                 }
-                if packed.budget - packed.chars < SOURCE_LABEL_CHARS {
+                if packed.budget.saturating_sub(packed.chars) < SOURCE_LABEL_CHARS {
                     packed.truncated = true;
                     break;
                 }
@@ -1324,7 +1353,9 @@ impl Store {
                 item["hi"] = event.seq.into();
                 item["type"] = "source".into();
                 packed.push(&item);
-                if packed.truncated && packed.budget - packed.chars < SOURCE_LABEL_CHARS {
+                if packed.truncated
+                    && packed.budget.saturating_sub(packed.chars) < SOURCE_LABEL_CHARS
+                {
                     break;
                 }
             }
@@ -1333,7 +1364,7 @@ impl Store {
             if !(0..=hi).contains(&lo) {
                 return Err(StoreError::record("invalid summary interval"));
             }
-            if packed.budget - packed.chars < SUMMARY_LABEL_CHARS {
+            if packed.budget.saturating_sub(packed.chars) < SUMMARY_LABEL_CHARS {
                 packed.truncated = true;
                 break;
             }
@@ -1343,6 +1374,7 @@ impl Store {
             packed.push(&json!({"type":"summary","lo":lo,"hi":hi,"text":text,"approximate":true}));
             end = lo - 1;
         }
+        packed.budget = full_budget;
         let mut out = packed.finish();
         if state.active_count > 0 && out["items"].as_array().is_some_and(Vec::is_empty) {
             out["budget_warning"] = "Character budget could not fit one evidence item.".into();

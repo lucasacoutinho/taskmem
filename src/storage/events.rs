@@ -845,8 +845,8 @@ pub fn has_recent_deliberate_note(
     Ok(c.query_row(
         "SELECT EXISTS(SELECT 1 FROM events e
          WHERE e.namespace_id=(SELECT id FROM namespaces WHERE name=?1)
-         AND e.kind IN ('note','decision','observation','fact')
-         AND e.created_at BETWEEN ?2 - 120 AND ?2 + 120
+         AND e.kind IN ('note','decision','observation','fact','error','procedure')
+         AND e.created_at BETWEEN ?2 - 600 AND ?2 + 120
          AND NOT EXISTS(SELECT 1 FROM json_each(e.tags) WHERE value='auto'))",
         params![ns, output_at],
         |row| row.get(0),
