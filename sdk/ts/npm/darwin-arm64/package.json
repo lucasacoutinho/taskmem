@@ -1,0 +1,18 @@
+{
+  "name": "@lucasacoutinho/taskmem-darwin-arm64",
+  "version": "2.1.2",
+  "description": "Prebuilt Node-API native addon for @lucasacoutinho/taskmem (macOS arm64)",
+  "license": "MIT",
+  "os": ["darwin"],
+  "cpu": ["arm64"],
+  "main": "taskmem.darwin-arm64.node",
+  "files": ["taskmem.darwin-arm64.node"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lucasacoutinho/taskmem.git",
+    "directory": "sdk/ts/npm/darwin-arm64"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

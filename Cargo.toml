@@ -6,6 +6,7 @@ members = [
     "crates/taskmem-core",
     "crates/taskmem-ephyra",
     "crates/taskmem-tear-host",
+    "crates/taskmem-napi",
 ]
 default-members = [
     ".",
@@ -35,6 +36,7 @@ exclude = [
     "manuscript/**",
     "proofs/**",
     ".github/**",
+    "sdk/**",
     "tear.pins.json",
     "scripts/check-tear-pins.py",
 ]

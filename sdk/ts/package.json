@@ -1,0 +1,91 @@
+{
+  "name": "@lucasacoutinho/taskmem",
+  "version": "2.1.2",
+  "description": "In-process Node-API (napi-rs) TypeScript SDK for TaskMem with zero runtime dependencies, optional Effect v4 subpath, multi-space store pooling, and embedded MCP stdio server.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "packageManager": "pnpm@12.31.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lucasacoutinho/taskmem.git",
+    "directory": "sdk/ts"
+  },
+  "homepage": "https://github.com/lucasacoutinho/taskmem#readme",
+  "bugs": {
+    "url": "https://github.com/lucasacoutinho/taskmem/issues"
+  },
+  "keywords": [
+    "taskmem",
+    "memory",
+    "agent",
+    "mcp",
+    "sqlite",
+    "napi",
+    "rust",
+    "effect",
+    "typescript"
+  ],
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "bin": {
+    "taskmem-mcp": "./dist/bin/taskmem-mcp.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./effect": {
+      "types": "./dist/effect/index.d.ts",
+      "import": "./dist/effect/index.js",
+      "default": "./dist/effect/index.js"
+    },
+    "./mcp": {
+      "types": "./dist/mcp.d.ts",
+      "import": "./dist/mcp.js",
+      "default": "./dist/mcp.js"
+    }
+  },
+  "scripts": {
+    "clean": "node -e \"import('node:fs').then(fs=>{fs.rmSync('dist',{recursive:true,force:true});fs.rmSync('tsconfig.build.tsbuildinfo',{force:true})})\"",
+    "build:native": "node scripts/build-native.mjs",
+    "build:native:release": "node scripts/build-native.mjs --release",
+    "build": "tsc -p tsconfig.build.json && node -e \"import('node:fs').then(fs=>fs.chmodSync('dist/bin/taskmem-mcp.js',0o755))\"",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "check:pack": "npm pack --dry-run --json --ignore-scripts | node scripts/check-pack.mjs",
+    "prepublishOnly": "pnpm clean && pnpm typecheck && pnpm build"
+  },
+  "dependencies": {},
+  "optionalDependencies": {
+    "@lucasacoutinho/taskmem-darwin-arm64": "2.1.2",
+    "@lucasacoutinho/taskmem-linux-arm64-gnu": "2.1.2",
+    "@lucasacoutinho/taskmem-linux-x64-gnu": "2.1.2",
+    "@lucasacoutinho/taskmem-linux-x64-musl": "2.1.2",
+    "@lucasacoutinho/taskmem-win32-x64-msvc": "2.1.2"
+  },
+  "peerDependencies": {
+    "effect": "^4.1.0"
+  },
+  "peerDependenciesMeta": {
+    "effect": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "^24.12.0",
+    "effect": "4.2.1",
+    "typescript": "7.0.2",
+    "vitest": "^5.0.4"
+  }
+}

@@ -589,3 +589,14 @@ pub async fn serve(
     flush().await?;
     Ok(())
 }
+
+/// Run the stdio MCP server synchronously on a dedicated single-threaded Tokio runtime.
+pub fn serve_stdio_blocking(config: StoreConfig, options: ServeOptions) -> StoreResult<()> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    let result = runtime.block_on(serve(config, options));
+    // Tokio stdio can have a blocking read outstanding after a transport failure.
+    runtime.shutdown_background();
+    result.map_err(|e| StoreError::internal(e.to_string()))
+}

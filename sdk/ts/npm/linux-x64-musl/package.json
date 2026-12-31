@@ -1,0 +1,19 @@
+{
+  "name": "@lucasacoutinho/taskmem-linux-x64-musl",
+  "version": "2.1.2",
+  "description": "Prebuilt Node-API native addon for @lucasacoutinho/taskmem (Linux x64 musl)",
+  "license": "MIT",
+  "os": ["linux"],
+  "cpu": ["x64"],
+  "libc": ["musl"],
+  "main": "taskmem.linux-x64-musl.node",
+  "files": ["taskmem.linux-x64-musl.node"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lucasacoutinho/taskmem.git",
+    "directory": "sdk/ts/npm/linux-x64-musl"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

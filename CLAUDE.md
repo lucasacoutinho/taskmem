@@ -20,6 +20,7 @@ TaskMem is a Rust implementation of local source-preserving, multiscale memory a
 | `crates/taskmem-core/` | Verus-verified core algorithms (`vstd`, `cargo verus verify -p taskmem-core`): evidence lookup/verify planning, dyadic scheduling, arena slot codec/selection, scoped profile reducer, demand/Smith probe ordering, `BitShiftRegister`, and folded clockless registers (`folded.rs`, `pair_codec.rs`). |
 | `crates/taskmem-ephyra/` | Coverage-guided property-based test crate run with `ephyra check` and `ephyra test --features coverage`. |
 | `crates/taskmem-tear-host/`, `tear.pins.json`, `scripts/check-tear-pins.py` | Tear stateful model-based simulation host across 7 TaskMem lifecycles, pinned regression replay tokens, and deterministic double-replay checker. |
+| `crates/taskmem-napi/`, `sdk/ts/` | Node-API (`napi-rs` v3) native addon and `@lucasacoutinho/taskmem` TypeScript SDK (zero-dependency core, `./effect` v4 subpath, `./mcp` embedded stdio server, multi-space `createStorePool`, and platform `optionalDependencies` packages). |
 | `manuscript/paper/` | Paper PDF (`causal_memory.pdf`), LaTeX source (`causal_memory.tex`), references, and figures. |
 | `assets/` | Portable TaskMem agent skill (`assets/skills/taskmem/`) and MCP tool catalog (`assets/mcp-catalog.json`). |
 | `docs/` | Architecture, API/revision contracts, theory mapping, operations reference, and host guides. |

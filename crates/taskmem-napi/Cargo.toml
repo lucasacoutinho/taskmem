@@ -1,0 +1,28 @@
+[package]
+name = "taskmem-napi"
+version = "2.1.2"
+edition = "2024"
+rust-version = "1.97.1"
+license = "MIT"
+description = "Node-API (napi-rs) native bindings for TaskMem"
+repository = "https://github.com/lucasacoutinho/taskmem"
+homepage = "https://github.com/lucasacoutinho/taskmem"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+test = false
+doctest = false
+
+[dependencies]
+napi = { version = "3.18.0", default-features = false, features = ["napi9"] }
+napi-derive = "3.9.0"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = { version = "1.0.154", features = ["arbitrary_precision", "float_roundtrip"] }
+taskmem = { path = "../.." }
+
+[build-dependencies]
+napi-build = "2.8.0"
+
+[lints]
+workspace = true

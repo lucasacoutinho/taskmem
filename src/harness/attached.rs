@@ -242,7 +242,7 @@ pub(super) fn run_bounded(
 }
 
 /// Test path components and their physical locations (e.g. macOS /tmp -> /private/tmp).
-pub(crate) fn temporary_workspace(path: &Path) -> bool {
+pub fn temporary_workspace(path: &Path) -> bool {
     let resolved = path.canonicalize().ok();
     let paths = [Some(path), resolved.as_deref()];
     if paths

@@ -273,7 +273,7 @@ impl RecallCache {
     }
 }
 
-pub(crate) struct Ranking<'a> {
+pub struct Ranking<'a> {
     pub query: &'a str,
     pub limit: usize,
     pub mode: &'a str,
@@ -878,7 +878,7 @@ fn is_priority(item: &Value) -> bool {
     item["kind"] == "fact" || item["pin"] == true
 }
 
-pub(crate) struct WakeRead {
+pub struct WakeRead {
     pub value: Value,
     pub query_seqs: Vec<i64>,
 }
@@ -931,7 +931,7 @@ impl Store {
         )
     }
 
-    pub(crate) fn recall_scoped(
+    pub fn recall_scoped(
         &self,
         ranking: Ranking<'_>,
         budget: usize,
@@ -1407,7 +1407,7 @@ impl Store {
         Ok((out, query_seqs))
     }
 
-    pub(crate) fn wake_scoped(
+    pub fn wake_scoped(
         &self,
         budget: usize,
         query: Option<&str>,

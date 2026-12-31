@@ -31,11 +31,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.tag || github.ref }}
-      - name: Verify tag matches crate versions
+      - name: Verify tag matches crate and SDK versions
         id: meta
         shell: python {0}
         run: |
-          import os, re, tomllib
+          import json, os, re, tomllib
           from pathlib import Path
 
           raw_ref = os.environ.get("INPUT_TAG") or os.environ["GITHUB_REF_NAME"]
@@ -46,11 +46,28 @@ jobs:
               "Cargo.toml",
               "crates/taskmem-scalar/Cargo.toml",
               "crates/taskmem-core/Cargo.toml",
+              "crates/taskmem-napi/Cargo.toml",
           ):
               pkg = tomllib.loads(Path(manifest).read_text(encoding="utf-8"))["package"]
               if pkg["version"] != version:
                   raise SystemExit(
                       f"{manifest} has version {pkg['version']}, expected {version} for tag {raw_ref}"
+                  )
+          sdk_pkg = json.loads(Path("sdk/ts/package.json").read_text(encoding="utf-8"))
+          if sdk_pkg["version"] != version:
+              raise SystemExit(
+                  f"sdk/ts/package.json has version {sdk_pkg['version']}, expected {version} for tag {raw_ref}"
+              )
+          for dep_name, dep_ver in sdk_pkg.get("optionalDependencies", {}).items():
+              if dep_ver != version:
+                  raise SystemExit(
+                      f"sdk/ts/package.json optionalDependencies[{dep_name}] is {dep_ver}, expected {version}"
+                  )
+          for plat_manifest in sorted(Path("sdk/ts/npm").glob("*/package.json")):
+              plat_pkg = json.loads(plat_manifest.read_text(encoding="utf-8"))
+              if plat_pkg["version"] != version:
+                  raise SystemExit(
+                      f"{plat_manifest} has version {plat_pkg['version']}, expected {version} for tag {raw_ref}"
                   )
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
               fh.write(f"tag={raw_ref}\n")
@@ -61,7 +78,7 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace --exclude taskmem-ephyra
-      - run: cargo package --workspace --exclude taskmem-ephyra --exclude taskmem-tear-host --locked
+      - run: cargo package --workspace --exclude taskmem-ephyra --exclude taskmem-tear-host --exclude taskmem-napi --locked
 
   build:
     name: Build ${{ matrix.target }}
@@ -231,3 +248,162 @@ jobs:
           publish_one taskmem-scalar
           publish_one taskmem-core
           publish_one taskmem
+
+  build-napi:
+    name: Build N-API (${{ matrix.triple }})
+    needs: validate
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            triple: linux-x64-gnu
+            cdylib: libtaskmem_napi.so
+            musl: false
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-musl
+            triple: linux-x64-musl
+            cdylib: libtaskmem_napi.so
+            musl: true
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+            triple: linux-arm64-gnu
+            cdylib: libtaskmem_napi.so
+            musl: false
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            triple: darwin-arm64
+            cdylib: libtaskmem_napi.dylib
+            musl: false
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            triple: win32-x64-msvc
+            cdylib: taskmem_napi.dll
+            musl: false
+    env:
+      RUSTUP_TOOLCHAIN: 1.97.1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.validate.outputs.tag }}
+      - name: Install musl cross-compile toolchain
+        if: matrix.musl
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y musl-tools
+      - run: rustup toolchain install 1.97.1 --profile minimal --target ${{ matrix.target }}
+      - name: Build taskmem-napi cdylib
+        shell: bash
+        env:
+          CC_x86_64_unknown_linux_musl: ${{ matrix.musl && 'musl-gcc' || '' }}
+          CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: ${{ matrix.musl && 'musl-gcc' || '' }}
+          RUSTFLAGS: ${{ matrix.musl && '-C target-feature=-crt-static' || '' }}
+        run: |
+          set -euo pipefail
+          cargo build --locked --release -p taskmem-napi --target "${{ matrix.target }}"
+          mkdir -p "napi-out/${{ matrix.triple }}"
+          cp "target/${{ matrix.target }}/release/${{ matrix.cdylib }}" \
+            "napi-out/${{ matrix.triple }}/taskmem.${{ matrix.triple }}.node"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: napi-${{ matrix.triple }}
+          path: napi-out/${{ matrix.triple }}/taskmem.${{ matrix.triple }}.node
+
+  publish-npm:
+    name: Publish TypeScript SDK to npm
+    needs: [validate, build-napi, publish-github-release]
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION: ${{ needs.validate.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.validate.outputs.tag }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.31.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.x"
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: Ensure npm supports OIDC trusted publishing
+        run: npm install --global npm@^11.15.0
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: napi-*
+          path: napi-artifacts
+          merge-multiple: true
+      - name: Stage prebuilt .node addons into platform packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          for triple in linux-x64-gnu linux-x64-musl linux-arm64-gnu darwin-arm64 win32-x64-msvc; do
+            src="napi-artifacts/taskmem.${triple}.node"
+            test -f "$src"
+            cp "$src" "sdk/ts/npm/${triple}/taskmem.${triple}.node"
+          done
+      - name: Build, test, and verify TypeScript SDK against release addon
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm --dir sdk/ts install --frozen-lockfile
+          pnpm --dir sdk/ts clean
+          pnpm --dir sdk/ts typecheck
+          pnpm --dir sdk/ts build
+          TASKMEM_NAPI_PATH="$PWD/sdk/ts/npm/linux-x64-gnu/taskmem.linux-x64-gnu.node" pnpm --dir sdk/ts test
+          pnpm --dir sdk/ts check:pack
+      - name: Publish platform packages and @lucasacoutinho/taskmem via OIDC
+        shell: bash
+        run: |
+          set -euo pipefail
+          head_sha="$(git rev-parse HEAD)"
+          tag_args=()
+          if [[ "$VERSION" == *-* ]]; then
+            tag_args=(--tag next)
+          fi
+
+          publish_npm_pkg() {
+            local dir="$1"
+            local name
+            name="$(jq -er .name "${dir}/package.json")"
+            local encoded="${name//\//%2F}"
+            local body_file
+            body_file="$(mktemp)"
+            local code
+            code="$(curl -s -o "$body_file" -w "%{http_code}" --retry 3 "https://registry.npmjs.org/${encoded}")"
+            if [[ "$code" == "200" ]]; then
+              local published
+              published="$(jq -r --arg v "$VERSION" '.versions | has($v)' "$body_file")"
+              if [[ "$published" == "true" ]]; then
+                if jq -e --arg v "$VERSION" --arg sha "$head_sha" '.versions[$v].gitHead == $sha' "$body_file" >/dev/null; then
+                  echo "${name}@${VERSION} is already published from ${head_sha}; skipping."
+                  rm -f "$body_file"
+                  return 0
+                fi
+                rm -f "$body_file"
+                echo "::error::npm already has ${name}@${VERSION} from another commit"
+                exit 1
+              fi
+            elif [[ "$code" != "404" ]]; then
+              rm -f "$body_file"
+              echo "::error::Unexpected HTTP ${code} checking ${name} on npm"
+              exit 1
+            fi
+            rm -f "$body_file"
+            (cd "$dir" && npm publish --provenance --access public --ignore-scripts "${tag_args[@]}")
+          }
+
+          for triple in linux-x64-gnu linux-x64-musl linux-arm64-gnu darwin-arm64 win32-x64-msvc; do
+            publish_npm_pkg "sdk/ts/npm/${triple}"
+          done
+          publish_npm_pkg "sdk/ts"

@@ -1,0 +1,18 @@
+{
+  "name": "@lucasacoutinho/taskmem-win32-x64-msvc",
+  "version": "2.1.2",
+  "description": "Prebuilt Node-API native addon for @lucasacoutinho/taskmem (Windows x64 MSVC)",
+  "license": "MIT",
+  "os": ["win32"],
+  "cpu": ["x64"],
+  "main": "taskmem.win32-x64-msvc.node",
+  "files": ["taskmem.win32-x64-msvc.node"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lucasacoutinho/taskmem.git",
+    "directory": "sdk/ts/npm/win32-x64-msvc"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}
