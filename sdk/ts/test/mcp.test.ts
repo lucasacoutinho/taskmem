@@ -266,6 +266,18 @@ describe("Embedded N-API MCP server and launch helpers", () => {
     expect(candidates.some((c) => c.source === "bundled" && c.path === "/app/resources/bin/taskmem")).toBe(true);
     expect(candidates.some((c) => c.source === "system" && c.path === "/home/tester/.local/share/taskmem/bin/taskmem")).toBe(true);
 
+    const winCandidates = taskMemBinaryCandidates({
+      binaryPath: "C:\\explicit\\taskmem.exe",
+      resourcesPath: "C:\\app\\resources",
+      entryDir: "C:\\app\\dist",
+      homeDir: "C:\\Users\\tester",
+      platform: "win32",
+      env: { PATH: "C:\\Tools;C:\\Windows\\System32" },
+    });
+    expect(winCandidates[0]).toEqual({ source: "explicit", path: "C:\\explicit\\taskmem.exe" });
+    expect(winCandidates.some((c) => c.source === "bundled" && c.path === "C:\\app\\resources\\bin\\taskmem.exe")).toBe(true);
+    expect(winCandidates.some((c) => c.source === "system" && c.path === "C:\\Tools\\taskmem.exe")).toBe(true);
+
     // Non-existent path returns undefined when nothing matches verify().
     const unresolved = resolveTaskMemBinary({
       binaryPath: "/definitely/missing/taskmem",

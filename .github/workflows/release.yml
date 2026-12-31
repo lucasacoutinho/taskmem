@@ -261,46 +261,27 @@ jobs:
             target: x86_64-unknown-linux-gnu
             triple: linux-x64-gnu
             cdylib: libtaskmem_napi.so
-            musl: false
-          - os: ubuntu-22.04
-            target: x86_64-unknown-linux-musl
-            triple: linux-x64-musl
-            cdylib: libtaskmem_napi.so
-            musl: true
           - os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
             triple: linux-arm64-gnu
             cdylib: libtaskmem_napi.so
-            musl: false
           - os: macos-latest
             target: aarch64-apple-darwin
             triple: darwin-arm64
             cdylib: libtaskmem_napi.dylib
-            musl: false
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             triple: win32-x64-msvc
             cdylib: taskmem_napi.dll
-            musl: false
     env:
       RUSTUP_TOOLCHAIN: 1.97.1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.validate.outputs.tag }}
-      - name: Install musl cross-compile toolchain
-        if: matrix.musl
-        shell: bash
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y musl-tools
       - run: rustup toolchain install 1.97.1 --profile minimal --target ${{ matrix.target }}
       - name: Build taskmem-napi cdylib
         shell: bash
-        env:
-          CC_x86_64_unknown_linux_musl: ${{ matrix.musl && 'musl-gcc' || '' }}
-          CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER: ${{ matrix.musl && 'musl-gcc' || '' }}
-          RUSTFLAGS: ${{ matrix.musl && '-C target-feature=-crt-static' || '' }}
         run: |
           set -euo pipefail
           cargo build --locked --release -p taskmem-napi --target "${{ matrix.target }}"
@@ -312,9 +293,41 @@ jobs:
           name: napi-${{ matrix.triple }}
           path: napi-out/${{ matrix.triple }}/taskmem.${{ matrix.triple }}.node
 
+  build-napi-musl:
+    name: Build N-API (linux-x64-musl)
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.validate.outputs.tag }}
+      - name: Build and smoke-test taskmem-napi in Alpine (musl)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p napi-out/linux-x64-musl
+          docker run --rm \
+            -v "$PWD:/work" \
+            -w /work \
+            alpine:3.21 \
+            sh -eu -c '
+              apk add --no-cache build-base curl nodejs
+              curl --proto "=https" --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain 1.97.1 --profile minimal
+              export PATH="$HOME/.cargo/bin:$PATH"
+              export CARGO_TARGET_DIR=/tmp/taskmem-target
+              RUSTFLAGS="-C target-feature=-crt-static" cargo build --locked --release -p taskmem-napi --target x86_64-unknown-linux-musl
+              cp /tmp/taskmem-target/x86_64-unknown-linux-musl/release/libtaskmem_napi.so napi-out/linux-x64-musl/taskmem.linux-x64-musl.node
+              readelf -d napi-out/linux-x64-musl/taskmem.linux-x64-musl.node | grep NEEDED
+              node -e "const a = require(\"./napi-out/linux-x64-musl/taskmem.linux-x64-musl.node\"); console.log(\"MUSL_NAPI_OK\", a.version()); a.openStore(JSON.stringify({db_path:\":memory:\",namespace:\"musl\",mode:\"inMemory\"})).then(async s => { await s.call(\"fact\", JSON.stringify({key:\"libc\",text:\"musl\"})); const r = JSON.parse(await s.call(\"lookup\", JSON.stringify({keys:[\"libc\"]}))); if (r.answer.libc !== \"musl\") process.exit(1); await s.close(); });"
+            '
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: napi-linux-x64-musl
+          path: napi-out/linux-x64-musl/taskmem.linux-x64-musl.node
+
   publish-npm:
     name: Publish TypeScript SDK to npm
-    needs: [validate, build-napi, publish-github-release]
+    needs: [validate, build-napi, build-napi-musl, publish-github-release]
     runs-on: ubuntu-latest
     environment: npm
     permissions:
@@ -363,9 +376,16 @@ jobs:
           TASKMEM_NAPI_PATH="$PWD/sdk/ts/npm/linux-x64-gnu/taskmem.linux-x64-gnu.node" pnpm --dir sdk/ts test
           pnpm --dir sdk/ts check:pack
       - name: Publish platform packages and @lucasacoutinho/taskmem via OIDC
+        env:
+          NPM_TOKEN_INPUT: ${{ secrets.NPM_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
+          if [[ -n "${NPM_TOKEN_INPUT:-}" ]]; then
+            export NODE_AUTH_TOKEN="$NPM_TOKEN_INPUT"
+          else
+            unset NODE_AUTH_TOKEN
+          fi
           head_sha="$(git rev-parse HEAD)"
           tag_args=()
           if [[ "$VERSION" == *-* ]]; then

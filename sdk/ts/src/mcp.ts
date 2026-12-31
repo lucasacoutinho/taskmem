@@ -178,12 +178,13 @@ export function taskMemBinaryCandidates(
 ): readonly TaskMemBinaryCandidate[] {
   const env = options.env ?? process.env;
   const platform = options.platform ?? process.platform;
+  const pathMod = platform === "win32" ? path.win32 : path.posix;
   const binName = taskMemBinaryName(platform);
-  const pathDirs = (env["PATH"] ?? "").split(path.delimiter).filter(Boolean);
+  const pathDirs = (env["PATH"] ?? "").split(pathMod.delimiter).filter(Boolean);
   const onPath = (command: string): readonly string[] => {
     const file =
       platform === "win32" && !command.toLowerCase().endsWith(".exe") ? `${command}.exe` : command;
-    return pathDirs.map((dir) => path.join(dir, file));
+    return pathDirs.map((dir) => pathMod.join(dir, file));
   };
 
   const explicit = (options.binaryPath ?? env["TASKMEM_BIN"])?.trim() ?? "";
@@ -198,21 +199,21 @@ export function taskMemBinaryCandidates(
   const raw: TaskMemBinaryCandidate[] = [
     ...(explicit.length === 0
       ? []
-      : (hasDir ? [path.resolve(explicit)] : onPath(explicit)).map((p) => ({
+      : (hasDir ? [pathMod.resolve(explicit)] : onPath(explicit)).map((p) => ({
           source: "explicit" as const,
           path: p,
         }))),
     ...[
       ...(typeof resourcesPath === "string" && resourcesPath.length > 0
-        ? [path.join(resourcesPath, "bin", binName)]
+        ? [pathMod.join(resourcesPath, "bin", binName)]
         : []),
-      path.resolve(entryDir, "bin", binName),
-      path.resolve(entryDir, "..", "bin", binName),
+      pathMod.resolve(entryDir, "bin", binName),
+      pathMod.resolve(entryDir, "..", "bin", binName),
     ].map((p) => ({ source: "bundled" as const, path: p })),
     ...[
       ...onPath("taskmem"),
-      path.join(homeDir, ".local", "share", "taskmem", "bin", binName),
-      path.join(homeDir, ".local", "bin", binName),
+      pathMod.join(homeDir, ".local", "share", "taskmem", "bin", binName),
+      pathMod.join(homeDir, ".local", "bin", binName),
     ].map((p) => ({ source: "system" as const, path: p })),
   ];
 
