@@ -376,16 +376,9 @@ jobs:
           TASKMEM_NAPI_PATH="$PWD/sdk/ts/npm/linux-x64-gnu/taskmem.linux-x64-gnu.node" pnpm --dir sdk/ts test
           pnpm --dir sdk/ts check:pack
       - name: Publish platform packages and @lucasacoutinho/taskmem via OIDC
-        env:
-          NPM_TOKEN_INPUT: ${{ secrets.NPM_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -n "${NPM_TOKEN_INPUT:-}" ]]; then
-            export NODE_AUTH_TOKEN="$NPM_TOKEN_INPUT"
-          else
-            unset NODE_AUTH_TOKEN
-          fi
           head_sha="$(git rev-parse HEAD)"
           tag_args=()
           if [[ "$VERSION" == *-* ]]; then
