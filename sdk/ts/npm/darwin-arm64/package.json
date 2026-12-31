@@ -1,6 +1,6 @@
 {
   "name": "@lucasacoutinho/taskmem-darwin-arm64",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "description": "Prebuilt Node-API native addon for @lucasacoutinho/taskmem (macOS arm64)",
   "license": "MIT",
   "os": ["darwin"],

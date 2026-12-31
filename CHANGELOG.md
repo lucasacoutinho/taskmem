@@ -1,5 +1,10 @@
 # Changes
 
+## 2.2.1 (30 December 2026)
+
+- Linux musl N-API release packaging: build and smoke-test `taskmem.linux-x64-musl.node` inside an Alpine 3.21 container with native musl `libgcc` and inline `readelf`/Node verification so all five platform `optionalDependencies` publish cleanly to npm via OIDC Trusted Publishing (`--provenance`).
+- Cross-platform binary discovery path semantics: `taskMemBinaryCandidates` now uses `path.win32` / `path.posix` matching the requested target `platform`, ensuring deterministic Windows and Unix candidate resolution.
+
 ## 2.2.0 (30 December 2026)
 
 - Native Node-API (`napi-rs` v3) crate (`crates/taskmem-napi`): exposes `taskmem::service::Store`, static theory/backup/workspace helpers, and blocking `rmcp` stdio MCP hosting (`taskmem::mcp::serve_stdio_blocking`) to JavaScript runtimes on the libuv worker pool without spawning child processes.
