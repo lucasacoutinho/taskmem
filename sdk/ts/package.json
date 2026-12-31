@@ -1,6 +1,6 @@
 {
   "name": "@lucasacoutinho/taskmem",
-  "version": "2.1.2",
+  "version": "2.2.0",
   "description": "In-process Node-API (napi-rs) TypeScript SDK for TaskMem with zero runtime dependencies, optional Effect v4 subpath, multi-space store pooling, and embedded MCP stdio server.",
   "license": "MIT",
   "type": "module",
@@ -68,11 +68,11 @@
   },
   "dependencies": {},
   "optionalDependencies": {
-    "@lucasacoutinho/taskmem-darwin-arm64": "2.1.2",
-    "@lucasacoutinho/taskmem-linux-arm64-gnu": "2.1.2",
-    "@lucasacoutinho/taskmem-linux-x64-gnu": "2.1.2",
-    "@lucasacoutinho/taskmem-linux-x64-musl": "2.1.2",
-    "@lucasacoutinho/taskmem-win32-x64-msvc": "2.1.2"
+    "@lucasacoutinho/taskmem-darwin-arm64": "2.2.0",
+    "@lucasacoutinho/taskmem-linux-arm64-gnu": "2.2.0",
+    "@lucasacoutinho/taskmem-linux-x64-gnu": "2.2.0",
+    "@lucasacoutinho/taskmem-linux-x64-musl": "2.2.0",
+    "@lucasacoutinho/taskmem-win32-x64-msvc": "2.2.0"
   },
   "peerDependencies": {
     "effect": "^4.1.0"

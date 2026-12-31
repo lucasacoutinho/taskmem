@@ -1,5 +1,13 @@
 # Changes
 
+## 2.2.0 (30 December 2026)
+
+- Native Node-API (`napi-rs` v3) crate (`crates/taskmem-napi`): exposes `taskmem::service::Store`, static theory/backup/workspace helpers, and blocking `rmcp` stdio MCP hosting (`taskmem::mcp::serve_stdio_blocking`) to JavaScript runtimes on the libuv worker pool without spawning child processes.
+- TypeScript SDK (`@lucasacoutinho/taskmem`, `sdk/ts/`): zero-dependency ESM package with full 40+ operation parity (core memory, multiscale summaries, CAS facts, live `changes` and fenced `lease*` coordination, finite theory and stored models, scoped profiles, attached `lcode` threads, and verified backups/archives), discriminated tagged error classes, and cross-platform prebuilt `.node` `optionalDependencies` (`linux-x64-gnu`, `linux-x64-musl`, `linux-arm64-gnu`, `darwin-arm64`, `win32-x64-msvc`) for Node.js 22+, Bun, and Electron.
+- Multi-space store pooling and embedded MCP server (`createStorePool`, `@lucasacoutinho/taskmem/mcp`, `taskmem-mcp`): provides LRU idle eviction and nested-safe `suspend()` drain/close/resume barriers for multi-tenant apps, plus an embedded `taskmem-mcp` entrypoint and `mcpLaunchConfig()` helper backed by the bundled N-API addon so host apps do not need separate `taskmem` CLI binary staging.
+- Optional Effect v4 subpath (`@lucasacoutinho/taskmem/effect`): exports `TaskMem`, `TaskMemLive`, `TaskMemMemoryLive`, `TaskMemPoolService`, `TaskMemPoolLive`, and typed `TaskMemTaggedError` recovery via `Effect.catchTag`.
+- CI and Release automation: added cross-platform `sdk-ts` CI verification (`ubuntu-latest`, `macos-latest`, `windows-latest`), lockstep tag/version checks across crates and all six npm manifests, cross-target N-API release builds, and npm OIDC trusted publishing (`--provenance`).
+
 ## 2.1.2 (28 December 2026)
 
 - Queried `wake` summary reservation: reserve the bounded multiscale summary share in `wake` before packing ranked query matches (and check remaining full budget before entering the summary loop), so queried wakes surface covering summaries alongside ranked evidence on both backlogged and caught-up namespaces.

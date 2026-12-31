@@ -86,8 +86,8 @@ import { TaskMem, TaskMemLive } from "@lucasacoutinho/taskmem/effect";
 
 const program = Effect.gen(function* () {
   const mem = yield* TaskMem;
-  yield* mem.note({ text: "Shipped v2.1.2", kind: "decision" });
-  return yield* mem.wake({ query: "v2.1.2" });
+  yield* mem.note({ text: "Shipped v2.2.0", kind: "decision" });
+  return yield* mem.wake({ query: "v2.2.0" });
 }).pipe(
   Effect.catchTag("TaskMemConflictError", (err) => Effect.logWarning(err.message)),
   Effect.provide(TaskMemLive({ dbPath: ":memory:", namespace: "demo" })),

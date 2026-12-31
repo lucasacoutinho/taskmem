@@ -1,6 +1,6 @@
 {
   "name": "@lucasacoutinho/taskmem-linux-x64-musl",
-  "version": "2.1.2",
+  "version": "2.2.0",
   "description": "Prebuilt Node-API native addon for @lucasacoutinho/taskmem (Linux x64 musl)",
   "license": "MIT",
   "os": ["linux"],

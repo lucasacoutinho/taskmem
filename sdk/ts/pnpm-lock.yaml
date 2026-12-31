@@ -199,19 +199,19 @@ importers:
         version: 5.1.2(@types/node@24.19.5)(vite@8.4.6(@types/node@24.19.5))
     optionalDependencies:
       '@lucasacoutinho/taskmem-darwin-arm64':
-        specifier: 2.1.2
+        specifier: 2.2.0
         version: link:npm/darwin-arm64
       '@lucasacoutinho/taskmem-linux-arm64-gnu':
-        specifier: 2.1.2
+        specifier: 2.2.0
         version: link:npm/linux-arm64-gnu
       '@lucasacoutinho/taskmem-linux-x64-gnu':
-        specifier: 2.1.2
+        specifier: 2.2.0
         version: link:npm/linux-x64-gnu
       '@lucasacoutinho/taskmem-linux-x64-musl':
-        specifier: 2.1.2
+        specifier: 2.2.0
         version: link:npm/linux-x64-musl
       '@lucasacoutinho/taskmem-win32-x64-msvc':
-        specifier: 2.1.2
+        specifier: 2.2.0
         version: link:npm/win32-x64-msvc
 
   npm/darwin-arm64: {}
